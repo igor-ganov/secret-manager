@@ -98,6 +98,19 @@ describe('secret vault … (V-4)', () => {
     expect(await mine.run('get', 'a')).not.toBe(0);
   });
 
+  test('import reports names and results, and fails unless all are in the vault (V-5.5)', async () => {
+    const { mine, disk } = await created();
+    const line = (path: string, name: string) => JSON.stringify({ vault: 'personal', path, name, group: 'g', about: 'why' });
+    disk.set('plan', bytes(`${line('one.key', 'one')}\n`));
+    disk.set('one.key', bytes('s3cret'));
+    expect(await mine.run('import', 'plan', '--vault', 'personal')).toBe(0);
+    disk.set('plan', bytes([line('one.key', 'one'), line('gone.key', 'two')].join('\n')));
+    expect(await mine.run('import', 'plan', '--vault', 'personal')).toBe(1);
+    expect(mine.out).toEqual(['saved\tone', 'unchanged\tone', 'no-file\ttwo']);
+    expect(await mine.run('import', 'plan')).toBe(64);
+    expect(disk.get('one.key')).toEqual(bytes('s3cret'));
+  });
+
   test('a device the vault does not know opens nothing', async () => {
     const { device } = await created();
     const stranger = device('other');

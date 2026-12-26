@@ -6,6 +6,8 @@ import type { VaultTransport } from '../../features/vault/client/vault-transport
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { loadDevice, seenOf, unlockWith } from './console-device.ts';
 import { createVault } from './create-vault.ts';
+import { importEntries, MAX_VALUE } from './import-entries.ts';
+import { parseImportPlan } from './import-plan.ts';
 import type { Keychain } from './keychain.ts';
 import { parseVaultArgs, type VaultArgs } from './parse-vault-args.ts';
 
@@ -32,8 +34,6 @@ export type VaultCommandContext = {
 type Client = ReturnType<typeof createVaultClient>;
 type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome>;
 
-const MAX_VALUE = 1024 * 1024;
-
 export const VAULT_USAGE = `Usage:
   vault login | logout
   vault create
@@ -42,6 +42,7 @@ export const VAULT_USAGE = `Usage:
   vault set <name> [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}]
   vault describe <name> [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>]
   vault rm <name>
+  vault import <plan> --vault <vault named in the plan>
 A value is never an argument: it is typed hidden, or read from a file or standard input.`;
 
 const usage = failed(VAULT_USAGE, EXIT.usage);
@@ -198,6 +199,26 @@ const remove: Action = async (context, { names: [name, ...more] }) =>
     ? usage
     : editNamed(context, name, (existing) => (existing === undefined ? undefined : { kind: 'remove', entryId: existing.entryId }));
 
+const importPlan: Action = async (context, { names: [path, ...more], options: { vault } }) => {
+  if (path === undefined || more.length > 0 || vault === undefined) {
+    return usage;
+  }
+  const content = await context.readFile(path);
+  if (content === undefined) {
+    return failed('The plan file is not there.', EXIT.usage);
+  }
+  const plan = parseImportPlan(new TextDecoder().decode(content), vault);
+  if (!plan.ok) {
+    return failed(plan.error, EXIT.usage);
+  }
+  return withClient(context, async (client) => {
+    const report = await importEntries(client, context.readFile, plan.value);
+    report.forEach(({ name, result }) => context.print(`${result}\t${name}`));
+    const missing = report.filter(({ result }) => result !== 'saved' && result !== 'unchanged').length;
+    return missing === 0 ? succeeded : failed(`${missing} of ${report.length} entries are not in the vault.`, EXIT.rejected);
+  });
+};
+
 const ACTIONS = new Map<string, Action>([
   ['create', (context) => createVault(context)],
   ['list', list],
@@ -205,6 +226,7 @@ const ACTIONS = new Map<string, Action>([
   ['set', set],
   ['describe', describe],
   ['rm', remove],
+  ['import', importPlan],
 ]);
 
 export const runVaultCommand = async (context: VaultCommandContext, words: readonly string[]): Promise<number> => {
