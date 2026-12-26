@@ -1,0 +1,26 @@
+import { describe, expect, test } from 'bun:test';
+import { createAppRequestHandler } from './create-app-request-handler.ts';
+
+const answering = (name: string) => async () => new Response(name);
+const base = { api: answering('api'), links: answering('links') };
+
+const askOf = (handlers: Parameters<typeof createAppRequestHandler>[0]) => async (path: string) => {
+  const answer = await createAppRequestHandler(handlers)(new Request(`https://secret.test${path}`));
+  return `${answer.status} ${await answer.text()}`;
+};
+
+describe('which handler answers', () => {
+  test('the vault has its own, apart from the older sessions (V-1.4)', async () => {
+    const ask = askOf({ ...base, vault: answering('vault') });
+    expect(await ask('/api/vault')).toBe('200 vault');
+    expect(await ask('/api/vault/keys/k1')).toBe('200 vault');
+    expect(await ask('/api/vaults')).toBe('200 api');
+    expect(await ask('/api/secrets')).toBe('200 api');
+  });
+
+  test('without an owner configured there is no vault, and the older API does not answer for it', async () => {
+    const ask = askOf(base);
+    expect(await ask('/api/vault')).toBe('404 Not found');
+    expect(await ask('/api/vault/commits')).toBe('404 Not found');
+  });
+});

@@ -120,3 +120,34 @@ CREATE TABLE IF NOT EXISTS one_time_files (
 );
 
 CREATE INDEX IF NOT EXISTS one_time_files_expiry ON one_time_files (expires_at);
+
+-- Vault (specs/vault): sealed on the client; the server holds no readable part.
+CREATE TABLE IF NOT EXISTS vaults (
+  vault_id TEXT PRIMARY KEY,
+  subject TEXT NOT NULL UNIQUE,
+  revision INTEGER NOT NULL,
+  manifest TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vault_keys (
+  vault_id TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL,
+  wrapped TEXT NOT NULL,
+  PRIMARY KEY (vault_id, key_id)
+);
+
+-- superseded_at: 0 while the version is current, else when it was replaced or
+-- the entry was deleted; the sweep removes it 90 days later.
+CREATE TABLE IF NOT EXISTS vault_entries (
+  vault_id TEXT NOT NULL,
+  entry_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  superseded_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (vault_id, entry_id, version)
+);
+
+CREATE INDEX IF NOT EXISTS vault_entries_superseded ON vault_entries (superseded_at);
