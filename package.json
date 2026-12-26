@@ -19,6 +19,7 @@
     "build:installer": "bun run scripts/build-installer.ts"
   },
   "dependencies": {
+    "@igor-ganov/sso-client": "1.1.1",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@simplewebauthn/server": "^14.0.2",
     "grammy": "^1.30.0",

@@ -27,10 +27,11 @@ import { createD1FileLinkStore } from './features/secret-files/create-d1-file-li
 import { createFileSharingService } from './features/secret-files/create-file-sharing-service.ts';
 import { createR2FileObjectStore } from './features/secret-files/create-r2-file-object-store.ts';
 import { createSharingService } from './features/sharing/create-sharing-service.ts';
+import { createWorkerVault, type VaultEnv } from './features/vault/create-worker-vault.ts';
 
 export const WEBHOOK_PATH = '/webhook';
 
-export type WorkerEnv = {
+export type WorkerEnv = VaultEnv & {
   readonly DB: D1Database;
   /* R2 bucket secret-manager-files: the bytes of secret files. */
   readonly FILES: R2Bucket;
@@ -48,6 +49,8 @@ type App = {
   readonly registerCommands: () => Promise<void>;
   /* Cron: expired file links and stale uploads (secret-files AC-3.1). */
   readonly sweepFiles: () => Promise<void>;
+  /* Cron: superseded vault versions older than 90 days (vault V-3.3). */
+  readonly sweepVault: () => Promise<void>;
 };
 
 type ExecutionContext = { readonly waitUntil: (promise: Promise<unknown>) => void };
@@ -86,6 +89,7 @@ const createApp = (env: WorkerEnv): App => {
   const enrollments = createD1EnrollmentStore({ database: env.DB, now });
   const loginRequests = createD1LoginRequestStore({ database: env.DB, now });
   const deviceLogin = createDeviceLogin(loginRequests, webAuthn.origin, now);
+  const vault = createWorkerVault(env, now);
   const bot = createBot({
     token: env.BOT_TOKEN,
     sharing,
@@ -130,9 +134,11 @@ const createApp = (env: WorkerEnv): App => {
         now,
       }),
       links: createLinkRequestHandler({ links, files }),
+      vault: vault?.handle,
     }),
     registerCommands,
     sweepFiles: files.sweep,
+    sweepVault: vault?.sweep ?? (async () => undefined),
   };
 };
 
@@ -152,5 +158,6 @@ export default {
   scheduled: async (_controller: ScheduledController, env: WorkerEnv, ctx: ExecutionContext): Promise<void> => {
     const app = (cachedApp ??= createApp(env));
     ctx.waitUntil(app.sweepFiles());
+    ctx.waitUntil(app.sweepVault());
   },
 };

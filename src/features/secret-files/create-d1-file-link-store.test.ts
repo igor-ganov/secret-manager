@@ -1,20 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { Database, type SQLQueryBindings } from 'bun:sqlite';
-import type { D1Database, D1PreparedStatement } from '../cloudflare/d1-types.ts';
+import { Database } from 'bun:sqlite';
+import { createSqliteD1 } from '../cloudflare/create-sqlite-d1.ts';
 import { createD1FileLinkStore } from './create-d1-file-link-store.ts';
 
-/* D1's statement API over bun:sqlite, loaded with the real schema.sql, so the
-   adapter's SQL (RETURNING, numbered parameters) runs against SQLite itself. */
-const createSqliteD1 = async (): Promise<D1Database> => {
+/* The real schema.sql, so the adapter's SQL (RETURNING, numbered parameters)
+   runs against SQLite itself. */
+const createDatabase = async () => {
   const db = new Database(':memory:');
   db.exec(await Bun.file('schema.sql').text());
-  const statement = (sql: string, values: readonly SQLQueryBindings[]): D1PreparedStatement => ({
-    bind: (...next) => statement(sql, next),
-    first: async <Row,>() => db.query<Row, SQLQueryBindings[]>(sql).get(...values),
-    run: async () => db.query(sql).run(...values),
-    all: async <Row,>() => ({ results: db.query<Row, SQLQueryBindings[]>(sql).all(...values) }),
-  });
-  return { prepare: (sql) => statement(sql, []) };
+  return createSqliteD1(db);
 };
 
 const SESSION = {
@@ -34,7 +28,7 @@ const build = async () => {
   let currentTime = 0;
   let counter = 0;
   const store = createD1FileLinkStore({
-    database: await createSqliteD1(),
+    database: await createDatabase(),
     now: () => currentTime,
     createToken: () => `tok${String((counter += 1))}`,
   });

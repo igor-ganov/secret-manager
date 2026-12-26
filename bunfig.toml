@@ -1,2 +1,7 @@
 [test]
 root = "src"
+
+# Private @igor-ganov packages come from GitHub Packages. Locally export
+# GITHUB_PACKAGES_TOKEN=$(gh auth token) (read:packages); CI passes GITHUB_TOKEN.
+[install.scopes]
+"@igor-ganov" = { url = "https://npm.pkg.github.com/", token = "$GITHUB_PACKAGES_TOKEN" }

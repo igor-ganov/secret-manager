@@ -1,6 +1,9 @@
 name = "secret-manager"
 main = "src/worker.ts"
 compatibility_date = "2026-06-01"
+# The older address stays: passkeys and one-time links are bound to it.
+workers_dev = true
+routes = [{ pattern = "secret.undeadliner.com", custom_domain = true }]
 
 [observability]
 enabled = true
@@ -20,6 +23,10 @@ LINK_TTL_MINUTES = "5"
 # Public origin: passkey relying party and base of every link the worker
 # hands out. Change it together with a custom domain.
 ORIGIN = "https://secret-manager.igor-ganov.workers.dev"
+# Vault (specs/vault): opens only for VAULT_OWNER_SUB, which the pipeline passes
+# at deploy from the repository secret of that name. Without it there is no vault.
+SSO_ISSUER = "https://auth.undeadliner.com"
+VAULT_AUDIENCE = "https://secret.undeadliner.com/api/vault"
 
 # Secret files (specs/secret-files): the bytes live here, metadata in D1.
 # The bucket has a lifecycle rule `expire-leftovers` (objects after 2 days,
