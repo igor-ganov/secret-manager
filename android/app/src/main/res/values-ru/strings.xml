@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Secret</string>
+    <string name="back">Назад</string>
+    <string name="cancel">Отмена</string>
+
+    <string name="connect_title">Подключите телефон</string>
+    <string name="connect_how">Запустите «secret vault pair» на компьютере, где хранилище уже открывается. Он покажет код для этого телефона.</string>
+    <string name="connect_scan">Сканировать код</string>
+    <string name="connect_type">Вставить или ввести код</string>
+    <string name="connect_paper">Ввести ключ восстановления</string>
+    <string name="connect_continue">Подключить</string>
+    <string name="code_title">Код с компьютера</string>
+    <string name="code_hint">Вся строка под QR-кодом. Она начинается с https://</string>
+    <string name="code_field">Код</string>
+    <string name="paper_title">Ключ с бумаги</string>
+    <string name="paper_hint">14 групп букв и цифр, которые вы записали на бумаге. Дефисы и заглавные буквы не важны.</string>
+    <string name="paper_field">Ключ восстановления</string>
+    <string name="signing_in">Войдите в браузере</string>
+    <string name="signing_in_how">После входа приложение продолжит само.</string>
+    <string name="connecting">Подключение к хранилищу</string>
+    <string name="scan_title">Сканирование кода</string>
+    <string name="scan_hint">Наведите камеру на код на экране компьютера.</string>
+    <string name="scan_wrong">Это код от чего-то другого.</string>
+    <string name="scan_no_camera">Камера недоступна. Разрешите её в настройках телефона или введите код вручную.</string>
+    <string name="scan_view">Изображение с камеры</string>
+    <string name="browser_done">Вход выполнен.</string>
+    <string name="browser_back">Вернуться в приложение</string>
+
+    <string name="unlock_title">Открыть хранилище</string>
+    <string name="locked_title">Хранилище закрыто</string>
+    <string name="unlock">Открыть</string>
+    <string name="connect_again">Подключить телефон заново</string>
+
+    <string name="vault">Хранилище</string>
+    <string name="search">Поиск</string>
+    <string name="search_clear">Очистить поиск</string>
+    <string name="all_groups">Все</string>
+    <string name="no_group">Без группы</string>
+    <string name="lock_now">Закрыть хранилище</string>
+    <string name="refresh">Обновить</string>
+    <string name="add">Добавить</string>
+    <string name="empty_title">Пока пусто</string>
+    <string name="empty_text">Добавьте первую запись здесь или на компьютере.</string>
+    <string name="nothing_found">Ничего не найдено</string>
+    <string name="working">Обновление</string>
+    <string name="stale">%1$s Только чтение, данные на %2$s.</string>
+    <string name="sign_in">Войти</string>
+    <string name="try_again">Повторить</string>
+    <string name="copy_value_of">Скопировать значение: %1$s</string>
+    <string name="copied">Скопировано. Буфер обмена очистится через 30 секунд.</string>
+
+    <string name="kind_password">Пароль</string>
+    <string name="kind_key">Ключ</string>
+    <string name="kind_file">Файл</string>
+    <string name="kind_note">Заметка</string>
+
+    <string name="field_name">Название</string>
+    <string name="field_kind">Вид</string>
+    <string name="field_value">Значение</string>
+    <string name="field_description">Описание</string>
+    <string name="field_description_hint">Что открывает и зачем нужно</string>
+    <string name="field_group">Группа</string>
+    <string name="field_login">Логин</string>
+    <string name="field_address">Адрес</string>
+    <string name="field_expires">Действует до</string>
+    <string name="field_expires_hint">Например, 2027-06-30</string>
+    <string name="copy_field">Скопировать: %1$s</string>
+
+    <string name="value_hidden">Значение скрыто</string>
+    <string name="show">Показать</string>
+    <string name="hide">Скрыть</string>
+    <string name="copy">Скопировать</string>
+    <string name="value_file">Файл, %1$s</string>
+    <string name="value_file_kept">Файл, %1$s. Он останется без изменений.</string>
+    <string name="save_file">Сохранить как файл</string>
+    <string name="file_saved">Сохранено.</string>
+    <string name="file_not_saved">Файл не сохранён.</string>
+
+    <string name="edit">Изменить</string>
+    <string name="delete">Удалить</string>
+    <string name="delete_title">Удалить «%1$s»?</string>
+    <string name="delete_text">Запись исчезнет на всех ваших устройствах. Зашифрованная версия хранится на сервере ещё 90 дней.</string>
+    <string name="new_entry">Новая запись</string>
+    <string name="save">Сохранить</string>
+    <string name="saving">Сохранение</string>
+    <string name="discard_title">Выйти без сохранения?</string>
+    <string name="discard_text">Введённое будет потеряно.</string>
+    <string name="discard">Выйти</string>
+    <string name="stay">Остаться</string>
+    <string name="problem_name">Укажите название.</string>
+    <string name="problem_value">Введите значение или создайте пароль.</string>
+    <string name="problem_size">Значение может быть не больше 1 МиБ.</string>
+
+    <string name="generator">Создать пароль</string>
+    <string name="generator_length">Длина: %1$d</string>
+    <string name="generator_letters">Буквы</string>
+    <string name="generator_digits">Цифры</string>
+    <string name="generator_symbols">Знаки</string>
+    <string name="generate">Создать</string>
+
+    <string name="settings">Настройки</string>
+    <string name="lock_after">Закрывать после выхода из приложения через</string>
+    <plurals name="seconds">
+        <item quantity="one">%d секунду</item>
+        <item quantity="few">%d секунды</item>
+        <item quantity="many">%d секунд</item>
+        <item quantity="other">%d секунды</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d минуту</item>
+        <item quantity="few">%d минуты</item>
+        <item quantity="many">%d минут</item>
+        <item quantity="other">%d минуты</item>
+    </plurals>
+    <string name="disconnect">Отключить этот телефон</string>
+    <string name="disconnect_title">Отключить этот телефон?</string>
+    <string name="disconnect_text">Ключ телефона и копия хранилища на нём будут удалены. Само хранилище останется, как и имя телефона в списке его устройств: открыть им уже ничего нельзя. Чтобы снова открыть его здесь, понадобится код с компьютера или ключ восстановления.</string>
+    <string name="disconnect_yes">Отключить</string>
+    <string name="version">Версия %1$s</string>
+
+    <string name="notice_sign_in_refused">Вход не выполнен. Попробуйте ещё раз.</string>
+    <string name="notice_sign_in_timed_out">Вход занял больше пяти минут. Попробуйте ещё раз.</string>
+    <string name="notice_sign_in_needed">Сеанс входа закончился.</string>
+    <string name="notice_wrong_account">Это хранилище не для учётной записи, под которой вы вошли.</string>
+    <string name="notice_no_browser">На телефоне нет браузера, чтобы войти.</string>
+    <string name="notice_offline">Нет связи с сервером.</string>
+    <string name="notice_server_trouble">Сервер отвечает с ошибкой.</string>
+    <string name="notice_busy">Хранилище всё время меняют другие устройства. Попробуйте ещё раз.</string>
+    <string name="notice_no_screen_lock">Сначала включите блокировку экрана в настройках телефона: она защищает хранилище.</string>
+    <string name="notice_owner_refused">Не подтверждено. Хранилище осталось закрытым.</string>
+    <string name="notice_key_lost">Ключа этого телефона больше нет: он удаляется вместе с блокировкой экрана. Подключите телефон заново.</string>
+    <string name="notice_key_trouble">Телефон не смог использовать свой ключ. Попробуйте ещё раз.</string>
+    <string name="notice_not_a_code">Это не код от «secret vault pair».</string>
+    <string name="notice_code_used">Этот код уже использован или создан больше пяти минут назад. Создайте на компьютере новый.</string>
+    <string name="notice_wrong_key">Этим хранилище не открывается.</string>
+    <string name="notice_not_a_key">В ключе восстановления опечатка.</string>
+    <string name="notice_not_verified">Сервер сохранил ключ телефона с ошибкой. Попробуйте ещё раз.</string>
+    <string name="notice_removed">Этот телефон отключили с другого устройства.</string>
+    <string name="notice_no_vault">На сервере нет хранилища.</string>
+    <string name="notice_unreadable">Отказ: данные с сервера не открываются ключом этого телефона.</string>
+    <string name="notice_rolled_back">Отказ: сервер показывает более старое состояние, чем телефон уже видел.</string>
+    <string name="notice_tampered">Отказ: записи на сервере не совпадают с зашифрованным списком.</string>
+    <string name="notice_name_taken">Запись с таким названием уже есть.</string>
+    <string name="notice_gone">Эту запись удалили на другом устройстве.</string>
+    <string name="notice_too_large">Запись слишком большая. Сократите её или разделите на две.</string>
+    <string name="notice_not_stored">Сервер принял изменение, но не вернул его обратно. Обновите хранилище и проверьте запись, прежде чем на неё полагаться.</string>
+    <string name="notice_not_saved">Не сохранено.</string>
+</resources>

@@ -1,0 +1,273 @@
+package com.undeadliner.secret.app
+
+import android.os.Build
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.undeadliner.secret.device.DeviceKeystore
+import com.undeadliner.secret.pairing.ConnectOutcome
+import com.undeadliner.secret.pairing.ConnectedDevice
+import com.undeadliner.secret.pairing.PhoneKeys
+import com.undeadliner.secret.pairing.WayIn
+import com.undeadliner.secret.pairing.connectPhone
+import com.undeadliner.secret.signin.SignInOutcome
+import com.undeadliner.secret.vault.OpenedEntry
+import com.undeadliner.secret.vault.OpenedVault
+import com.undeadliner.secret.vault.Plan
+import com.undeadliner.secret.vault.RemoteVault
+import com.undeadliner.secret.vault.SignInNeeded
+import com.undeadliner.secret.vault.UpdateOutcome
+import com.undeadliner.secret.vault.openRemoteVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** What the application is doing now. The vault key lives here, from the fingerprint to the lock. */
+class AppModel(private val graph: Graph) : ViewModel() {
+    private val current = MutableStateFlow<AppState>(AppState.Starting)
+    private val clock = LockClock(SystemClock::elapsedRealtime)
+
+    /** One conversation with the server at a time. */
+    private val conversation = Mutex()
+    private var opened: OpenSession? = null
+    private var asking: Job? = null
+    private var locking: Job? = null
+
+    val state: StateFlow<AppState> = current.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            current.value = if (graph.files.device() == null) AppState.Connect() else AppState.Locked()
+        }
+    }
+
+    /* Connecting */
+
+    fun connect(way: WayIn): Unit = ask {
+        val outcome = if (graph.front.hasScreenLock()) attempt { signedIn { connectBy(way) } } else Attempt.Failed(Notice.NoScreenLock)
+        when (outcome) {
+            is Attempt.Failed -> current.value = AppState.Connect(notice = outcome.notice)
+            is Attempt.Done -> show(outcome.value)
+        }
+    }
+
+    fun cancelConnecting() {
+        asking?.cancel()
+        current.value = AppState.Connect()
+    }
+
+    private suspend fun connectBy(way: WayIn): ConnectOutcome {
+        current.value = AppState.Connect(ConnectStep.Connecting)
+        return withContext(Dispatchers.Default) { connectPhone(way, graph.transport, phoneKeys, Build.MODEL) }
+    }
+
+    private fun show(outcome: ConnectOutcome) = when (outcome) {
+        is ConnectOutcome.Failed -> current.value = AppState.Connect(notice = noticeOf(outcome.why))
+        is ConnectOutcome.Connected -> {
+            opened = OpenSession(outcome.device, outcome.vaultKey, graph)
+            current.value = AppState.Open(outcome.vault.entries, Sync.Live, System.currentTimeMillis())
+        }
+    }
+
+    private val phoneKeys = object : PhoneKeys {
+        override suspend fun create(keyId: String) = DeviceKeystore.create(keyId)
+        override suspend fun askOwner(): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner() }
+        override suspend fun remember(device: ConnectedDevice, answer: RemoteVault) {
+            graph.files.saveAnswer(answer)
+            graph.files.saveDevice(device)
+        }
+
+        override suspend fun forget(keyId: String) {
+            DeviceKeystore.forget(keyId)
+            graph.files.forgetVault()
+        }
+    }
+
+    /* Signing in */
+
+    /** Does the [work] with a sign-in, asking for one first when there is none or it has ended. */
+    private suspend fun <T> signedIn(work: suspend () -> T): T {
+        val isKnown = graph.session.isSignedIn()
+        if (!isKnown) {
+            signIn()
+        }
+        return try {
+            work()
+        } catch (error: SignInNeeded) {
+            if (!isKnown) {
+                throw error
+            }
+            signIn()
+            work()
+        }
+    }
+
+    private class SignInFailed(val notice: Notice) : Exception("The sign-in did not work out.")
+
+    private suspend fun signIn() {
+        current.update { if (it is AppState.Connect) AppState.Connect(ConnectStep.SigningIn) else it }
+        val outcome = graph.session.signIn { url ->
+            if (!withContext(Dispatchers.Main) { graph.front.openBrowser(url) }) {
+                throw SignInFailed(Notice.NoBrowser)
+            }
+        }
+        graph.front.returnToFront()
+        when (outcome) {
+            SignInOutcome.SignedIn -> Unit
+            SignInOutcome.Refused -> throw SignInFailed(Notice.SignInRefused)
+            SignInOutcome.TimedOut -> throw SignInFailed(Notice.SignInTimedOut)
+        }
+    }
+
+    /* Unlocking and locking */
+
+    fun unlock(): Unit = ask {
+        if (!graph.front.hasScreenLock()) {
+            current.value = AppState.Locked(notice = Notice.NoScreenLock)
+            return@ask
+        }
+        current.value = AppState.Locked(isBusy = true)
+        val session = attempt { if (graph.front.askOwner()) openKept() else null }
+        when (session) {
+            is Attempt.Failed -> current.value = AppState.Locked(notice = session.notice)
+            is Attempt.Done -> if (session.value == null) current.value = AppState.Locked(notice = Notice.OwnerRefused) else sync()
+        }
+    }
+
+    /** Shows the kept copy at once; the network comes after. */
+    private suspend fun openKept(): OpenSession? = withContext(Dispatchers.Default) {
+        val device = graph.files.device() ?: throw DeviceKeyLost()
+        val kept = graph.files.answer()
+        val answer = kept?.vault ?: graph.transport.load() ?: throw DeviceKeyLost()
+        val vaultKey = unlockWith(device, answer) ?: throw DeviceKeyLost()
+        val vault = openRemoteVault(vaultKey, answer, device.vaultId, device.seen)
+        val entries = (vault as? OpenedVault.Ok)?.entries.orEmpty()
+        OpenSession(device, vaultKey, graph).also {
+            opened = it
+            current.value = AppState.Open(entries, Sync.Working, kept?.at ?: System.currentTimeMillis())
+        }
+    }
+
+    fun lock() {
+        opened?.vaultKey?.wipe()
+        opened = null
+        current.update { if (it is AppState.Open) AppState.Locked() else it }
+    }
+
+    fun hidden() {
+        clock.hidden()
+        locking?.cancel()
+        locking = viewModelScope.launch {
+            delay(clock.leftMs(limitMs()) ?: 0)
+            lock()
+        }
+    }
+
+    /** Called before anything is drawn: a frozen application did not count the time. */
+    fun shown() {
+        locking?.cancel()
+        if (clock.isDue(limitMs())) {
+            lock()
+        }
+        clock.shown()
+    }
+
+    private fun limitMs(): Long = graph.settings.lockAfterSeconds.value * 1000L
+
+    override fun onCleared(): Unit = lock()
+
+    /* The open vault */
+
+    fun refresh() {
+        viewModelScope.launch { sync() }
+    }
+
+    fun signInAgain(): Unit = ask {
+        when (val outcome = attemptSignIn()) {
+            null -> sync()
+            else -> becomeStale(outcome)
+        }
+    }
+
+    private suspend fun attemptSignIn(): Notice? = try {
+        (attempt { signIn() } as? Attempt.Failed)?.notice
+    } catch (failed: SignInFailed) {
+        failed.notice
+    }
+
+    private suspend fun sync(): Unit = conversation.withLock {
+        val session = opened ?: return
+        current.update { if (it is AppState.Open) it.copy(sync = Sync.Working) else it }
+        val answer = attempt { withContext(Dispatchers.Default) { session.client.open() } }
+        if (session !== opened) {
+            return
+        }
+        when (answer) {
+            is Attempt.Failed -> becomeStale(answer.notice)
+            is Attempt.Done -> when (val vault = answer.value) {
+                is OpenedVault.Refused -> becomeStale(noticeOf(vault.why))
+                is OpenedVault.Ok -> if (vault.remote.hasKeyOf(session.device)) becomeLive(vault) else forgetPhone(Notice.Removed)
+            }
+        }
+    }
+
+    private fun becomeStale(why: Notice): Unit = current.update { if (it is AppState.Open) it.copy(sync = Sync.Stale(why)) else it }
+
+    private fun becomeLive(vault: OpenedVault.Ok): Unit =
+        current.update { if (it is AppState.Open) AppState.Open(vault.entries, Sync.Live, System.currentTimeMillis()) else it }
+
+    /** `null` when the change is saved. Goes on when the screen that asked for it is gone. */
+    suspend fun change(plan: (List<OpenedEntry>) -> Plan): Notice? = viewModelScope.async { save(plan) }.await()
+
+    private suspend fun save(plan: (List<OpenedEntry>) -> Plan): Notice? = conversation.withLock {
+        val session = opened ?: return Notice.NotSaved
+        val outcome = attempt { withContext(Dispatchers.Default) { session.client.update(plan) } }
+        when (outcome) {
+            is Attempt.Failed -> outcome.notice
+            is Attempt.Done -> when (val result = outcome.value) {
+                is UpdateOutcome.Saved -> null.also { if (session === opened) becomeLive(result.vault) }
+                is UpdateOutcome.Stopped -> noticeOf(result.why)
+                is UpdateOutcome.Refused -> noticeOf(result.why)
+                UpdateOutcome.Busy -> Notice.Busy
+                UpdateOutcome.NotVerified -> Notice.NotStored
+            }
+        }
+    }
+
+    /* Leaving */
+
+    fun disconnect(): Unit = ask {
+        lock()
+        current.value = AppState.Starting
+        forgetPhone(null)
+    }
+
+    private suspend fun forgetPhone(why: Notice?) {
+        graph.files.device()?.let { DeviceKeystore.forget(it.keyId) }
+        graph.files.forgetVault()
+        graph.session.forget()
+        lock()
+        current.value = AppState.Connect(notice = why)
+    }
+
+    /** A new question to the owner replaces the one before. */
+    private fun ask(work: suspend () -> Unit) {
+        asking?.cancel()
+        asking = viewModelScope.launch {
+            try {
+                work()
+            } catch (failed: SignInFailed) {
+                current.value = AppState.Connect(notice = failed.notice)
+            }
+        }
+    }
+}

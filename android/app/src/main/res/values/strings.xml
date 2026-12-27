@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Secret</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="connect_title">Connect this phone</string>
+    <string name="connect_how">Run “secret vault pair” on a computer that already opens the vault. It shows a code for this phone.</string>
+    <string name="connect_scan">Scan the code</string>
+    <string name="connect_type">Paste or type the code</string>
+    <string name="connect_paper">Use the recovery key</string>
+    <string name="connect_continue">Connect</string>
+    <string name="code_title">Code from the computer</string>
+    <string name="code_hint">The whole line under the QR code. It starts with https://</string>
+    <string name="code_field">Code</string>
+    <string name="paper_title">Recovery key</string>
+    <string name="paper_hint">The 14 groups of letters and digits you wrote on paper. Dashes and capital letters do not matter.</string>
+    <string name="paper_field">Recovery key</string>
+    <string name="signing_in">Use the browser to sign in</string>
+    <string name="signing_in_how">The application goes on by itself when you are done.</string>
+    <string name="connecting">Connecting to the vault</string>
+    <string name="scan_title">Scan the code</string>
+    <string name="scan_hint">Point the camera at the code on the computer.</string>
+    <string name="scan_wrong">This is a code of something else.</string>
+    <string name="scan_no_camera">The camera is not available. Allow it in the settings of the phone, or type the code.</string>
+    <string name="scan_view">Picture from the camera</string>
+    <string name="browser_done">You are signed in.</string>
+    <string name="browser_back">Back to the application</string>
+
+    <string name="unlock_title">Open the vault</string>
+    <string name="locked_title">The vault is locked</string>
+    <string name="unlock">Open</string>
+    <string name="connect_again">Connect this phone again</string>
+
+    <string name="vault">Vault</string>
+    <string name="search">Search</string>
+    <string name="search_clear">Clear the search</string>
+    <string name="all_groups">All</string>
+    <string name="no_group">Without a group</string>
+    <string name="lock_now">Lock</string>
+    <string name="refresh">Refresh</string>
+    <string name="add">Add</string>
+    <string name="empty_title">Nothing here yet</string>
+    <string name="empty_text">Add the first entry, or save one on a computer.</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="working">Updating</string>
+    <string name="stale">%1$s Reading only, as of %2$s.</string>
+    <string name="sign_in">Sign in</string>
+    <string name="try_again">Try again</string>
+    <string name="copy_value_of">Copy the value of %1$s</string>
+    <string name="copied">Copied. The clipboard is cleared after 30 seconds.</string>
+
+    <string name="kind_password">Password</string>
+    <string name="kind_key">Key</string>
+    <string name="kind_file">File</string>
+    <string name="kind_note">Note</string>
+
+    <string name="field_name">Name</string>
+    <string name="field_kind">Kind</string>
+    <string name="field_value">Value</string>
+    <string name="field_description">Description</string>
+    <string name="field_description_hint">What it opens and why it exists</string>
+    <string name="field_group">Group</string>
+    <string name="field_login">Login</string>
+    <string name="field_address">Address</string>
+    <string name="field_expires">Valid until</string>
+    <string name="field_expires_hint">For example 2027-06-30</string>
+    <string name="copy_field">Copy: %1$s</string>
+
+    <string name="value_hidden">The value is hidden</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="copy">Copy</string>
+    <string name="value_file">A file, %1$s</string>
+    <string name="value_file_kept">A file, %1$s. It stays as it is.</string>
+    <string name="save_file">Save as a file</string>
+    <string name="file_saved">Saved.</string>
+    <string name="file_not_saved">The file was not saved.</string>
+
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete “%1$s”?</string>
+    <string name="delete_text">It disappears from all your devices. The server keeps the sealed version for 90 days.</string>
+    <string name="new_entry">New entry</string>
+    <string name="save">Save</string>
+    <string name="saving">Saving</string>
+    <string name="discard_title">Leave without saving?</string>
+    <string name="discard_text">What you have typed will be lost.</string>
+    <string name="discard">Leave</string>
+    <string name="stay">Stay</string>
+    <string name="problem_name">Give it a name.</string>
+    <string name="problem_value">Type a value or generate one.</string>
+    <string name="problem_size">A value may be at most 1 MiB.</string>
+
+    <string name="generator">Generate a password</string>
+    <string name="generator_length">Length: %1$d</string>
+    <string name="generator_letters">Letters</string>
+    <string name="generator_digits">Digits</string>
+    <string name="generator_symbols">Symbols</string>
+    <string name="generate">Generate</string>
+
+    <string name="settings">Settings</string>
+    <string name="lock_after">Lock after leaving the application</string>
+    <plurals name="seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="disconnect">Disconnect this phone</string>
+    <string name="disconnect_title">Disconnect this phone?</string>
+    <string name="disconnect_text">The key of this phone and the copy of the vault on it are deleted. The vault itself stays, and so does the name of this phone in its list of devices, where it opens nothing. To open it here again you need a code from a computer or the recovery key.</string>
+    <string name="disconnect_yes">Disconnect</string>
+    <string name="version">Version %1$s</string>
+
+    <string name="notice_sign_in_refused">The sign-in was refused. Try again.</string>
+    <string name="notice_sign_in_timed_out">The sign-in took longer than five minutes. Try again.</string>
+    <string name="notice_sign_in_needed">The sign-in has ended.</string>
+    <string name="notice_wrong_account">This vault is not for the account you signed in with.</string>
+    <string name="notice_no_browser">There is no browser on this phone to sign in with.</string>
+    <string name="notice_offline">No connection to the server.</string>
+    <string name="notice_server_trouble">The server does not answer properly.</string>
+    <string name="notice_busy">Other devices keep changing the vault. Try again.</string>
+    <string name="notice_no_screen_lock">Set a screen lock in the settings of the phone first: it protects the vault.</string>
+    <string name="notice_owner_refused">Not confirmed. The vault stays closed.</string>
+    <string name="notice_key_lost">The key of this phone is gone; removing the screen lock deletes it. Connect the phone again.</string>
+    <string name="notice_key_trouble">This phone could not use its key. Try again.</string>
+    <string name="notice_not_a_code">This is not a code from “secret vault pair”.</string>
+    <string name="notice_code_used">This code is used or older than five minutes. Make a new one on the computer.</string>
+    <string name="notice_wrong_key">This does not open the vault.</string>
+    <string name="notice_not_a_key">There is a typing mistake in the recovery key.</string>
+    <string name="notice_not_verified">The server did not keep the key of this phone correctly. Try again.</string>
+    <string name="notice_removed">This phone was disconnected from another device.</string>
+    <string name="notice_no_vault">There is no vault on the server.</string>
+    <string name="notice_unreadable">Refused: the server’s copy does not open with the key of this phone.</string>
+    <string name="notice_rolled_back">Refused: the server shows an older state than this phone has already seen.</string>
+    <string name="notice_tampered">Refused: the entries on the server do not match the sealed list.</string>
+    <string name="notice_name_taken">Another entry has this name.</string>
+    <string name="notice_gone">Another device has deleted this entry.</string>
+    <string name="notice_too_large">This entry is too large. Shorten it or put it into two entries.</string>
+    <string name="notice_not_stored">The server took the change but did not show it back. Refresh the vault and check the entry before you rely on it.</string>
+    <string name="notice_not_saved">Not saved.</string>
+</resources>
