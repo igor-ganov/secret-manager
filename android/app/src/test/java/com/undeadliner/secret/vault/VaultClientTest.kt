@@ -122,7 +122,20 @@ class VaultClientTest {
         val largest = note.copy(value = EntryValue(ByteArray(EntryValue.MAX_SIZE)))
         assertTrue(client.update(put("large", largest)) is UpdateOutcome.Saved)
         assertEquals(UpdateOutcome.Stopped(StopReason.TooLarge), client.update(put("larger", largest.copy(description = "x".repeat(60_000)))))
+        assertEquals(UpdateOutcome.Stopped(StopReason.TooLarge), client.update(put("larger", note.copy(value = EntryValue(ByteArray(EntryValue.MAX_SIZE + 1))))))
         assertEquals(1, transport.commits)
+    }
+
+    @Test
+    fun `a stored entry that is not the one sent is not called saved`() = runTest {
+        val other = client(transport, MemorySeen())
+        val replacing = object : VaultTransport by transport {
+            override suspend fun commit(commit: VaultCommit): Boolean = transport.commit(commit).also {
+                other.update { Plan.Change(listOf(EntryEdit.Remove("new"))) }
+                other.update { Plan.Change(listOf(EntryEdit.Put("new", note.copy(name = "another")))) }
+            }
+        }
+        assertEquals(UpdateOutcome.NotVerified, client(replacing, MemorySeen()).update(put("new", note)))
     }
 
     @Test
