@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 private const val PATH = "/callback"
 private const val BACKLOG = 8
 private const val READ_MS = 10_000
+private const val CLOSE_MS = 1_000L
 private const val MAX_HEADERS = 100
 private val REQUEST_LINE = Regex("""GET ([^? ]+)\?(\S*) HTTP/1\.[01]""")
 
@@ -59,13 +60,15 @@ class CallbackListener(private val page: BrowserPage) : Closeable {
 
     val port: Int = server.localPort
 
-    init {
-        thread(isDaemon = true, name = "sign-in") { acceptAll() }
-    }
+    private val accepting = thread(isDaemon = true, name = "sign-in") { acceptAll() }
 
     suspend fun answer(): List<Pair<String, String>> = received.await()
 
-    override fun close(): Unit = server.close()
+    /* Until the waiting thread has left, Linux still lets a connection in. */
+    override fun close() {
+        server.close()
+        accepting.join(CLOSE_MS)
+    }
 
     /* Browsers open spare connections and stay silent on them, so every connection is read by itself. */
     private fun acceptAll() {

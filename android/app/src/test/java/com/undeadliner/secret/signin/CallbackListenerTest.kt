@@ -37,7 +37,7 @@ class CallbackListenerTest {
     }
 
     @Test
-    fun `stops listening when closed`() {
+    fun `stops listening when closed`() = repeat(50) {
         val listener = CallbackListener(BrowserPage("", "", "")).apply(CallbackListener::close)
         assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), listener.port) }
     }
