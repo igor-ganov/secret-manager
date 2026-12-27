@@ -5,7 +5,7 @@ import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-
 import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
-import { createVault } from './create-vault.ts';
+import { createVault, createVaultForPhone } from './create-vault.ts';
 import { encodeExport, openExport } from './export-vault.ts';
 import { importEntries, MAX_VALUE } from './import-entries.ts';
 import { parseImportPlan } from './import-plan.ts';
@@ -40,7 +40,7 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 
 export const VAULT_USAGE = `Usage:
   vault login | logout
-  vault create
+  vault create [--recovery-on-phone]
   vault recover
   vault pair
   vault devices
@@ -230,6 +230,23 @@ const set: Action = async (context, args) => {
   return saved.kind === 'ok' ? confirmSaved(context, name, value) : saved;
 };
 
+const RECOVERY_NAME = 'Recovery key';
+const RECOVERY_ABOUT = 'Opens the whole vault without any device. Write it on paper, keep it away from the phone and the computer, then delete this entry.';
+
+const saveRecovery = (context: VaultCommandContext) => async (recoveryKey: string): Promise<Outcome> => {
+  const value = new TextEncoder().encode(recoveryKey);
+  const entryId = randomBase64url(12);
+  const saved = await editNamed(context, RECOVERY_NAME, (existing) => ({
+    kind: 'put',
+    entryId: existing?.entryId ?? entryId,
+    entry: { name: RECOVERY_NAME, kind: 'key', group: 'Vault', description: RECOVERY_ABOUT, value },
+  }));
+  return saved.kind === 'ok' ? confirmSaved(context, RECOVERY_NAME, value) : saved;
+};
+
+const create: Action = (context, { flags }) =>
+  flags.has('recovery-on-phone') ? createVaultForPhone(context, saveRecovery(context)) : createVault(context);
+
 const describe: Action = async (context, args) => {
   const [name, ...more] = args.names;
   if (name === undefined || more.length > 0 || Object.keys(detailsOf(args)).length === 0) {
@@ -329,7 +346,7 @@ const openExported: Action = async (context, args) => {
 };
 
 const ACTIONS = new Map<string, Action>([
-  ['create', (context) => createVault(context)],
+  ['create', create],
   ['recover', (context) => recoverVault(context)],
   ['pair', pair],
   ['devices', devices],

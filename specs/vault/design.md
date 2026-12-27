@@ -54,6 +54,9 @@ pairing device passes it the current revision.
 
 ### Recovery (V-2.4)
 
+The recovery key may also wait inside the new vault as an entry (`create --recovery-on-phone`), to be read on the phone
+and written on paper from there; it opens nothing that a reader of the vault has not opened already.
+
 The recovery key is shown once as grouped base32 for printing. The client asks for it to be typed back before the first
 import. It must not be stored in this vault or on a device that opens it. Losing every device and this key means losing the data.
 
