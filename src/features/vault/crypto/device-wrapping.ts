@@ -9,6 +9,21 @@ const PUBLIC_KEY_BYTES = 65;
 export const createDeviceKeyPair = (): Promise<CryptoKeyPair> =>
   crypto.subtle.generateKey(CURVE, false, ['deriveBits']);
 
+/* A console has no key store that signs by itself, so its pair can be written
+   out: into the system's password store, never into a file. */
+export const createPortableKeyPair = (): Promise<CryptoKeyPair> => crypto.subtle.generateKey(CURVE, true, ['deriveBits']);
+
+export const exportDeviceKeyPair = async ({ publicKey, privateKey }: CryptoKeyPair): Promise<Bytes> =>
+  Uint8Array.from([
+    ...new Uint8Array(await crypto.subtle.exportKey('raw', publicKey)),
+    ...new Uint8Array(await crypto.subtle.exportKey('pkcs8', privateKey)),
+  ]);
+
+export const importDeviceKeyPair = async (written: Bytes): Promise<CryptoKeyPair> => ({
+  publicKey: await crypto.subtle.importKey('raw', written.slice(0, PUBLIC_KEY_BYTES), CURVE, true, []),
+  privateKey: await crypto.subtle.importKey('pkcs8', written.slice(PUBLIC_KEY_BYTES), CURVE, true, ['deriveBits']),
+});
+
 export const exportDevicePublicKey = async (device: CryptoKeyPair): Promise<Bytes> =>
   new Uint8Array(await crypto.subtle.exportKey('raw', device.publicKey));
 

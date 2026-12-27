@@ -5,10 +5,10 @@ import { VAULT_KEY_ALGORITHM } from './create-vault-key.ts';
 type Bytes = Uint8Array<ArrayBuffer>;
 
 /* What opens a wrapped copy of the vault key: 32 bytes of real randomness
-   (a passkey's PRF output, an ECDH result, the recovery key), never a password
+   (a passkey's PRF output, an ECDH result, the recovery key, a pairing code), never a password
    a person made up, since HKDF does not slow guessing down. */
 export type WrappingSecret = {
-  readonly kind: 'passkey' | 'device' | 'recovery';
+  readonly kind: 'passkey' | 'device' | 'recovery' | 'pairing';
   readonly vaultId: string;
   readonly secret: Bytes;
 };

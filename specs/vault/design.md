@@ -30,8 +30,12 @@ vault key VK (random, 256 bit, made on the first device, never sent)
 - The server stores only the wrapped copies and a label for each. Removing a device removes its copy and rotates VK.
 - The console utility keeps its private key in the operating system's store (Windows DPAPI, Linux Secret Service), so it
   has to be paired again on another computer; the phone uses the Android Keystore.
-- A new device is added by a device that is already unlocked: it wraps VK for the new device's public key after the owner
-  compares a short code. The server cannot add a device by itself.
+- A new device is added by a device that is already unlocked, in one step: it makes a random 256-bit secret, stores VK
+  wrapped by it (`"vault/pairing/v1"`) as a key row, and shows `<site>/pair#v1.<vault>.<row>.<secret>.<revision>` as a QR
+  code and as text. The new device scans it, signs in, unwraps VK, adds its own copy and removes the row; the first device
+  removes it when it stops waiting, and the server never returns it after 5 minutes. Opening the vault this way takes both the screen and the owner's sign-in, and the
+  server cannot add a device by itself. Comparing a short code was rejected: a scan already proves which device is meant,
+  and the owner wants no extra steps.
 - The vault passkey is separate from the SSO passkey: WebAuthn binds a passkey to its site, so the SSO's passkey cannot
   give the vault a key. Cost: one more fingerprint touch after sign-in (accepted with Q1).
 

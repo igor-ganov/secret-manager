@@ -2,6 +2,8 @@ import type { D1Database, D1PreparedStatement } from '../../cloudflare/d1-types.
 import type { EntryChange, StoredEntry, StoredKey, StoredVault, StoredVersion, VaultStore } from './vault-store.ts';
 
 export const HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
+/* The computer that shows the code waits as long, but it may lose its connection. */
+export const PAIRING_MS = 5 * 60 * 1000;
 
 type Dependencies = { readonly database: D1Database; readonly now: () => number };
 
@@ -21,22 +23,22 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
   const insertKey = (vaultId: string, key: StoredKey): D1PreparedStatement =>
     database
       .prepare(
-        `INSERT INTO vault_keys (vault_id, key_id, kind, label, wrapped)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM vaults WHERE vault_id = ?1)
+        `INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM vaults WHERE vault_id = ?1)
          ON CONFLICT DO NOTHING`,
       )
-      .bind(vaultId, key.keyId, key.kind, key.label, key.wrapped);
+      .bind(vaultId, key.keyId, key.kind, key.label, key.wrapped, now());
 
   /* The id comes from the client: the subject keeps a new vault's keys out of
      somebody else's vault with the same id. */
   const insertFirstKey = (vaultId: string, subject: string, key: StoredKey): D1PreparedStatement =>
     database
       .prepare(
-        `INSERT INTO vault_keys (vault_id, key_id, kind, label, wrapped)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM vaults WHERE vault_id = ?1 AND subject = ?6)
+        `INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?7 WHERE EXISTS (SELECT 1 FROM vaults WHERE vault_id = ?1 AND subject = ?6)
          ON CONFLICT DO NOTHING`,
       )
-      .bind(vaultId, key.keyId, key.kind, key.label, key.wrapped, subject);
+      .bind(vaultId, key.keyId, key.kind, key.label, key.wrapped, subject, now());
 
   const supersede = (vaultId: string, base: number, entryId: string): D1PreparedStatement =>
     database
@@ -119,8 +121,11 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
     listKeys: async (vaultId) =>
       (
         await database
-          .prepare('SELECT key_id AS keyId, kind, label, wrapped FROM vault_keys WHERE vault_id = ?1 ORDER BY key_id')
-          .bind(vaultId)
+          .prepare(
+            `SELECT key_id AS keyId, kind, label, wrapped FROM vault_key_copies
+             WHERE vault_id = ?1 AND removed_at = 0 AND (kind <> 'pairing' OR created_at > ?2) ORDER BY key_id`,
+          )
+          .bind(vaultId, now() - PAIRING_MS)
           .all<StoredKey>()
       ).results,
 
@@ -130,22 +135,28 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
     },
 
     removeKey: async (vaultId, keyId) => {
-      const [removed] = await database.batch([
+      /* A removed copy stays for a while: a stolen sign-in must not lock the owner out for good. */
+      const results = await database.batch([
+        database
+          .prepare("DELETE FROM vault_key_copies WHERE vault_id = ?1 AND key_id = ?2 AND kind = 'pairing'")
+          .bind(vaultId, keyId),
         database
           .prepare(
-            `DELETE FROM vault_keys WHERE vault_id = ?1 AND key_id = ?2
-             AND (SELECT COUNT(*) FROM vault_keys WHERE vault_id = ?1) > 1`,
+            `UPDATE vault_key_copies SET removed_at = ?3
+             WHERE vault_id = ?1 AND key_id = ?2 AND removed_at = 0 AND kind NOT IN ('recovery', 'pairing')
+             AND (SELECT COUNT(*) FROM vault_key_copies WHERE vault_id = ?1 AND removed_at = 0 AND kind <> 'pairing') > 1`,
           )
-          .bind(vaultId, keyId),
+          .bind(vaultId, keyId, now()),
       ]);
-      return removed?.meta.changes === 1;
+      return results.some(({ meta }) => meta.changes === 1);
     },
 
     sweep: async () => {
-      await database
-        .prepare('DELETE FROM vault_entries WHERE superseded_at > 0 AND superseded_at < ?1')
-        .bind(now() - HISTORY_MS)
-        .run();
+      await database.batch([
+        database.prepare('DELETE FROM vault_entries WHERE superseded_at > 0 AND superseded_at < ?1').bind(now() - HISTORY_MS),
+        database.prepare('DELETE FROM vault_key_copies WHERE removed_at > 0 AND removed_at < ?1').bind(now() - HISTORY_MS),
+        database.prepare("DELETE FROM vault_key_copies WHERE kind = 'pairing' AND created_at <= ?1").bind(now() - PAIRING_MS),
+      ]);
     },
   };
 };

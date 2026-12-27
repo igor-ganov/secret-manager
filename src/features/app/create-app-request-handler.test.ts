@@ -18,6 +18,11 @@ describe('which handler answers', () => {
     expect(await ask('/api/secrets')).toBe('200 api');
   });
 
+  test('the page that finishes a console sign-in', async () => {
+    const answer = await createAppRequestHandler(base)(new Request('https://secret.test/auth/console?code=c&state=51000.s'));
+    expect(answer.headers.get('location')).toBe('http://127.0.0.1:51000/callback?code=c&state=51000.s');
+  });
+
   test('without an owner configured there is no vault, and the older API does not answer for it', async () => {
     const ask = askOf(base);
     expect(await ask('/api/vault')).toBe('404 Not found');
