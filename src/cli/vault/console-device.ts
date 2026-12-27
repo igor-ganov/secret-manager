@@ -13,12 +13,26 @@ const stored = z.object({ vaultId: z.string(), keyId: z.string(), pair: z.string
 export const newKeyId = (): string => randomBase64url(12);
 
 const nameOf = (site: string): string => `device ${site}`;
+/* Until the server has answered, a new key stands beside the old one. */
+const pendingOf = (site: string): string => `new device ${site}`;
 
-export const saveDevice = async (keychain: Keychain, site: string, { pair, ...rest }: ConsoleDevice): Promise<void> =>
-  keychain.set(nameOf(site), JSON.stringify({ ...rest, pair: toBase64url(await exportDeviceKeyPair(pair)) }));
+const encode = async ({ pair, ...rest }: ConsoleDevice): Promise<string> =>
+  JSON.stringify({ ...rest, pair: toBase64url(await exportDeviceKeyPair(pair)) });
+
+export const saveDevice = async (keychain: Keychain, site: string, device: ConsoleDevice): Promise<void> => {
+  await keychain.set(nameOf(site), await encode(device));
+  await keychain.remove(pendingOf(site));
+};
+
+export const savePendingDevice = async (keychain: Keychain, site: string, device: ConsoleDevice): Promise<void> =>
+  keychain.set(pendingOf(site), await encode(device));
+
+/* A key that has already opened the vault is never replaced by a new one. */
+export const hasDevice = async (keychain: Keychain, site: string): Promise<boolean> =>
+  (await keychain.get(nameOf(site))) !== undefined;
 
 export const loadDevice = async (keychain: Keychain, site: string): Promise<ConsoleDevice | undefined> => {
-  const text = await keychain.get(nameOf(site));
+  const text = (await keychain.get(nameOf(site))) ?? (await keychain.get(pendingOf(site)));
   if (text === undefined) {
     return undefined;
   }

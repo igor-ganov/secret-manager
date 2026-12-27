@@ -102,16 +102,17 @@ describe('vault api', () => {
     expect(history).toEqual({ versions: [{ entryId: 'e1', version: 1, body: 'YQ', createdAt: 1000 }] });
   });
 
-  test('the last key stays', async () => {
+  test('the paper key stays', async () => {
     const { call, headers } = await asOwner();
     expect((await call('POST', '/keys', headers, { keyId: 'k2', kind: 'device', label: 'console', wrapped: 'dzI' })).status).toBe(204);
     expect((await call('POST', '/keys', headers, { keyId: 'k2', kind: 'device', label: 'other', wrapped: 'eA' })).status).toBe(409);
-    expect((await call('DELETE', '/keys/k1', headers)).status).toBe(204);
-    expect((await call('DELETE', '/keys/k2', headers)).status).toBe(409);
+    expect((await call('DELETE', '/keys/k1', headers)).status).toBe(409);
+    expect((await call('DELETE', '/keys/k2', headers)).status).toBe(204);
   });
 
   test.each([
     ['no keys', { ...FIRST, keys: [] }],
+    ['no key on paper (V-2.4)', { ...FIRST, keys: [{ ...FIRST.keys[0], kind: 'device' }] }],
     ['text that is not base64url', { ...FIRST, manifest: 'my password is 1234' }],
     ['not an object', 'x'],
   ])('refuses %s without repeating it back (V-2.3)', async (_name, body) => {

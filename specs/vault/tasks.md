@@ -17,7 +17,7 @@ Every task starts with a failing test.
 - [x] 7a. Console utility: login, pairing, `vault …` commands — V-4 — `run-vault-command.test.ts`, `pair-device.test.ts`
 - [ ] 7b. Console: `move`, `history`, removing a device with a new vault key — V-4.2, design §2
 - [ ] 8. Site: unlock, list, groups, search, edit, history, recovery key — V-3, V-2.4 — e2e
-- [ ] 9. Import, export and offline opening — V-5, design §6 — `import.test.ts`, `export.test.ts`
+- [x] 9. Import, export, offline opening, recovery with the paper key — V-5, V-2.4, design §6 — `import-entries.test.ts`, `run-vault-command.test.ts`
 - [ ] 10. Security review of the whole stage before any real key goes in — V-1, V-2
 - [ ] 11. Release through the pipeline; move existing saved keys; delete the plain rows after read-back — V-6
 - [ ] 12. Import of the owner's existing keys, verified — V-5.3

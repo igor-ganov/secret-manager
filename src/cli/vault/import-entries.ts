@@ -6,7 +6,7 @@ import type { PlannedEntry } from './import-plan.ts';
 type Bytes = Uint8Array<ArrayBuffer>;
 type Client = Pick<ReturnType<typeof createVaultClient>, 'open' | 'update'>;
 
-export type ImportResult = 'saved' | 'unchanged' | 'no-file' | 'empty' | 'too-large' | 'refused' | 'not-verified';
+export type ImportResult = 'saved' | 'unchanged' | 'no-file' | 'empty' | 'too-large' | 'refused' | 'failed' | 'not-verified';
 export type ImportReport = readonly { readonly name: string; readonly result: ImportResult }[];
 
 export const MAX_VALUE = 1024 * 1024;
@@ -57,6 +57,15 @@ const importOne = async (client: Client, planned: PlannedEntry, value: Bytes | u
   return after !== undefined && (await fingerprint(after)) === wanted ? 'saved' : 'not-verified';
 };
 
+/* A failure belongs to its entry: the others go on, and the report stays whole. */
+const attempt = async (client: Client, readFile: (path: string) => Promise<Bytes | undefined>, planned: PlannedEntry): Promise<ImportResult> => {
+  try {
+    return await importOne(client, planned, await readFile(planned.path));
+  } catch {
+    return 'failed';
+  }
+};
+
 /* One after another: each save builds on the state the one before left. */
 export const importEntries = async (
   client: Client,
@@ -65,7 +74,7 @@ export const importEntries = async (
 ): Promise<ImportReport> => {
   const report: { readonly name: string; readonly result: ImportResult }[] = [];
   for (const planned of plan) {
-    report.push({ name: planned.name, result: await importOne(client, planned, await readFile(planned.path)) });
+    report.push({ name: planned.name, result: await attempt(client, readFile, planned) });
   }
   return report;
 };

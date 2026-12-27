@@ -129,12 +129,17 @@ CREATE TABLE IF NOT EXISTS vaults (
   manifest TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS vault_keys (
+-- The vault key, wrapped once per device and for the paper key. removed_at: 0
+-- while the copy is in use; the sweep deletes a removed one 90 days later.
+-- (An unused table vault_keys of the first draft may still exist.)
+CREATE TABLE IF NOT EXISTS vault_key_copies (
   vault_id TEXT NOT NULL,
   key_id TEXT NOT NULL,
   kind TEXT NOT NULL,
   label TEXT NOT NULL,
   wrapped TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  removed_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (vault_id, key_id)
 );
 

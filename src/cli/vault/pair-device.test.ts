@@ -41,6 +41,7 @@ test('a phone that scans the code gets the key, and the code stops working (V-2.
       throw new Error('nothing to scan');
     }
     const row = remote.keys.find(({ keyId }) => keyId === code.pairId);
+    expect(row?.kind).toBe('pairing');
     const vaultKey = await unwrapVaultKey({ kind: 'pairing', vaultId: code.vaultId, secret: code.secret }, fromBase64url(row?.wrapped ?? ''));
     if (vaultKey === undefined) {
       throw new Error('the code does not open the key');

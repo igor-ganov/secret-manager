@@ -33,7 +33,7 @@ vault key VK (random, 256 bit, made on the first device, never sent)
 - A new device is added by a device that is already unlocked, in one step: it makes a random 256-bit secret, stores VK
   wrapped by it (`"vault/pairing/v1"`) as a key row, and shows `<site>/pair#v1.<vault>.<row>.<secret>.<revision>` as a QR
   code and as text. The new device scans it, signs in, unwraps VK, adds its own copy and removes the row; the first device
-  removes it after 5 minutes in any case. Opening the vault this way takes both the screen and the owner's sign-in, and the
+  removes it when it stops waiting, and the server never returns it after 5 minutes. Opening the vault this way takes both the screen and the owner's sign-in, and the
   server cannot add a device by itself. Comparing a short code was rejected: a scan already proves which device is meant,
   and the owner wants no extra steps.
 - The vault passkey is separate from the SSO passkey: WebAuthn binds a passkey to its site, so the SSO's passkey cannot

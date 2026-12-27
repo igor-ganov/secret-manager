@@ -65,7 +65,7 @@ const routesOf = (store: VaultStore): readonly VaultRoute[] => [
     handle: async ({ vaultId }, _request, params) =>
       (await store.removeKey(vaultId, params['keyId'] ?? ''))
         ? noContent()
-        : errorResponse(409, 'No such key, or it is the last one.'),
+        : errorResponse(409, 'No such key, or it has to stay.'),
   },
 ];
 

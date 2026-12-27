@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { VaultTransport } from './vault-transport.ts';
 
-const stored = z.object({
+/* The sealed state of a vault, from the server or from an export. */
+export const remoteVault = z.object({
   vaultId: z.string(),
   revision: z.int().nonnegative(),
   manifest: z.string(),
-  keys: z.array(z.object({ keyId: z.string(), kind: z.enum(['passkey', 'device', 'recovery']), label: z.string(), wrapped: z.string() })),
+  keys: z.array(z.object({ keyId: z.string(), kind: z.enum(['passkey', 'device', 'recovery', 'pairing']), label: z.string(), wrapped: z.string() })),
   entries: z.array(z.object({ entryId: z.string(), version: z.int().positive(), body: z.string() })),
 });
 
@@ -41,7 +42,7 @@ export const createHttpTransport = ({ url, accessToken, fetch }: Dependencies): 
   return {
     load: async () => {
       const response = await call('GET', '', [200, 404]);
-      return response.status === 404 ? undefined : stored.parse(await response.json());
+      return response.status === 404 ? undefined : remoteVault.parse(await response.json());
     },
     create: async (vault) => (await call('POST', '', [201, 409], vault)).status === 201,
     commit: async (commit) => (await call('POST', '/commits', [204, 409], commit)).status === 204,

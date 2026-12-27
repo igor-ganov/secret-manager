@@ -27,7 +27,7 @@ const newDevice = async (
   }
   await wait(STEP_MS);
   const keys = (await transport.load())?.keys ?? [];
-  const added = keys.find(({ keyId, kind }) => kind === 'device' && keyId !== pairId && !known.has(keyId));
+  const added = keys.find(({ keyId, kind }) => kind === 'device' && !known.has(keyId));
   return added !== undefined && !keys.some(({ keyId }) => keyId === pairId)
     ? added.label
     : newDevice({ transport, wait }, pairId, known, left - 1);
@@ -45,7 +45,7 @@ export const pairDevice = async (context: VaultCommandContext, { vaultId, vaultK
   }
   const code = createPairingCode(vaultId, revision);
   const wrapped = toBase64url(await wrapVaultKey({ kind: 'pairing', vaultId, secret: code.secret }, vaultKey));
-  if (!(await transport.addKey({ keyId: code.pairId, kind: 'device', label: 'pairing code', wrapped }))) {
+  if (!(await transport.addKey({ keyId: code.pairId, kind: 'pairing', label: 'pairing code', wrapped }))) {
     return failed('The code could not be made. Try again.', EXIT.rejected);
   }
   try {

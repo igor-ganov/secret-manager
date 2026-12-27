@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-/* 1 MiB sealed and written as base64url, with room for the entry's fields. */
-const MAX_BODY = 1_500_000;
+/* 1 MiB written as base64url twice (inside the entry, then sealed) with room
+   for its fields; a D1 row holds 2,000,000 bytes. */
+const MAX_BODY = 1_900_000;
 const MAX_CHANGES = 200;
 
 const sealed = (max: number) => z.string().min(1).max(max).regex(/^[\w-]+$/);
@@ -9,7 +10,7 @@ const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
 
 const key = z.strictObject({
   keyId: id,
-  kind: z.enum(['passkey', 'device', 'recovery']),
+  kind: z.enum(['passkey', 'device', 'recovery', 'pairing']),
   label: z.string().min(1).max(100),
   wrapped: sealed(1000),
 });
@@ -22,7 +23,8 @@ const change = z.discriminatedUnion('kind', [
 export const createVaultRequest = z.strictObject({
   vaultId: id.min(16),
   manifest: sealed(MAX_BODY),
-  keys: z.array(key).min(1).max(20),
+  /* Without a paper copy one lost computer would lose everything (V-2.4). */
+  keys: z.array(key).max(20).refine((keys) => keys.some(({ kind }) => kind === 'recovery')),
 });
 
 export const commitRequest = z.strictObject({

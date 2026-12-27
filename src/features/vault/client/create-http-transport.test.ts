@@ -26,6 +26,16 @@ const build = async (token = 'good') => {
 };
 
 describe('vault client against the real API', () => {
+  test('a value of 1 MiB is accepted (V-3.4)', async () => {
+    const client = createVaultClient({ transport: await build(), vaultKey: await createVaultKey(), vaultId: 'vault-00000000000001', seen: createSeenRevision() });
+    await client.create([KEY]);
+    const value = new Uint8Array(1024 * 1024).fill(7);
+    const entry = { name: 'big', kind: 'file', value, description: 'd'.repeat(2000), group: 'g' } as const;
+    expect(await client.update(() => [{ kind: 'put', entryId: 'e1', entry }])).toEqual({ kind: 'ok' });
+    const view = await client.open();
+    expect(view.kind === 'ok' && Bun.hash(view.entries[0]?.entry.value ?? '')).toBe(Bun.hash(value));
+  });
+
   test('create, save, change, read; a second vault is refused', async () => {
     const transport = await build();
     const client = createVaultClient({ transport, vaultKey: await createVaultKey(), vaultId: 'vault-00000000000001', seen: createSeenRevision() });
