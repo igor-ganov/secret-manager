@@ -5,6 +5,7 @@ import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-
 import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
+import { approveDevice, requestsOf } from './approve-device.ts';
 import { createVault, createVaultForPhone } from './create-vault.ts';
 import { encodeExport, openExport } from './export-vault.ts';
 import { importEntries, MAX_VALUE } from './import-entries.ts';
@@ -42,6 +43,7 @@ export const VAULT_USAGE = `Usage:
   vault login | logout
   vault create [--recovery-on-phone]
   vault recover
+  vault approve [<fingerprint>]
   vault pair
   vault devices
   vault list [--group <group>]
@@ -296,6 +298,22 @@ const pair: Action = (context, { names }) =>
           : failed(REFUSALS[view.kind], EXIT.rejected);
       });
 
+/* A device that signed in asks to be let in; without a fingerprint the waiting ones are listed. */
+const approve: Action = (context, { names: [wanted, ...more] }) =>
+  more.length > 0
+    ? Promise.resolve(usage)
+    : withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
+        const view = await client.open();
+        if (view.kind !== 'ok') {
+          return failed(REFUSALS[view.kind], EXIT.rejected);
+        }
+        if (wanted !== undefined) {
+          return approveDevice(context, { vaultId, vaultKey, remote }, wanted);
+        }
+        (await requestsOf(remote)).forEach(({ fingerprint, request }) => context.print(row([fingerprint, request.label])));
+        return succeeded;
+      });
+
 const devices: Action = (context, { names }) =>
   names.length > 0
     ? Promise.resolve(usage)
@@ -348,6 +366,7 @@ const openExported: Action = async (context, args) => {
 const ACTIONS = new Map<string, Action>([
   ['create', create],
   ['recover', (context) => recoverVault(context)],
+  ['approve', approve],
   ['pair', pair],
   ['devices', devices],
   ['list', list],

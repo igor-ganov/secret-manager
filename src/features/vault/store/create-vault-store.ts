@@ -4,6 +4,8 @@ import type { EntryChange, StoredEntry, StoredKey, StoredVault, StoredVersion, V
 export const HISTORY_MS = 90 * 24 * 60 * 60 * 1000;
 /* The computer that shows the code waits as long, but it may lose its connection. */
 export const PAIRING_MS = 5 * 60 * 1000;
+/* A new device asks with its public key and waits for a connected one to answer. */
+export const REQUEST_MS = 60 * 60 * 1000;
 
 type Dependencies = { readonly database: D1Database; readonly now: () => number };
 
@@ -123,9 +125,10 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
         await database
           .prepare(
             `SELECT key_id AS keyId, kind, label, wrapped FROM vault_key_copies
-             WHERE vault_id = ?1 AND removed_at = 0 AND (kind <> 'pairing' OR created_at > ?2) ORDER BY key_id`,
+             WHERE vault_id = ?1 AND removed_at = 0 AND (kind <> 'pairing' OR created_at > ?2)
+             AND (kind <> 'request' OR created_at > ?3) ORDER BY key_id`,
           )
-          .bind(vaultId, now() - PAIRING_MS)
+          .bind(vaultId, now() - PAIRING_MS, now() - REQUEST_MS)
           .all<StoredKey>()
       ).results,
 
@@ -138,13 +141,13 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
       /* A removed copy stays for a while: a stolen sign-in must not lock the owner out for good. */
       const results = await database.batch([
         database
-          .prepare("DELETE FROM vault_key_copies WHERE vault_id = ?1 AND key_id = ?2 AND kind = 'pairing'")
+          .prepare("DELETE FROM vault_key_copies WHERE vault_id = ?1 AND key_id = ?2 AND kind IN ('pairing', 'request')")
           .bind(vaultId, keyId),
         database
           .prepare(
             `UPDATE vault_key_copies SET removed_at = ?3
-             WHERE vault_id = ?1 AND key_id = ?2 AND removed_at = 0 AND kind NOT IN ('recovery', 'pairing')
-             AND (SELECT COUNT(*) FROM vault_key_copies WHERE vault_id = ?1 AND removed_at = 0 AND kind <> 'pairing') > 1`,
+             WHERE vault_id = ?1 AND key_id = ?2 AND removed_at = 0 AND kind NOT IN ('recovery', 'pairing', 'request')
+             AND (SELECT COUNT(*) FROM vault_key_copies WHERE vault_id = ?1 AND removed_at = 0 AND kind NOT IN ('pairing', 'request')) > 1`,
           )
           .bind(vaultId, keyId, now()),
       ]);
@@ -156,6 +159,7 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
         database.prepare('DELETE FROM vault_entries WHERE superseded_at > 0 AND superseded_at < ?1').bind(now() - HISTORY_MS),
         database.prepare('DELETE FROM vault_key_copies WHERE removed_at > 0 AND removed_at < ?1').bind(now() - HISTORY_MS),
         database.prepare("DELETE FROM vault_key_copies WHERE kind = 'pairing' AND created_at <= ?1").bind(now() - PAIRING_MS),
+        database.prepare("DELETE FROM vault_key_copies WHERE kind = 'request' AND created_at <= ?1").bind(now() - REQUEST_MS),
       ]);
     },
   };

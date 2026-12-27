@@ -55,6 +55,12 @@ describe('vault client against the real API', () => {
     expect((await transport.load())?.keys).toEqual([KEY]);
   });
 
+  test('a key row of a kind this client does not know is left out, not an error', async () => {
+    const body = { vaultId: 'v', revision: 0, manifest: 'bTA', keys: [KEY, { ...KEY, keyId: 'k2', kind: 'from the future' }], entries: [] };
+    const transport = createHttpTransport({ url: 'https://secret.test', accessToken: async () => 'x', fetch: async () => Response.json(body) });
+    expect((await transport.load())?.keys).toEqual([KEY]);
+  });
+
   test('a refusal carries the status, never the request (V-2.3)', async () => {
     const transport = await build('bad-token');
     const error = await transport.load().catch((reason: unknown) => reason);

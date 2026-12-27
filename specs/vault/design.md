@@ -30,7 +30,10 @@ vault key VK (random, 256 bit, made on the first device, never sent)
 - The server stores only the wrapped copies and a label for each. Removing a device removes its copy and rotates VK.
 - The console utility keeps its private key in the operating system's store (Windows DPAPI, Linux Secret Service), so it
   has to be paired again on another computer; the phone uses the Android Keystore.
-- A new device is added by a device that is already unlocked, in one step: it makes a random 256-bit secret, stores VK
+- The usual way to add a phone takes no steps on it beyond the sign-in: it leaves its public key as a `request` row, and a
+  connected device answers with VK wrapped for that key (`secret vault approve`). The SSO alone still opens nothing. A
+  hostile server could put in a request of its own, so both sides show the fingerprint of the key.
+- By a code, for a phone with no connected device to answer in time, in one step: it makes a random 256-bit secret, stores VK
   wrapped by it (`"vault/pairing/v1"`) as a key row, and shows `<site>/pair#v1.<vault>.<row>.<secret>.<revision>` as a QR
   code and as text. The new device scans it, signs in, unwraps VK, adds its own copy and removes the row; the first device
   removes it when it stops waiting, and the server never returns it after 5 minutes. Opening the vault this way takes both the screen and the owner's sign-in, and the
