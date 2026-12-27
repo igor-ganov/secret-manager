@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createSqliteD1 } from '../../cloudflare/create-sqlite-d1.ts';
-import { createVaultStore, HISTORY_MS, PAIRING_MS } from './create-vault-store.ts';
+import { createVaultStore, HISTORY_MS, PAIRING_MS, REQUEST_MS } from './create-vault-store.ts';
 
 const KEY = { keyId: 'k1', kind: 'recovery', label: 'paper', wrapped: 'w1' } as const;
 
@@ -129,6 +129,21 @@ describe('vault store (design §4)', () => {
     expect((await store.listKeys('v1')).map((key) => key.keyId)).toEqual(['k1']);
     await store.sweep();
     expect(db.query("SELECT 1 FROM vault_key_copies WHERE key_id = 'code'").all()).toEqual([]);
+  });
+
+  test('a request to connect waits for an hour, never counts as a key, and gives its id to the answer', async () => {
+    const { store, at } = await build();
+    const request = { keyId: 'phone', kind: 'request', label: 'phone', wrapped: 'cHVi' } as const;
+    await store.addKey('v1', request);
+    at(1000 + REQUEST_MS - 1);
+    expect(await store.listKeys('v1')).toHaveLength(2);
+    expect(await store.removeKey('v1', 'phone')).toBe(true);
+    expect(await store.addKey('v1', { ...request, kind: 'device' })).toBe(true);
+    await store.addKey('v1', { ...request, keyId: 'late' });
+    at(1000 + REQUEST_MS * 2);
+    expect((await store.listKeys('v1')).map(({ keyId }) => keyId)).toEqual(['k1', 'phone']);
+    await store.sweep();
+    expect(await store.addKey('v1', { ...request, keyId: 'late' })).toBe(true);
   });
 
   test('a used pairing code is deleted at once', async () => {

@@ -15,25 +15,16 @@ const DIFFERENT = 'That is not the key shown above. No vault was made; run the c
 
 const HAS_KEY = 'This computer already holds the key of a vault, so no new one was made. If the server shows no vault, something is wrong with it or with the sign-in.';
 
-/* The vault is made only after the paper copy has proved right (V-2.4). */
-export const createVault = async (context: VaultCommandContext): Promise<Outcome> => {
-  const { transport, keychain, site, deviceLabel, stdoutIsTerminal, print, ask } = context;
-  if (!stdoutIsTerminal) {
-    return failed(NOT_A_TERMINAL, EXIT.usage);
-  }
+type RecoveryKey = ReturnType<typeof createRecoveryKey>;
+
+const refusalToCreate = async ({ transport, keychain, site }: VaultCommandContext): Promise<Outcome | undefined> => {
   if (await hasDevice(keychain, site)) {
     return failed(HAS_KEY, EXIT.rejected);
   }
-  if ((await transport.load()) !== undefined) {
-    return failed('There is a vault already.', EXIT.rejected);
-  }
-  const recovery = createRecoveryKey();
-  print(WRITE_DOWN);
-  print(formatRecoveryKey(recovery));
-  const typed = parseRecoveryKey((await ask('Type it back from the paper: ')) ?? '');
-  if (typed === undefined || toBase64url(typed) !== toBase64url(recovery)) {
-    return failed(DIFFERENT, EXIT.rejected);
-  }
+  return (await transport.load()) === undefined ? undefined : failed('There is a vault already.', EXIT.rejected);
+};
+
+const makeVault = async ({ transport, keychain, site, deviceLabel }: VaultCommandContext, recovery: RecoveryKey): Promise<Outcome> => {
   const vaultId = randomBase64url(18);
   const vaultKey = await createVaultKey();
   const mine = await makeDevice(vaultId, vaultKey, deviceLabel);
@@ -51,6 +42,63 @@ export const createVault = async (context: VaultCommandContext): Promise<Outcome
     return failed('There is a vault already.', EXIT.rejected);
   }
   await saveDevice(keychain, site, mine.device);
-  print('The vault is ready, and this computer can open it.');
   return succeeded;
+};
+
+/* The vault is made only after the paper copy has proved right (V-2.4). */
+export const createVault = async (context: VaultCommandContext): Promise<Outcome> => {
+  const { stdoutIsTerminal, print, ask } = context;
+  if (!stdoutIsTerminal) {
+    return failed(NOT_A_TERMINAL, EXIT.usage);
+  }
+  const refusal = await refusalToCreate(context);
+  if (refusal !== undefined) {
+    return refusal;
+  }
+  const recovery = createRecoveryKey();
+  print(WRITE_DOWN);
+  print(formatRecoveryKey(recovery));
+  const typed = parseRecoveryKey((await ask('Type it back from the paper: ')) ?? '');
+  if (typed === undefined || toBase64url(typed) !== toBase64url(recovery)) {
+    return failed(DIFFERENT, EXIT.rejected);
+  }
+  const made = await makeVault(context, recovery);
+  if (made.kind === 'ok') {
+    print('The vault is ready, and this computer can open it.');
+  }
+  return made;
+};
+
+const waitingOf = (site: string): string => `recovery ${site}`;
+
+/* The key is shown nowhere here: it waits as an entry, to be read on the phone
+   and written on paper from there. Inside the vault it opens nothing that its
+   reader has not opened already. `save` keeps the entry and reads it back; until
+   then the key also stays in the password store, so a repeat can finish. */
+export const createVaultForPhone = async (
+  context: VaultCommandContext,
+  save: (recoveryKey: string) => Promise<Outcome>,
+): Promise<Outcome> => {
+  const { keychain, site, print } = context;
+  const waiting = await keychain.get(waitingOf(site));
+  const half = waiting !== undefined && (await hasDevice(keychain, site));
+  const refusal = half ? undefined : await refusalToCreate(context);
+  if (refusal !== undefined) {
+    return refusal;
+  }
+  const recovery = createRecoveryKey();
+  const shown = half ? waiting : formatRecoveryKey(recovery);
+  if (!half) {
+    await keychain.set(waitingOf(site), shown);
+    const made = await makeVault(context, recovery);
+    if (made.kind !== 'ok') {
+      return made;
+    }
+  }
+  const saved = await save(shown);
+  if (saved.kind === 'ok') {
+    await keychain.remove(waitingOf(site));
+    print('The vault is ready. Connect the phone, open "Recovery key" there and write it on paper.');
+  }
+  return saved;
 };

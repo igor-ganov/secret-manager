@@ -1,5 +1,5 @@
 const WITH_VALUE = ['group', 'about', 'login', 'address', 'expires', 'kind', 'file', 'out', 'vault'] as const;
-const FLAGS = ['stdin', 'stdout'] as const;
+const FLAGS = ['stdin', 'stdout', 'recovery-on-phone'] as const;
 
 type ValueOption = (typeof WITH_VALUE)[number];
 type FlagOption = (typeof FLAGS)[number];

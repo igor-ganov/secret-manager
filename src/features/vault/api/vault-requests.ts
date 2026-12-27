@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VAULT_KEY_KINDS } from '../store/vault-store.ts';
 
 /* 1 MiB written as base64url twice (inside the entry, then sealed) with room
    for its fields; a D1 row holds 2,000,000 bytes. */
@@ -10,7 +11,7 @@ const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
 
 const key = z.strictObject({
   keyId: id,
-  kind: z.enum(['passkey', 'device', 'recovery', 'pairing']),
+  kind: z.enum(VAULT_KEY_KINDS),
   label: z.string().min(1).max(100),
   wrapped: sealed(1000),
 });

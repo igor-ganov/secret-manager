@@ -1,6 +1,8 @@
 export type StoredVault = { readonly vaultId: string; readonly revision: number; readonly manifest: string };
 
-export type VaultKeyKind = 'passkey' | 'device' | 'recovery' | 'pairing';
+/* `pairing` and `request` are steps on the way to a `device`: they end by themselves. */
+export const VAULT_KEY_KINDS = ['passkey', 'device', 'recovery', 'pairing', 'request'] as const;
+export type VaultKeyKind = (typeof VAULT_KEY_KINDS)[number];
 
 export type StoredKey = {
   readonly keyId: string;

@@ -5,7 +5,8 @@ import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-
 import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
-import { createVault } from './create-vault.ts';
+import { approveDevice, requestsOf } from './approve-device.ts';
+import { createVault, createVaultForPhone } from './create-vault.ts';
 import { encodeExport, openExport } from './export-vault.ts';
 import { importEntries, MAX_VALUE } from './import-entries.ts';
 import { parseImportPlan } from './import-plan.ts';
@@ -40,8 +41,9 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 
 export const VAULT_USAGE = `Usage:
   vault login | logout
-  vault create
+  vault create [--recovery-on-phone]
   vault recover
+  vault approve [<fingerprint>]
   vault pair
   vault devices
   vault list [--group <group>]
@@ -230,6 +232,23 @@ const set: Action = async (context, args) => {
   return saved.kind === 'ok' ? confirmSaved(context, name, value) : saved;
 };
 
+const RECOVERY_NAME = 'Recovery key';
+const RECOVERY_ABOUT = 'Opens the whole vault without any device. Write it on paper, keep it away from the phone and the computer, then delete this entry.';
+
+const saveRecovery = (context: VaultCommandContext) => async (recoveryKey: string): Promise<Outcome> => {
+  const value = new TextEncoder().encode(recoveryKey);
+  const entryId = randomBase64url(12);
+  const saved = await editNamed(context, RECOVERY_NAME, (existing) => ({
+    kind: 'put',
+    entryId: existing?.entryId ?? entryId,
+    entry: { name: RECOVERY_NAME, kind: 'key', group: 'Vault', description: RECOVERY_ABOUT, value },
+  }));
+  return saved.kind === 'ok' ? confirmSaved(context, RECOVERY_NAME, value) : saved;
+};
+
+const create: Action = (context, { flags }) =>
+  flags.has('recovery-on-phone') ? createVaultForPhone(context, saveRecovery(context)) : createVault(context);
+
 const describe: Action = async (context, args) => {
   const [name, ...more] = args.names;
   if (name === undefined || more.length > 0 || Object.keys(detailsOf(args)).length === 0) {
@@ -277,6 +296,22 @@ const pair: Action = (context, { names }) =>
         return view.kind === 'ok'
           ? pairDevice(context, { vaultId, vaultKey, keys, revision: view.revision })
           : failed(REFUSALS[view.kind], EXIT.rejected);
+      });
+
+/* A device that signed in asks to be let in; without a fingerprint the waiting ones are listed. */
+const approve: Action = (context, { names: [wanted, ...more] }) =>
+  more.length > 0
+    ? Promise.resolve(usage)
+    : withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
+        const view = await client.open();
+        if (view.kind !== 'ok') {
+          return failed(REFUSALS[view.kind], EXIT.rejected);
+        }
+        if (wanted !== undefined) {
+          return approveDevice(context, { vaultId, vaultKey, remote }, wanted);
+        }
+        (await requestsOf(remote)).forEach(({ fingerprint, request }) => context.print(row([fingerprint, request.label])));
+        return succeeded;
       });
 
 const devices: Action = (context, { names }) =>
@@ -329,8 +364,9 @@ const openExported: Action = async (context, args) => {
 };
 
 const ACTIONS = new Map<string, Action>([
-  ['create', (context) => createVault(context)],
+  ['create', create],
   ['recover', (context) => recoverVault(context)],
+  ['approve', approve],
   ['pair', pair],
   ['devices', devices],
   ['list', list],
