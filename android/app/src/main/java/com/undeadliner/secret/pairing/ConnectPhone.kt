@@ -53,6 +53,9 @@ sealed interface ConnectFailure {
     data object WrongKey : ConnectFailure
     data object OwnerRefused : ConnectFailure
 
+    /** The computer answered with a copy that this phone cannot open. */
+    data object NotForThisPhone : ConnectFailure
+
     /** What the server keeps for the phone is not what the phone sent. */
     data object NotVerified : ConnectFailure
     data class Vault(val why: Refusal) : ConnectFailure
@@ -78,7 +81,11 @@ private fun vaultKeyOf(remote: RemoteVault, way: WayIn): VaultKey? = when (way) 
         .firstNotNullOfOrNull { unwrapped(it, WrappingKind.Recovery, remote.vaultId, way.key) }
 }
 
-private fun failed(why: ConnectFailure): ConnectOutcome = ConnectOutcome.Failed(why)
+internal fun newKeyId(): String = toBase64url(randomBytes(KEY_ID_BYTES))
+
+internal fun labelOf(name: String): String = name.take(MAX_LABEL).ifBlank { "Android" }
+
+internal fun failed(why: ConnectFailure): ConnectOutcome = ConnectOutcome.Failed(why)
 
 /** Specs: vault-android design §3. Trouble with the network is an `IOException`, and it too leaves nothing on the phone. */
 suspend fun connectPhone(way: WayIn, transport: VaultTransport, phone: PhoneKeys, label: String): ConnectOutcome {
@@ -90,7 +97,7 @@ suspend fun connectPhone(way: WayIn, transport: VaultTransport, phone: PhoneKeys
     val lastSeen = if (way is WayIn.Code) way.code.revision else 0
     return when (val vault = openRemoteVault(vaultKey, remote, remote.vaultId, lastSeen)) {
         is OpenedVault.Refused -> failed(ConnectFailure.Vault(vault.why))
-        is OpenedVault.Ok -> NewDevice(transport, phone, vaultKey, vault).connect(way, label.take(MAX_LABEL).ifBlank { "Android" })
+        is OpenedVault.Ok -> NewDevice(transport, phone, vaultKey, vault).connect(way, labelOf(label))
     }
 }
 
@@ -102,7 +109,7 @@ private class NewDevice(
     private val vault: OpenedVault.Ok,
 ) {
     private val vaultId = vault.remote.vaultId
-    private val keyId = toBase64url(randomBytes(KEY_ID_BYTES))
+    private val keyId = newKeyId()
 
     suspend fun connect(way: WayIn, label: String): ConnectOutcome {
         var isDone = false

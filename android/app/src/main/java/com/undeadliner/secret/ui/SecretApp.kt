@@ -24,7 +24,7 @@ fun SecretApp(model: AppModel, graph: Graph) {
     Surface(color = MaterialTheme.colorScheme.background) {
         when (val now = state) {
             AppState.Starting -> Unit
-            is AppState.Connect -> ConnectScreen(now, model::connect, model::cancelConnecting)
+            is AppState.Connect -> ConnectScreen(now, model::signInAndAsk, model::connect, model::cancelConnecting)
             is AppState.Locked -> LockedScreen(now, model::unlock, model::disconnect)
             is AppState.Open -> OpenVault(now, model, graph)
         }

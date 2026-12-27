@@ -6,6 +6,11 @@
 
     <string name="connect_title">Подключите телефон</string>
     <string name="connect_how">Запустите «secret vault pair» на компьютере, где хранилище уже открывается. Он покажет код для этого телефона.</string>
+    <string name="connect_sso">Войдите, и компьютер, где хранилище уже открывается, подключит этот телефон.</string>
+    <string name="connect_other">Другие способы</string>
+    <string name="asking">Подключаю телефон…</string>
+    <string name="asking_how">Компьютер, где открыто хранилище, сделает это сам.</string>
+    <string name="asking_code">Код этого телефона</string>
     <string name="connect_scan">Сканировать код</string>
     <string name="connect_type">Вставить или ввести код</string>
     <string name="connect_paper">Ввести ключ восстановления</string>
@@ -136,6 +141,7 @@
     <string name="notice_wrong_key">Этим хранилище не открывается.</string>
     <string name="notice_not_a_key">В ключе восстановления опечатка.</string>
     <string name="notice_not_verified">Сервер сохранил ключ телефона с ошибкой. Попробуйте ещё раз.</string>
+    <string name="notice_not_for_this_phone">Компьютер прислал ключ, который не подходит к этому телефону. Войдите, чтобы запросить новый.</string>
     <string name="notice_removed">Этот телефон отключили с другого устройства.</string>
     <string name="notice_no_vault">На сервере нет хранилища.</string>
     <string name="notice_unreadable">Отказ: данные с сервера не открываются ключом этого телефона.</string>
