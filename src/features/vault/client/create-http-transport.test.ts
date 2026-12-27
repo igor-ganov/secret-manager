@@ -37,6 +37,12 @@ describe('vault client against the real API', () => {
     expect(await client.update(() => [{ kind: 'put', entryId: 'e1', entry: { ...entry, name: 'b' } }])).toEqual({ kind: 'ok' });
     expect(await client.open()).toEqual({ kind: 'ok', revision: 2, entries: [{ entryId: 'e1', version: 2, entry: { ...entry, name: 'b' } }] });
     expect(await transport.commit({ base: 0, manifest: 'bTA', changes: [] })).toBe(false);
+    const phone = { keyId: 'k2', kind: 'device', label: 'phone', wrapped: 'dzI' } as const;
+    expect(await transport.removeKey('k1')).toBe(false);
+    expect(await transport.addKey(phone)).toBe(true);
+    expect(await transport.addKey(phone)).toBe(false);
+    expect(await transport.removeKey('k2')).toBe(true);
+    expect((await transport.load())?.keys).toEqual([KEY]);
   });
 
   test('a refusal carries the status, never the request (V-2.3)', async () => {

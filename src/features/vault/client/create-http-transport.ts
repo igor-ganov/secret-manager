@@ -45,5 +45,7 @@ export const createHttpTransport = ({ url, accessToken, fetch }: Dependencies): 
     },
     create: async (vault) => (await call('POST', '', [201, 409], vault)).status === 201,
     commit: async (commit) => (await call('POST', '/commits', [204, 409], commit)).status === 204,
+    addKey: async (key) => (await call('POST', '/keys', [204, 409], key)).status === 204,
+    removeKey: async (keyId) => (await call('DELETE', `/keys/${encodeURIComponent(keyId)}`, [204, 409])).status === 204,
   };
 };

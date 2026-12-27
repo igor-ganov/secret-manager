@@ -10,11 +10,12 @@ Every task starts with a failing test.
 - [ ] 2c. That secret from a passkey (PRF), with task 8 — V-2.5 — e2e
 - [x] 3. Manifest and rollback refusal — V-2.2 — `vault/crypto/manifest.test.ts`
 - [x] 4. Tables and one SQL store (D1, bun:sqlite), stale revision `409`, 90-day history — V-3.3 — `vault/store/create-vault-store.test.ts`
-- [ ] 5. personal-sso: client `secret`, owner-only, exact `https` redirects — V-1.1, V-1.2 — its config tests
+- [x] 5. personal-sso: client `secret`, owner-only, exact `https` redirects — V-1.1, V-1.2 — its config tests
 - [x] 6a. The vault API behind the SSO verifier; older sessions refused — V-1.3 … V-1.5 — `vault/api/vault-api.test.ts`
 - [x] 6b. Wiring into the Worker: owner's subject, custom domain, sweep, CI access to the SSO package — V-1 —
   `create-app-request-handler.test.ts`, `create-worker-vault.test.ts`
-- [ ] 7. Console utility: login, pairing, `vault …` commands — V-4 — `cli.integration.test.ts`
+- [x] 7a. Console utility: login, pairing, `vault …` commands — V-4 — `run-vault-command.test.ts`, `pair-device.test.ts`
+- [ ] 7b. Console: `move`, `history`, removing a device with a new vault key — V-4.2, design §2
 - [ ] 8. Site: unlock, list, groups, search, edit, history, recovery key — V-3, V-2.4 — e2e
 - [ ] 9. Import, export and offline opening — V-5, design §6 — `import.test.ts`, `export.test.ts`
 - [ ] 10. Security review of the whole stage before any real key goes in — V-1, V-2

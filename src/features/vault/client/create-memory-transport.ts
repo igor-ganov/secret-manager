@@ -32,6 +32,21 @@ export const createMemoryTransport = (): VaultTransport & {
       state = { ...state, revision: base + 1, manifest, entries: changes.reduce(apply, state.entries) };
       return true;
     },
+    addKey: async (key) => {
+      if (state === undefined || state.keys.some(({ keyId }) => keyId === key.keyId)) {
+        return false;
+      }
+      state = { ...state, keys: [...state.keys, key] };
+      return true;
+    },
+    removeKey: async (keyId) => {
+      const kept = state?.keys.filter((key) => key.keyId !== keyId) ?? [];
+      if (state === undefined || kept.length === 0 || kept.length === state.keys.length) {
+        return false;
+      }
+      state = { ...state, keys: kept };
+      return true;
+    },
     replace: (next) => {
       state = next;
     },

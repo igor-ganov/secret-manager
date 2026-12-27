@@ -23,6 +23,7 @@ const build = ({ terminal = true, retype = (shown: string) => shown } = {}) => {
       readStdin: async () => bytes('from stdin\n'),
       readFile: async (path) => disk.get(path),
       writeNewFile: async (path, value) => (disk.has(path) ? false : (disk.set(path, value), true)),
+      wait: async () => undefined,
     };
     return { out, err, hidden, run: (...args: string[]) => runVaultCommand(context, args) };
   };
@@ -135,7 +136,7 @@ test('get into a pipe is refused without --stdout', async () => {
     transport, site: 's', keychain, deviceLabel: 'c', stdoutIsTerminal,
     print: (text) => void lines.push(text), printError: () => undefined, writeOut: async (value) => void lines.push(new TextDecoder().decode(value)),
     ask: async () => lines.find((line) => parseRecoveryKey(line) !== undefined), askHidden: async () => 'v4lue',
-    readStdin: async () => bytes(''), readFile: async () => undefined, writeNewFile: async () => true,
+    readStdin: async () => bytes(''), readFile: async () => undefined, writeNewFile: async () => true, wait: async () => undefined,
   });
   await runVaultCommand(context(true), ['create']);
   await runVaultCommand(context(true), ['set', 'a']);

@@ -2,13 +2,14 @@ import { randomBase64url } from '../../features/crypto/base64url.ts';
 import { createVaultClient, type EntryEdit, type UpdateOutcome } from '../../features/vault/client/create-vault-client.ts';
 import type { OpenedEntry, VaultRefusal } from '../../features/vault/client/open-remote-vault.ts';
 import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-entry.ts';
-import type { VaultTransport } from '../../features/vault/client/vault-transport.ts';
+import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
-import { loadDevice, seenOf, unlockWith } from './console-device.ts';
+import { loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
 import { createVault } from './create-vault.ts';
 import { importEntries, MAX_VALUE } from './import-entries.ts';
 import { parseImportPlan } from './import-plan.ts';
 import type { Keychain } from './keychain.ts';
+import { pairDevice } from './pair-device.ts';
 import { parseVaultArgs, type VaultArgs } from './parse-vault-args.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -29,6 +30,7 @@ export type VaultCommandContext = {
   readonly readFile: (path: string) => Promise<Bytes | undefined>;
   /* `false` when there is a file already; it is never overwritten. */
   readonly writeNewFile: (path: string, value: Bytes) => Promise<boolean>;
+  readonly wait: (ms: number) => Promise<void>;
 };
 
 type Client = ReturnType<typeof createVaultClient>;
@@ -37,6 +39,8 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 export const VAULT_USAGE = `Usage:
   vault login | logout
   vault create
+  vault pair
+  vault devices
   vault list [--group <group>]
   vault get <name> [--out <file> | --stdout]
   vault set <name> [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}]
@@ -57,7 +61,9 @@ const REFUSALS: Readonly<Record<VaultRefusal['kind'] | 'busy', string>> = {
 
 const outcomeOf = ({ kind }: UpdateOutcome): Outcome => (kind === 'ok' ? succeeded : failed(REFUSALS[kind], EXIT.rejected));
 
-const withClient = async (context: VaultCommandContext, use: (client: Client) => Promise<Outcome>): Promise<Outcome> => {
+type Unlocked = { readonly device: ConsoleDevice; readonly vaultKey: CryptoKey; readonly remote: RemoteVault; readonly client: Client };
+
+const withVault = async (context: VaultCommandContext, use: (unlocked: Unlocked) => Promise<Outcome>): Promise<Outcome> => {
   const { transport, keychain, site } = context;
   const device = await loadDevice(keychain, site);
   const remote = await transport.load();
@@ -68,8 +74,12 @@ const withClient = async (context: VaultCommandContext, use: (client: Client) =>
   if (device === undefined || vaultKey === undefined) {
     return failed('This computer is not connected to the vault.', EXIT.auth);
   }
-  return use(createVaultClient({ transport, vaultKey, vaultId: device.vaultId, seen: seenOf(keychain, site, device) }));
+  const client = createVaultClient({ transport, vaultKey, vaultId: device.vaultId, seen: seenOf(keychain, site, device) });
+  return use({ device, vaultKey, remote, client });
 };
+
+const withClient = (context: VaultCommandContext, use: (client: Client) => Promise<Outcome>): Promise<Outcome> =>
+  withVault(context, ({ client }) => use(client));
 
 const named = (entries: readonly OpenedEntry[], name: string): OpenedEntry | undefined =>
   entries.find(({ entry }) => entry.name === name);
@@ -219,8 +229,29 @@ const importPlan: Action = async (context, { names: [path, ...more], options: { 
   });
 };
 
+/* The state is checked before the key is handed on. */
+const pair: Action = (context, { names }) =>
+  names.length > 0
+    ? Promise.resolve(usage)
+    : withVault(context, async ({ device: { vaultId }, vaultKey, remote: { keys }, client }) => {
+        const view = await client.open();
+        return view.kind === 'ok'
+          ? pairDevice(context, { vaultId, vaultKey, keys, revision: view.revision })
+          : failed(REFUSALS[view.kind], EXIT.rejected);
+      });
+
+const devices: Action = (context, { names }) =>
+  names.length > 0
+    ? Promise.resolve(usage)
+    : withVault(context, async ({ remote: { keys } }) => {
+        keys.forEach(({ kind, label, keyId }) => context.print([kind, label, keyId].join('\t')));
+        return succeeded;
+      });
+
 const ACTIONS = new Map<string, Action>([
   ['create', (context) => createVault(context)],
+  ['pair', pair],
+  ['devices', devices],
   ['list', list],
   ['get', get],
   ['set', set],
