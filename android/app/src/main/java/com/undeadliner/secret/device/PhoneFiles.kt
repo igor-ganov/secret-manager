@@ -41,6 +41,13 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
 
     suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER).forEach { remove(it) }
 
+    /** The request for access that a computer has not answered yet. */
+    suspend fun pending(): String? = read(PENDING)?.decodeToString()
+
+    suspend fun savePending(keyId: String): Unit = write(PENDING, keyId.encodeToByteArray())
+
+    suspend fun forgetPending(): Unit = remove(PENDING)
+
     fun seenBy(device: ConnectedDevice): SeenRevision = object : SeenRevision {
         private var highest: Long = device.seen
 
@@ -93,6 +100,7 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
         const val DEVICE = "device.json"
         const val ANSWER = "answer.json"
         const val SESSION = "session"
+        const val PENDING = "pending"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

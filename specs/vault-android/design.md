@@ -37,6 +37,21 @@ whose network configuration forbids cleartext altogether; the application only l
 
 ## 3. Connecting
 
+### By the sign-in alone
+
+1. sign in, 2. make the device key, 3. add a row `{keyId, kind: "request", label, wrapped: <raw public key>}`, 4. look at
+the vault every two seconds while on the screen, 5. a computer puts a `device` row with the same id in place of the
+request, 6. ask for the fingerprint, unwrap, open and check the vault, remember the device.
+
+The id is kept before the request is sent, so a restart does not ask twice. Three looks in a row without the row mean that
+the server has dropped it: the phone asks again with a new id and key. A broken connection is waited out.
+
+Limits: the request comes through the server, so a server that lies could put its own public key there, or answer the
+phone with a vault of its own. The digits on both screens are what shows it, if somebody compares them; 32 bits can be
+matched by a determined attacker. The code from the computer has neither weakness.
+
+### By the code or the recovery key
+
 Code: `https://secret.undeadliner.com/pair#v1.<vaultId>.<pairId>.<S>.<revision>`; S is 32 random bytes. The server holds the
 vault key wrapped by S under the context `vault/pairing/v1`, in a row of kind `pairing` with the id `pairId`, and stops
 showing it after five minutes. Rows of kinds this version does not know are passed over.

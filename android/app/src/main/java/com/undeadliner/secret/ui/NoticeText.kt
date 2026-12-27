@@ -23,6 +23,7 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.WrongKey -> R.string.notice_wrong_key
     Notice.NotAKey -> R.string.notice_not_a_key
     Notice.NotVerified -> R.string.notice_not_verified
+    Notice.NotForThisPhone -> R.string.notice_not_for_this_phone
     Notice.Removed -> R.string.notice_removed
     Notice.NoVault -> R.string.notice_no_vault
     Notice.Unreadable -> R.string.notice_unreadable

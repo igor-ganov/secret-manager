@@ -13,6 +13,10 @@ Every task starts with a failing test.
 - [x] 7. Build and release workflow
 - [ ] 8. First run on the owner's phone against the real vault
 
+## Version 0.1.1
+
+- [x] 16. Connecting by the sign-in alone — VA-2.0 — `pairing/RequestAccessTest.kt`, on an emulator
+
 ## Later
 
 - [ ] 9. Autofill service — V-7.3

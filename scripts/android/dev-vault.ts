@@ -4,11 +4,15 @@
      adb reverse tcp:8799 tcp:8799 && adb reverse tcp:8798 tcp:8798
    Everything is in memory and listens on this computer only. For tests:
      POST /dev/pair       a new pairing code
+     POST /dev/approve    a computer lets the asking phones in
+     POST /dev/approve/wrong   the same with a key that does not fit
+     POST /dev/drop       the server forgets the requests, as after an hour
      POST /dev/change     another device adds an entry
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';
 import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
-import { randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
+import { z } from 'zod';
+import { fromBase64url, randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { createSqliteD1 } from '../../src/features/cloudflare/create-sqlite-d1.ts';
 import { createVaultClient } from '../../src/features/vault/client/create-vault-client.ts';
 import { createSeenRevision } from '../../src/features/vault/client/seen-revision.ts';
@@ -16,6 +20,7 @@ import type { VaultTransport } from '../../src/features/vault/client/vault-trans
 import { consoleReturn, CONSOLE_RETURN_PATH } from '../../src/features/vault/console/console-return.ts';
 import { createWorkerVault } from '../../src/features/vault/create-worker-vault.ts';
 import { createVaultKey } from '../../src/features/vault/crypto/create-vault-key.ts';
+import { wrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { wrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { createRecoveryKey, formatRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
 import { createVaultStore } from '../../src/features/vault/store/create-vault-store.ts';
@@ -62,11 +67,36 @@ await add(SAMPLE_ENTRIES.slice(1));
 const pair = async (): Promise<Response> => {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const keyId = randomBase64url(12);
-  await store.addKey(vaultId, { keyId, kind: 'device', label: 'pairing', wrapped: toBase64url(await wrapForPairing(vaultId, secret, vaultKey)) });
-  /* The store's type does not know this kind until the console's `vault pair` is merged. */
-  db.query("UPDATE vault_keys SET kind = 'pairing' WHERE key_id = ?1").run(keyId);
+  await store.addKey(vaultId, { keyId, kind: 'pairing', label: 'pairing', wrapped: toBase64url(await wrapForPairing(vaultId, secret, vaultKey)) });
   const revision = (await store.find(OWNER))?.revision ?? 0;
   return new Response(`https://secret.undeadliner.com/pair#v1.${vaultId}.${keyId}.${toBase64url(secret)}.${revision}\n`);
+};
+
+/* A phone that asks for access. The server's code learns the kind `request` in
+   another branch, so here it is taken as a device and renamed. */
+const takeRequest = async (request: Request): Promise<Response | undefined> => {
+  const body = z.object({ keyId: z.string(), kind: z.literal('request') }).loose().safeParse(await request.clone().json());
+  if (!body.success) {
+    return undefined;
+  }
+  const answer = await vault?.handle(new Request(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify({ ...body.data, kind: 'device' }) }));
+  db.query("UPDATE vault_key_copies SET kind = 'request' WHERE key_id = ?1").run(body.data.keyId);
+  return answer;
+};
+
+const askingPhones = () =>
+  z.array(z.object({ key_id: z.string(), label: z.string(), wrapped: z.string() }))
+    .parse(db.query("SELECT key_id, label, wrapped FROM vault_key_copies WHERE kind = 'request'").all());
+const drop = () => db.query("DELETE FROM vault_key_copies WHERE kind = 'request'").run();
+
+const approve = (forVault: string) => async (): Promise<Response> => {
+  const asking = askingPhones();
+  drop();
+  const added = await Promise.all(asking.map(async ({ key_id: keyId, label, wrapped }) => {
+    const copy = await wrapForDevice(forVault, fromBase64url(wrapped), vaultKey);
+    return copy !== undefined && store.addKey(vaultId, { keyId, kind: 'device', label, wrapped: toBase64url(copy) });
+  }));
+  return Response.json({ added });
 };
 
 let lie = 'none';
@@ -81,6 +111,9 @@ const liars: Readonly<Record<string, () => Promise<Response>>> = {
 
 const commands: Readonly<Record<string, () => Promise<Response>>> = {
   '/dev/pair': pair,
+  '/dev/approve': approve(vaultId),
+  '/dev/approve/wrong': approve('another-vault-0000'),
+  '/dev/drop': async () => Response.json({ dropped: drop().changes }),
   '/dev/change': async () => {
     const outcome = await add([{ name: `From the computer ${new Date().toISOString()}`, kind: 'note', group: 'Projects', description: 'Added by another device', value: new TextEncoder().encode('text') }]);
     return Response.json(outcome);
@@ -120,7 +153,8 @@ Bun.serve({
       return command();
     }
     const told = pathname === '/api/vault' && request.method === 'GET' ? liars[lie] : undefined;
-    return told?.() ?? vault?.handle(request) ?? new Response('Not found', { status: 404 });
+    const asked = pathname === '/api/vault/keys' && request.method === 'POST' ? await takeRequest(request) : undefined;
+    return asked ?? told?.() ?? vault?.handle(request) ?? new Response('Not found', { status: 404 });
   },
 });
 

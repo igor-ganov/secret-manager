@@ -140,7 +140,8 @@ See [documentation/user/cli.md](documentation/user/cli.md).
 ## Android application
 
 The [vault](specs/vault/requirements.md) on a phone (Android 12 or newer): `android/`, [spec](specs/vault-android/requirements.md).
-It is connected with the code from `secret vault pair` or with the recovery key, and opens by the fingerprint or the
+After the sign-in a computer that already opens the vault connects it (or the code from `secret vault pair`, or the
+recovery key), and it opens by the fingerprint or the
 screen lock. A tag `android-v<version>` builds the signed APK and attaches it to a GitHub release.
 
 ```sh

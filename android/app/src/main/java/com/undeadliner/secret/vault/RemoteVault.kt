@@ -24,3 +24,6 @@ const val KIND_RECOVERY: String = "recovery"
 
 /** The copy for one new phone; the server stops showing it after five minutes. */
 const val KIND_PAIRING: String = "pairing"
+
+/** A phone that waits for a computer; what is "wrapped" is its public key. The server drops it after an hour. */
+const val KIND_REQUEST: String = "request"

@@ -18,7 +18,7 @@ enum class Notice {
     SignInRefused, SignInTimedOut, SignInNeeded, WrongAccount, NoBrowser,
     Offline, ServerTrouble, Busy,
     NoScreenLock, OwnerRefused, KeyLost, KeyTrouble,
-    NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, Removed,
+    NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, NotForThisPhone, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
 }
@@ -44,6 +44,7 @@ fun noticeOf(why: ConnectFailure): Notice = when (why) {
     ConnectFailure.WrongKey -> Notice.WrongKey
     ConnectFailure.OwnerRefused -> Notice.OwnerRefused
     ConnectFailure.NotVerified -> Notice.NotVerified
+    ConnectFailure.NotForThisPhone -> Notice.NotForThisPhone
     is ConnectFailure.Vault -> noticeOf(why.why)
 }
 

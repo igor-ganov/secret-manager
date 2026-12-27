@@ -8,8 +8,10 @@ import com.undeadliner.secret.device.DeviceKeystore
 import com.undeadliner.secret.pairing.ConnectOutcome
 import com.undeadliner.secret.pairing.ConnectedDevice
 import com.undeadliner.secret.pairing.PhoneKeys
+import com.undeadliner.secret.pairing.RequestingPhone
 import com.undeadliner.secret.pairing.WayIn
 import com.undeadliner.secret.pairing.connectPhone
+import com.undeadliner.secret.pairing.requestAccess
 import com.undeadliner.secret.signin.SignInOutcome
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.OpenedVault
@@ -25,15 +27,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val POLL_MS = 2_000L
 
 /** What the application is doing now. The vault key lives here, from the fingerprint to the lock. */
 class AppModel(private val graph: Graph) : ViewModel() {
     private val current = MutableStateFlow<AppState>(AppState.Starting)
+    private val isVisible = MutableStateFlow(false)
     private val clock = LockClock(SystemClock::elapsedRealtime)
 
     /** One conversation with the server at a time. */
@@ -46,16 +53,34 @@ class AppModel(private val graph: Graph) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            current.value = if (graph.files.device() == null) AppState.Connect() else AppState.Locked()
+            if (graph.files.device() == null) signInAndAsk() else current.value = AppState.Locked()
         }
     }
 
     /* Connecting */
 
-    fun connect(way: WayIn): Unit = ask {
-        val outcome = if (graph.front.hasScreenLock()) attempt { signedIn { connectBy(way) } } else Attempt.Failed(Notice.NoScreenLock)
+    /** The usual way in: the sign-in, and then a computer that already opens the vault. */
+    fun signInAndAsk(): Unit = connecting {
+        requestAccess(graph.transport, requestingPhone, Build.MODEL)
+    }
+
+    /** The other ways: the code and the recovery key. */
+    fun connect(way: WayIn): Unit = connecting {
+        connectPhone(way, graph.transport, phoneKeys, Build.MODEL).also {
+            if (it is ConnectOutcome.Connected) requestingPhone.dropPending()
+        }
+    }
+
+    private fun connecting(work: suspend () -> ConnectOutcome): Unit = ask {
+        val outcome = if (graph.front.hasScreenLock()) attempt { signedIn { connectBy(work) } } else Attempt.Failed(Notice.NoScreenLock)
         when (outcome) {
-            is Attempt.Failed -> current.value = AppState.Connect(notice = outcome.notice)
+            is Attempt.Failed -> {
+                /* The screen lock was removed while the phone waited: the next try needs a new key. */
+                if (outcome.notice == Notice.KeyLost) {
+                    requestingPhone.dropPending()
+                }
+                current.value = AppState.Connect(notice = outcome.notice)
+            }
             is Attempt.Done -> show(outcome.value)
         }
     }
@@ -65,9 +90,9 @@ class AppModel(private val graph: Graph) : ViewModel() {
         current.value = AppState.Connect()
     }
 
-    private suspend fun connectBy(way: WayIn): ConnectOutcome {
+    private suspend fun connectBy(work: suspend () -> ConnectOutcome): ConnectOutcome {
         current.value = AppState.Connect(ConnectStep.Connecting)
-        return withContext(Dispatchers.Default) { connectPhone(way, graph.transport, phoneKeys, Build.MODEL) }
+        return withContext(Dispatchers.Default) { work() }
     }
 
     private fun show(outcome: ConnectOutcome) = when (outcome) {
@@ -89,6 +114,33 @@ class AppModel(private val graph: Graph) : ViewModel() {
         override suspend fun forget(keyId: String) {
             DeviceKeystore.forget(keyId)
             graph.files.forgetVault()
+        }
+    }
+
+    private val requestingPhone = object : RequestingPhone {
+        override suspend fun pending(): String? = graph.files.pending()
+        override suspend fun keepPending(keyId: String): Unit = graph.files.savePending(keyId)
+        override suspend fun dropPending() {
+            graph.files.pending()?.let(DeviceKeystore::forget)
+            graph.files.forgetPending()
+        }
+
+        override suspend fun create(keyId: String) = DeviceKeystore.create(keyId)
+        override suspend fun load(keyId: String) = DeviceKeystore.load(keyId)
+        override suspend fun askOwner(): Boolean = phoneKeys.askOwner()
+        override suspend fun remember(device: ConnectedDevice, answer: RemoteVault) {
+            phoneKeys.remember(device, answer)
+            graph.files.forgetPending()
+        }
+
+        override suspend fun waiting(fingerprint: String, isOffline: Boolean): Unit = current.update {
+            if (it is AppState.Connect && it.step == ConnectStep.Connecting) it.copy(asked = Asked(fingerprint, isOffline)) else it
+        }
+
+        /* Every two seconds on the screen, not at all behind it, at once on the way back. */
+        override suspend fun nextPoll() {
+            withTimeoutOrNull(POLL_MS) { isVisible.first { !it } }
+            isVisible.first { it }
         }
     }
 
@@ -164,6 +216,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
     }
 
     fun hidden() {
+        isVisible.value = false
         clock.hidden()
         locking?.cancel()
         locking = viewModelScope.launch {
@@ -179,6 +232,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
             lock()
         }
         clock.shown()
+        isVisible.value = true
     }
 
     private fun limitMs(): Long = graph.settings.lockAfterSeconds.value * 1000L

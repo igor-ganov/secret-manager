@@ -6,6 +6,11 @@
 
     <string name="connect_title">Connect this phone</string>
     <string name="connect_how">Run “secret vault pair” on a computer that already opens the vault. It shows a code for this phone.</string>
+    <string name="connect_sso">Sign in, and a computer that already opens the vault lets this phone in.</string>
+    <string name="connect_other">Other ways</string>
+    <string name="asking">Connecting the phone…</string>
+    <string name="asking_how">A computer where the vault is open does this by itself.</string>
+    <string name="asking_code">Code of this phone</string>
     <string name="connect_scan">Scan the code</string>
     <string name="connect_type">Paste or type the code</string>
     <string name="connect_paper">Use the recovery key</string>
@@ -132,6 +137,7 @@
     <string name="notice_wrong_key">This does not open the vault.</string>
     <string name="notice_not_a_key">There is a typing mistake in the recovery key.</string>
     <string name="notice_not_verified">The server did not keep the key of this phone correctly. Try again.</string>
+    <string name="notice_not_for_this_phone">The computer sent a key that does not fit this phone. Sign in to ask again.</string>
     <string name="notice_removed">This phone was disconnected from another device.</string>
     <string name="notice_no_vault">There is no vault on the server.</string>
     <string name="notice_unreadable">Refused: the server’s copy does not open with the key of this phone.</string>
