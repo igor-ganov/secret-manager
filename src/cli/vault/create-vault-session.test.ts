@@ -16,9 +16,14 @@ const build = async (now = Date.now) => {
     await fetch(local ?? '');
     return true;
   };
+  const asked = { token: 0 };
+  const counted: typeof issuer.fetch = (input, init) => {
+    asked.token += String(input instanceof Request ? input.url : input).endsWith('/token') ? 1 : 0;
+    return issuer.fetch(input, init);
+  };
   const connect = (openBrowser: (url: string) => Promise<boolean> = browse) =>
-    createVaultSession({ issuer: issuer.issuer, site: 'https://secret.test', keychain, openBrowser, showLink: () => undefined, fetch: issuer.fetch, now, timeoutMs: 500 });
-  return { issuer, keychain, connect };
+    createVaultSession({ issuer: issuer.issuer, site: 'https://secret.test', keychain, openBrowser, showLink: () => undefined, fetch: counted, now, timeoutMs: 500 });
+  return { issuer, keychain, connect, asked };
 };
 
 const subjectOf = (token = '') => JSON.parse(atob((token.split('.')[1] ?? '').replaceAll('-', '+').replaceAll('_', '/')));
@@ -42,6 +47,22 @@ describe('console sign-in through the SSO (V-4.1)', () => {
     const tokens = await Promise.all(Array.from({ length: 5 }, () => connect().accessToken()));
     expect(tokens.every((token) => token !== undefined)).toBe(true);
     expect(issuer.reuseDetected()).toBe(0);
+  });
+
+  test('one run asks the SSO for a token once, and again only when it is about to end', async () => {
+    const clock = { now: Date.now() };
+    const { connect, asked } = await build(() => clock.now);
+    await connect().signIn();
+    const session = connect();
+    asked.token = 0;
+    const first = await session.accessToken();
+    expect(await session.accessToken()).toBe(first);
+    expect(asked.token).toBe(1);
+    clock.now += 24 * 60 * 60 * 1000;
+    await session.accessToken();
+    expect(asked.token).toBe(2);
+    await session.forget();
+    expect(await session.accessToken()).toBeUndefined();
   });
 
   test('not signed in, refused and abandoned are told apart', async () => {
