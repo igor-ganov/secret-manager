@@ -155,6 +155,7 @@ It opens only for its owner, after signing in through the personal SSO.
 | --- | --- |
 | `secret vault login`, `logout` | sign in through the browser, or forget the sign-in |
 | `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
+| `secret vault create --recovery-on-phone` | the same without showing the key: it waits in the vault, to be read on the phone and written on paper |
 | `secret vault recover` | connect a computer with the recovery key from the paper |
 | `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
 | `secret vault devices` | who can open the vault |

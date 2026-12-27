@@ -111,6 +111,33 @@ describe('secret vault … (V-4)', () => {
     expect(await mine.run('get', 'a')).toBe(0);
   });
 
+  test('the recovery key can wait in the vault for the phone, shown nowhere here (V-2.4)', async () => {
+    const world = build({ terminal: false });
+    const mine = world.device();
+    expect(await mine.run('create', '--recovery-on-phone')).toBe(0);
+    expect([...mine.out, ...mine.err].some((text) => text.split(/\s/).some((word) => parseRecoveryKey(word) !== undefined))).toBe(false);
+    expect(await mine.run('get', 'Recovery key', '--out', 'paper.txt')).toBe(0);
+    const paper = new TextDecoder().decode(world.disk.get('paper.txt'));
+    const other = world.device('new one');
+    other.hidden.push(paper);
+    expect(await other.run('recover')).toBe(0);
+    expect(await mine.run('create', '--recovery-on-phone')).not.toBe(0);
+  });
+
+  test('a recovery key that did not reach the vault is not lost', async () => {
+    const world = build({ terminal: false });
+    const mine = world.device();
+    const { commit } = world.transport;
+    Object.assign(world.transport, { commit: () => Promise.reject(new Error('offline')) });
+    expect(await mine.run('create', '--recovery-on-phone').catch(() => 'failed')).toBe('failed');
+    Object.assign(world.transport, { commit });
+    expect(await mine.run('create', '--recovery-on-phone')).toBe(0);
+    await mine.run('get', 'Recovery key', '--out', 'paper.txt');
+    const other = world.device('new one');
+    other.hidden.push(new TextDecoder().decode(world.disk.get('paper.txt')));
+    expect(await other.run('recover')).toBe(0);
+  });
+
   test('a creation the server refused can be repeated', async () => {
     const { device, transport } = build();
     const mine = device();
