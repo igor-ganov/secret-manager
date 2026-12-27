@@ -157,6 +157,7 @@ It opens only for its owner, after signing in through the personal SSO.
 | `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
 | `secret vault create --recovery-on-phone` | the same without showing the key: it waits in the vault, to be read on the phone and written on paper |
 | `secret vault recover` | connect a computer with the recovery key from the paper |
+| `secret vault approve [<fingerprint>]` | let in a phone that signed in and waits; it shows the same fingerprint |
 | `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
 | `secret vault devices` | who can open the vault |
 | `secret vault list [--group <group>]` | names, groups and descriptions, never values |

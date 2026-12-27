@@ -1,12 +1,16 @@
 import { z } from 'zod';
+import { VAULT_KEY_KINDS } from '../store/vault-store.ts';
 import type { VaultTransport } from './vault-transport.ts';
+
+const storedKey = z.object({ keyId: z.string(), kind: z.enum(VAULT_KEY_KINDS), label: z.string(), wrapped: z.string() });
 
 /* The sealed state of a vault, from the server or from an export. */
 export const remoteVault = z.object({
   vaultId: z.string(),
   revision: z.int().nonnegative(),
   manifest: z.string(),
-  keys: z.array(z.object({ keyId: z.string(), kind: z.enum(['passkey', 'device', 'recovery', 'pairing']), label: z.string(), wrapped: z.string() })),
+  /* A kind this client does not know belongs to a newer one and is left out. */
+  keys: z.array(z.unknown()).transform((rows) => rows.flatMap((row) => storedKey.safeParse(row).data ?? [])),
   entries: z.array(z.object({ entryId: z.string(), version: z.int().positive(), body: z.string() })),
 });
 
