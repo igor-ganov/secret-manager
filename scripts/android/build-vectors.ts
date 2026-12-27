@@ -50,9 +50,16 @@ await client.create([
 ]);
 const ids = SAMPLE_ENTRIES.map(() => randomBase64url(12));
 await client.update(() => SAMPLE_ENTRIES.map((entry, index) => ({ kind: 'put', entryId: ids[index] ?? '', entry })));
-const before = await transport.load();
+/* The kind `pairing` comes with the console's `vault pair`; the store's type here does not know it yet. */
+const answer = async () => {
+  const loaded = await transport.load();
+  return loaded === undefined
+    ? undefined
+    : { ...loaded, keys: loaded.keys.map((key) => (key.keyId === pairId ? { ...key, kind: 'pairing' } : key)) };
+};
+const before = await answer();
 await client.update((entries) => entries.slice(0, 2).map(({ entryId, entry }) => ({ kind: 'put', entryId, entry })));
-const remote = await transport.load();
+const remote = await answer();
 
 const place = { vaultId, entryId: 'entry-1', version: 3 };
 const bodies = [new Uint8Array(0), bytes(1), bytes(252), bytes(253), bytes(5000)];

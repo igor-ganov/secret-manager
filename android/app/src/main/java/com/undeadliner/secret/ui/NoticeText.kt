@@ -30,5 +30,7 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.Tampered -> R.string.notice_tampered
     Notice.NameTaken -> R.string.notice_name_taken
     Notice.Gone -> R.string.notice_gone
+    Notice.TooLarge -> R.string.notice_too_large
     Notice.NotSaved -> R.string.notice_not_saved
+    Notice.NotStored -> R.string.notice_not_stored
 }

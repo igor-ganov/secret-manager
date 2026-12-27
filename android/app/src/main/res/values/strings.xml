@@ -111,7 +111,7 @@
     </plurals>
     <string name="disconnect">Disconnect this phone</string>
     <string name="disconnect_title">Disconnect this phone?</string>
-    <string name="disconnect_text">The key of this phone and the copy of the vault on it are deleted. The vault itself stays. To open it here again you need a code from a computer or the recovery key.</string>
+    <string name="disconnect_text">The key of this phone and the copy of the vault on it are deleted. The vault itself stays, and so does the name of this phone in its list of devices, where it opens nothing. To open it here again you need a code from a computer or the recovery key.</string>
     <string name="disconnect_yes">Disconnect</string>
     <string name="version">Version %1$s</string>
 
@@ -128,10 +128,10 @@
     <string name="notice_key_lost">The key of this phone is gone; removing the screen lock deletes it. Connect the phone again.</string>
     <string name="notice_key_trouble">This phone could not use its key. Try again.</string>
     <string name="notice_not_a_code">This is not a code from “secret vault pair”.</string>
-    <string name="notice_code_used">This code is used up. Make a new one on the computer.</string>
+    <string name="notice_code_used">This code is used or older than five minutes. Make a new one on the computer.</string>
     <string name="notice_wrong_key">This does not open the vault.</string>
     <string name="notice_not_a_key">There is a typing mistake in the recovery key.</string>
-    <string name="notice_not_verified">The server did not keep the key of this phone correctly. Nothing was changed; try again.</string>
+    <string name="notice_not_verified">The server did not keep the key of this phone correctly. Try again.</string>
     <string name="notice_removed">This phone was disconnected from another device.</string>
     <string name="notice_no_vault">There is no vault on the server.</string>
     <string name="notice_unreadable">Refused: the server’s copy does not open with the key of this phone.</string>
@@ -139,5 +139,7 @@
     <string name="notice_tampered">Refused: the entries on the server do not match the sealed list.</string>
     <string name="notice_name_taken">Another entry has this name.</string>
     <string name="notice_gone">Another device has deleted this entry.</string>
+    <string name="notice_too_large">This entry is too large. Shorten it or put it into two entries.</string>
+    <string name="notice_not_stored">The server took the change but did not show it back. Refresh the vault and check the entry before you rely on it.</string>
     <string name="notice_not_saved">Not saved.</string>
 </resources>

@@ -2,6 +2,7 @@ package com.undeadliner.secret.app
 
 import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.EntryValue
+import com.undeadliner.secret.vault.ExtraFields
 import com.undeadliner.secret.vault.VaultEntry
 
 enum class FormProblem { NoName, NoValue, TooLarge }
@@ -24,7 +25,7 @@ fun formOf(entry: VaultEntry): EntryForm = entry.run {
 
 fun EntryForm.problems(): Set<FormProblem> = setOfNotNull(
     FormProblem.NoName.takeIf { name.isBlank() },
-    FormProblem.NoValue.takeIf { value?.isEmpty() == true },
+    FormProblem.NoValue.takeIf { value?.isBlank() == true },
     FormProblem.TooLarge.takeIf { value != null && EntryValue.of(value).size > EntryValue.MAX_SIZE },
 )
 
@@ -43,4 +44,5 @@ fun EntryForm.toEntry(original: VaultEntry?): VaultEntry = VaultEntry(
     login = optional(login, original?.login),
     address = optional(address, original?.address),
     expires = optional(expires, original?.expires),
+    extra = original?.extra ?: ExtraFields(),
 )

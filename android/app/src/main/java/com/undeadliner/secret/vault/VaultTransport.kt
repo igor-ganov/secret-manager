@@ -44,8 +44,8 @@ interface VaultTransport {
     /** `false` when there is a key with this id; it is never replaced. */
     suspend fun addKey(key: StoredKey): Boolean
 
-    /** `false` for an unknown key and for the last one. */
-    suspend fun removeKey(keyId: String): Boolean
+    /** The used pairing copy is the only key the phone ever removes. `false` when it is gone already. */
+    suspend fun removePairing(pairId: String): Boolean
 }
 
 /** The highest revision this phone has met, kept between runs, or a server could show an old state unnoticed. */

@@ -5,6 +5,7 @@ import com.undeadliner.secret.bytes
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.list
 import com.undeadliner.secret.text
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -68,6 +69,15 @@ class OpenRemoteVaultTest {
     fun `an entry of another shape is not an entry`() {
         listOf("[]", "x", """{"name":"a"}""", """{"name":"a","kind":"other","value":"","description":"","group":""}""", """{"name":"a","kind":"note","value":"?","description":"","group":""}""")
             .forEach { assertNull(it, decodeEntry(it.encodeToByteArray())) }
+    }
+
+    @Test
+    fun `fields this version does not know survive`() {
+        val text = """{"name":"a","kind":"note","value":"eA","description":"","group":"","later":{"x":[1,null]},"tags":["b"]}"""
+        val entry = checkNotNull(decodeEntry(text.encodeToByteArray()))
+        val written = Json.parseToJsonElement(encodeEntry(entry.copy(name = "c")).decodeToString())
+        assertEquals(Json.parseToJsonElement(text.replace("\"name\":\"a\"", "\"name\":\"c\"")), written)
+        assertEquals(false, entry.toString().contains("later"))
     }
 
     @Test

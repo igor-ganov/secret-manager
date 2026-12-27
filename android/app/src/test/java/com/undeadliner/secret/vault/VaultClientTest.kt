@@ -87,6 +87,45 @@ class VaultClientTest {
     }
 
     @Test
+    fun `says saved only after the server has given the same entry back`() = runTest {
+        val forgetful = object : VaultTransport by transport {
+            override suspend fun commit(commit: VaultCommit): Boolean = true
+        }
+        assertEquals(UpdateOutcome.NotVerified, client(forgetful, MemorySeen()).update(put("new", note)))
+        val breaking = object : VaultTransport by transport {
+            private var isCommitted = false
+            override suspend fun commit(commit: VaultCommit): Boolean = transport.commit(commit).also { isCommitted = it }
+            override suspend fun load(): RemoteVault? = if (isCommitted) throw java.io.IOException("offline") else transport.load()
+        }
+        val seen = MemorySeen()
+        assertEquals(UpdateOutcome.NotVerified, client(breaking, seen).update(put("new", note)))
+        /* Or the phone would refuse its own copy without a network. */
+        assertEquals(seen.get(), kept.last().revision)
+    }
+
+    @Test
+    fun `another device may write between the change and the check`() = runTest {
+        val other = client(transport, MemorySeen())
+        fun busyAfter(work: EntryEdit) = object : VaultTransport by transport {
+            override suspend fun commit(commit: VaultCommit): Boolean =
+                transport.commit(commit).also { other.update { Plan.Change(listOf(work)) } }
+        }
+        listOf(
+            EntryEdit.Put("theirs", note.copy(name = "theirs")),
+            EntryEdit.Put("new", note.copy(description = "newer")),
+            EntryEdit.Remove("new"),
+        ).forEach { assertTrue(client(busyAfter(it), MemorySeen()).update(put("new", note)) is UpdateOutcome.Saved) }
+    }
+
+    @Test
+    fun `an entry the server would not take is not sent`() = runTest {
+        val largest = note.copy(value = EntryValue(ByteArray(EntryValue.MAX_SIZE)))
+        assertTrue(client.update(put("large", largest)) is UpdateOutcome.Saved)
+        assertEquals(UpdateOutcome.Stopped(StopReason.TooLarge), client.update(put("larger", largest.copy(description = "x".repeat(60_000)))))
+        assertEquals(1, transport.commits)
+    }
+
+    @Test
     fun `refuses a server that goes back, and keeps nothing of it`() = runTest {
         client.open()
         transport.state = Vectors.before

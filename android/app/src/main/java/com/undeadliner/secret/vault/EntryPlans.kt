@@ -12,6 +12,7 @@ private fun merged(original: VaultEntry, draft: VaultEntry, current: VaultEntry)
         login = pick(VaultEntry::login),
         address = pick(VaultEntry::address),
         expires = pick(VaultEntry::expires),
+        extra = pick(VaultEntry::extra),
     )
 }
 

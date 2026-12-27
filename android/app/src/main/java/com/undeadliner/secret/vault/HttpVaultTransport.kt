@@ -41,7 +41,7 @@ class HttpVaultTransport(
 
     override suspend fun addKey(key: StoredKey): Boolean = accepted("POST", "/keys", json.encodeToString(key))
 
-    override suspend fun removeKey(keyId: String): Boolean = accepted("DELETE", "/keys/$keyId")
+    override suspend fun removePairing(pairId: String): Boolean = accepted("DELETE", "/keys/$pairId")
 
     private suspend fun accepted(method: String, path: String, body: String? = null): Boolean =
         call(method, path, setOf(NO_CONTENT, CONFLICT), body).status == NO_CONTENT

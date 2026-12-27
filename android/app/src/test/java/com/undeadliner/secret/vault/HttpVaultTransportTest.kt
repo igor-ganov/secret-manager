@@ -43,7 +43,7 @@ class HttpVaultTransportTest {
         assertEquals(false, answering(409).commit(commit))
         assertEquals(true, answering(204).addKey(StoredKey("k", "device", "Phone", "dzE")))
         assertEquals("""{"keyId":"k","kind":"device","label":"Phone","wrapped":"dzE"}""", sent.last().body)
-        assertEquals(false, answering(409).removeKey("k"))
+        assertEquals(false, answering(409).removePairing("k"))
         assertEquals("DELETE https://secret.test/api/vault/keys/k", sent.last().run { "$method $url" })
     }
 

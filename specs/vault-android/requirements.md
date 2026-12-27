@@ -26,7 +26,8 @@ of a client holds here too.
 - **VA-2.3** THE application SHALL never write the pairing secret or the recovery key to a log, a file or a saved state.
 - **VA-2.4** IF the server shows a lower revision than the pairing code names THEN THE application SHALL refuse to connect.
 - **VA-2.5** THE application SHALL prove that it can open its own copy of the vault key, and only then remove the pairing
-  copy. A failure on the way SHALL leave no key behind, on the phone or on the server.
+  copy. A failure on the way SHALL leave no key on the phone.
+- **VA-2.6** THE application SHALL remove no key from the server but the pairing copy it has used.
 
 ## VA-3 Lock (V-7.1, V-7.4)
 
@@ -46,6 +47,10 @@ of a client holds here too.
 - **VA-4.5** THE application SHALL keep names unique, because the console utility finds entries by name.
 - **VA-4.6** IF a value is not text THEN THE application SHALL offer to save it as a file, byte for byte.
 - **VA-4.7** IF the server's state is rolled back, altered or unreadable THEN THE application SHALL refuse it and say which.
+
+- **VA-4.8** THE application SHALL refuse an empty value, a value above 1 MiB and an entry the server would not take.
+- **VA-4.9** THE application SHALL call a change saved only after it has loaded it back and compared it.
+- **VA-4.10** THE application SHALL keep the fields of an entry it does not know and write them back.
 
 ## VA-5 Offline (V-7.2)
 

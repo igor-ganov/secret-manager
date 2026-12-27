@@ -11,6 +11,7 @@ import com.undeadliner.secret.crypto.unwrapForDevice
 import com.undeadliner.secret.crypto.unwrapVaultKey
 import com.undeadliner.secret.crypto.wrapForDevice
 import com.undeadliner.secret.vault.KIND_DEVICE
+import com.undeadliner.secret.vault.KIND_PAIRING
 import com.undeadliner.secret.vault.KIND_RECOVERY
 import com.undeadliner.secret.vault.OpenedVault
 import com.undeadliner.secret.vault.Refusal
@@ -69,7 +70,7 @@ private fun unwrapped(row: StoredKey, kind: WrappingKind, vaultId: String, secre
     fromBase64url(row.wrapped)?.let { unwrapVaultKey(WrappingSecret(kind, vaultId, secret), it) }
 
 private fun pairingRow(remote: RemoteVault, code: PairingCode): StoredKey? =
-    remote.keys.find { it.keyId == code.pairId && it.kind == KIND_DEVICE }?.takeIf { remote.vaultId == code.vaultId }
+    remote.keys.find { it.keyId == code.pairId && it.kind == KIND_PAIRING }?.takeIf { remote.vaultId == code.vaultId }
 
 private fun vaultKeyOf(remote: RemoteVault, way: WayIn): VaultKey? = when (way) {
     is WayIn.Code -> pairingRow(remote, way.code)?.let { unwrapped(it, WrappingKind.Pairing, remote.vaultId, way.code.secret) }
@@ -79,7 +80,7 @@ private fun vaultKeyOf(remote: RemoteVault, way: WayIn): VaultKey? = when (way) 
 
 private fun failed(why: ConnectFailure): ConnectOutcome = ConnectOutcome.Failed(why)
 
-/** Specs: vault-android design §3. Trouble with the network is an `IOException`, and it too leaves nothing behind. */
+/** Specs: vault-android design §3. Trouble with the network is an `IOException`, and it too leaves nothing on the phone. */
 suspend fun connectPhone(way: WayIn, transport: VaultTransport, phone: PhoneKeys, label: String): ConnectOutcome {
     val remote = transport.load() ?: return failed(ConnectFailure.Vault(Refusal.NoVault))
     if (way is WayIn.Code && pairingRow(remote, way.code) == null) {
@@ -102,7 +103,6 @@ private class NewDevice(
 ) {
     private val vaultId = vault.remote.vaultId
     private val keyId = toBase64url(randomBytes(KEY_ID_BYTES))
-    private var isSent = false
 
     suspend fun connect(way: WayIn, label: String): ConnectOutcome {
         var isDone = false
@@ -114,11 +114,12 @@ private class NewDevice(
             }
         } finally {
             if (!isDone) {
-                withContext(NonCancellable) { undo() }
+                /* A row that got to the server stays there: without this key it opens nothing. */
+                withContext(NonCancellable) { phone.forget(keyId) }
             }
         }
         if (way is WayIn.Code) {
-            quietly { transport.removeKey(way.code.pairId) }
+            removePairing(way.code.pairId)
         }
         return ConnectOutcome.Connected(device(), vaultKey, vault)
     }
@@ -136,7 +137,6 @@ private class NewDevice(
             return ConnectFailure.NotVerified
         }
         val row = StoredKey(keyId, KIND_DEVICE, label, toBase64url(wrapped))
-        isSent = true
         val kept = if (transport.addKey(row)) transport.load() else null
         if (kept?.vaultId != vaultId || row !in kept.keys) {
             return ConnectFailure.NotVerified
@@ -145,17 +145,10 @@ private class NewDevice(
         return null
     }
 
-    private suspend fun undo() {
-        if (isSent) {
-            quietly { transport.removeKey(keyId) }
-        }
-        phone.forget(keyId)
-    }
-
-    /** A pairing copy or a row that stays behind is no reason to fail: it opens nothing without its secret. */
-    private suspend fun quietly(work: suspend () -> Unit) {
+    /** A pairing copy that stays is no reason to fail: it opens nothing without its secret, and the server drops it soon. */
+    private suspend fun removePairing(pairId: String) {
         try {
-            work()
+            transport.removePairing(pairId)
         } catch (_: IOException) {
             /* No network. */
         }

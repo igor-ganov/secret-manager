@@ -115,8 +115,9 @@ private fun Entries(
     val found = remember(state.entries, filter.query, group) { grouped(search(state.entries, filter.query, group)) }
     val direction = LocalLayoutDirection.current
     Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding(), start = inner.calculateStartPadding(direction), end = inner.calculateEndPadding(direction))) {
+        /* Above the list, not in it: news must be seen from any place of the list. */
+        banner()
         LazyColumn(state = filter.scroll, contentPadding = PaddingValues(bottom = inner.calculateBottomPadding() + BELOW_BUTTON)) {
-            item(key = "banner") { banner() }
             if (state.entries.isNotEmpty()) {
                 item(key = "search") { SearchField(filter) }
                 item(key = "groups") { GroupChips(groups, group) { filter.group = it } }

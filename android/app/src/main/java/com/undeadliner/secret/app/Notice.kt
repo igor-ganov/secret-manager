@@ -20,7 +20,7 @@ enum class Notice {
     NoScreenLock, OwnerRefused, KeyLost, KeyTrouble,
     NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
-    NameTaken, Gone, NotSaved,
+    NameTaken, Gone, TooLarge, NotSaved, NotStored,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */
@@ -36,6 +36,7 @@ fun noticeOf(why: Refusal): Notice = when (why) {
 fun noticeOf(why: StopReason): Notice = when (why) {
     StopReason.NameTaken -> Notice.NameTaken
     StopReason.Gone -> Notice.Gone
+    StopReason.TooLarge -> Notice.TooLarge
 }
 
 fun noticeOf(why: ConnectFailure): Notice = when (why) {

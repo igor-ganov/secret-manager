@@ -8,6 +8,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 enum class EntryKind(val word: String) {
@@ -53,6 +57,13 @@ class EntryValue(private val raw: ByteArray) {
     }
 }
 
+/** Fields of a newer client that this version does not know: kept and written back as they came, never shown. */
+class ExtraFields(val fields: JsonObject = JsonObject(emptyMap())) {
+    override fun equals(other: Any?): Boolean = other is ExtraFields && fields == other.fields
+    override fun hashCode(): Int = fields.hashCode()
+    override fun toString(): String = "ExtraFields(${fields.size})"
+}
+
 /** The description says what the entry opens and why it exists. */
 data class VaultEntry(
     val name: String,
@@ -63,6 +74,7 @@ data class VaultEntry(
     val login: String? = null,
     val address: String? = null,
     val expires: String? = null,
+    val extra: ExtraFields = ExtraFields(),
 )
 
 @Serializable
@@ -77,16 +89,22 @@ private data class WrittenEntry(
     val expires: String? = null,
 )
 
+private val KNOWN = setOf("name", "kind", "value", "description", "group", "login", "address", "expires")
+
 private val json = Json { ignoreUnknownKeys = true }
 
 /** Absent fields are left out: the other clients do not accept `null`. */
-fun encodeEntry(entry: VaultEntry): ByteArray = json.encodeToString(
-    entry.run { WrittenEntry(name, kind, toBase64url(value.bytes()), description, group, login, address, expires) },
-).encodeToByteArray()
+fun encodeEntry(entry: VaultEntry): ByteArray {
+    val known = entry.run { WrittenEntry(name, kind, toBase64url(value.bytes()), description, group, login, address, expires) }
+    return JsonObject(entry.extra.fields + json.encodeToJsonElement(known).jsonObject).toString().encodeToByteArray()
+}
 
 fun decodeEntry(body: ByteArray): VaultEntry? = try {
-    json.decodeFromString<WrittenEntry>(body.decodeToString()).run {
-        fromBase64url(value)?.let { VaultEntry(name, kind, EntryValue(it), description, group, login, address, expires) }
+    (json.parseToJsonElement(body.decodeToString()) as? JsonObject)?.let { fields ->
+        val extra = ExtraFields(JsonObject(fields - KNOWN))
+        json.decodeFromJsonElement<WrittenEntry>(fields).run {
+            fromBase64url(value)?.let { VaultEntry(name, kind, EntryValue(it), description, group, login, address, expires, extra) }
+        }
     }
 } catch (_: SerializationException) {
     null

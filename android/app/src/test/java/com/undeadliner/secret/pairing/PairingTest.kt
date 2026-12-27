@@ -101,6 +101,12 @@ class PairingTest {
             assertEquals(phone.made, phone.forgotten)
         }
 
+    /** The phone removes no key but the pairing one; a row without its Keystore key opens nothing. */
+    private fun assertOnlyOwnRowAdded() {
+        assertEquals(Vectors.remote.keys, checkNotNull(transport.state).keys.dropLast(1))
+        assertTrue(transport.log.none { it.startsWith("remove") })
+    }
+
     @Test
     fun `refuses a server that is behind the code`() = runTest {
         transport.state = Vectors.before
@@ -114,6 +120,7 @@ class PairingTest {
         val (_, vaultId, _, secret, revision) = text.substringAfter('#').split(".")
         val start = text.substringBefore('#')
         assertEquals(ConnectFailure.CodeUsed, failure(way("$start#v1.$vaultId.gone.$secret.$revision")))
+        assertEquals(ConnectFailure.CodeUsed, failure(way("$start#v1.$vaultId.${Vectors.device.text("keyId")}.$secret.$revision")))
         assertEquals(ConnectFailure.CodeUsed, failure(way("$start#v1.other-vault-000000.$pairId.$secret.$revision")))
         assertEquals(ConnectFailure.WrongKey, failure(way("$start#v1.$vaultId.$pairId.${"A".repeat(43)}.$revision")))
         transport.state = null
@@ -128,18 +135,24 @@ class PairingTest {
     }
 
     @Test
-    fun `a copy that came back different is removed, and the code stays usable`() = runTest {
+    fun `keys of kinds that are not known yet do not matter`() = runTest {
+        transport.state = Vectors.remote.copy(keys = Vectors.remote.keys + StoredKey("new", "hologram", "later", "x"))
+        assertTrue(connectPhone(way(), transport, FakePhone(), "Phone") is ConnectOutcome.Connected)
+    }
+
+    @Test
+    fun `a copy that came back different is not used, and the code stays usable`() = runTest {
         val lying = object : VaultTransport by transport {
             override suspend fun load(): RemoteVault? = transport.load()?.let { answer ->
                 answer.copy(keys = answer.keys.map { if (it.label == "Phone") it.copy(wrapped = "AAAA") else it })
             }
         }
         assertEquals(ConnectFailure.NotVerified, failure(to = lying))
-        assertEquals(Vectors.remote, transport.state)
+        assertOnlyOwnRowAdded()
     }
 
     @Test
-    fun `a broken connection halfway leaves nothing behind`() {
+    fun `a broken connection halfway leaves nothing on the phone`() {
         val phone = FakePhone()
         val broken = object : VaultTransport by transport {
             private var loads = 0
@@ -149,14 +162,14 @@ class PairingTest {
             }
         }
         assertThrows(IOException::class.java) { runBlocking { connectPhone(way(), broken, phone, "Phone") } }
-        assertEquals(Vectors.remote, transport.state)
+        assertOnlyOwnRowAdded()
         assertEquals(phone.made, phone.forgotten)
     }
 
     @Test
     fun `a pairing copy that could not be removed does not undo the connection`() = runTest {
         val stubborn = object : VaultTransport by transport {
-            override suspend fun removeKey(keyId: String): Boolean = throw IOException("offline")
+            override suspend fun removePairing(pairId: String): Boolean = throw IOException("offline")
         }
         assertTrue(connectPhone(way(), stubborn, FakePhone(), "Phone") is ConnectOutcome.Connected)
     }

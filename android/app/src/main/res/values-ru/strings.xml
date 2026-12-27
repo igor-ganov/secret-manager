@@ -115,7 +115,7 @@
     </plurals>
     <string name="disconnect">Отключить этот телефон</string>
     <string name="disconnect_title">Отключить этот телефон?</string>
-    <string name="disconnect_text">Ключ телефона и копия хранилища на нём будут удалены. Само хранилище останется. Чтобы снова открыть его здесь, понадобится код с компьютера или ключ восстановления.</string>
+    <string name="disconnect_text">Ключ телефона и копия хранилища на нём будут удалены. Само хранилище останется, как и имя телефона в списке его устройств: открыть им уже ничего нельзя. Чтобы снова открыть его здесь, понадобится код с компьютера или ключ восстановления.</string>
     <string name="disconnect_yes">Отключить</string>
     <string name="version">Версия %1$s</string>
 
@@ -132,10 +132,10 @@
     <string name="notice_key_lost">Ключа этого телефона больше нет: он удаляется вместе с блокировкой экрана. Подключите телефон заново.</string>
     <string name="notice_key_trouble">Телефон не смог использовать свой ключ. Попробуйте ещё раз.</string>
     <string name="notice_not_a_code">Это не код от «secret vault pair».</string>
-    <string name="notice_code_used">Этот код уже использован. Создайте на компьютере новый.</string>
+    <string name="notice_code_used">Этот код уже использован или создан больше пяти минут назад. Создайте на компьютере новый.</string>
     <string name="notice_wrong_key">Этим хранилище не открывается.</string>
     <string name="notice_not_a_key">В ключе восстановления опечатка.</string>
-    <string name="notice_not_verified">Сервер сохранил ключ телефона с ошибкой. Ничего не изменилось, попробуйте ещё раз.</string>
+    <string name="notice_not_verified">Сервер сохранил ключ телефона с ошибкой. Попробуйте ещё раз.</string>
     <string name="notice_removed">Этот телефон отключили с другого устройства.</string>
     <string name="notice_no_vault">На сервере нет хранилища.</string>
     <string name="notice_unreadable">Отказ: данные с сервера не открываются ключом этого телефона.</string>
@@ -143,5 +143,7 @@
     <string name="notice_tampered">Отказ: записи на сервере не совпадают с зашифрованным списком.</string>
     <string name="notice_name_taken">Запись с таким названием уже есть.</string>
     <string name="notice_gone">Эту запись удалили на другом устройстве.</string>
+    <string name="notice_too_large">Запись слишком большая. Сократите её или разделите на две.</string>
+    <string name="notice_not_stored">Сервер принял изменение, но не вернул его обратно. Обновите хранилище и проверьте запись, прежде чем на неё полагаться.</string>
     <string name="notice_not_saved">Не сохранено.</string>
 </resources>

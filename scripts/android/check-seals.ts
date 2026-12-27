@@ -19,7 +19,7 @@ const answer = z.object({
   vaultId: z.string(),
   revision: z.number(),
   manifest: z.string(),
-  keys: z.array(z.object({ keyId: z.string(), kind: z.enum(['passkey', 'device', 'recovery']), label: z.string(), wrapped: z.string() })),
+  keys: z.array(z.object({ keyId: z.string(), kind: z.string(), label: z.string(), wrapped: z.string() })),
   entries: z.array(z.object({ entryId: z.string(), version: z.number(), body: z.string() })),
 });
 const sealed = z.object({
@@ -38,7 +38,9 @@ const sorted = (record: Readonly<Record<string, unknown>>): string =>
 const rawOf = async (key: CryptoKey | undefined): Promise<string> =>
   key === undefined ? 'refused' : toBase64url(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
 
-const entriesOf = async (vaultKey: CryptoKey, remote: RemoteVault, vaultId: string): Promise<readonly string[]> => {
+const entriesOf = async (vaultKey: CryptoKey, answered: z.infer<typeof answer>, vaultId: string): Promise<readonly string[]> => {
+  /* Opening does not look at the keys, whose kinds may be newer than this code. */
+  const remote: RemoteVault = { ...answered, keys: [] };
   const opened = await openRemoteVault(vaultKey, remote, vaultId, remote.revision);
   return opened.kind === 'ok'
     ? opened.entries.map(({ entryId, entry }) => sorted({ entryId, ...entry, value: toBase64url(entry.value) })).sort()

@@ -6,6 +6,7 @@ import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.sealEntry
 import com.undeadliner.secret.crypto.sealManifest
 import com.undeadliner.secret.crypto.toBase64url
+import java.io.IOException
 
 sealed interface EntryEdit {
     val entryId: String
@@ -20,6 +21,9 @@ enum class StopReason {
 
     /** Another device has removed the entry. */
     Gone,
+
+    /** The server does not take an entry of this size. */
+    TooLarge,
 }
 
 sealed interface Plan {
@@ -34,9 +38,31 @@ sealed interface UpdateOutcome {
 
     /** Other devices kept being faster. */
     data object Busy : UpdateOutcome
+
+    /** The server took the change, but did not give it back the same. */
+    data object NotVerified : UpdateOutcome
 }
 
 private const val ATTEMPTS = 5
+
+/* The longest sealed body the server takes. */
+private const val MAX_BODY = 1_900_000
+
+private fun EntryChange.isTooLarge(): Boolean = this is EntryChange.Put && body.length > MAX_BODY
+
+private fun EntryEdit.isTooLarge(): Boolean = this is EntryEdit.Put && entry.value.size > EntryValue.MAX_SIZE
+
+/** Another device may have written after [sent]; only what it did not touch must still be the same. */
+private fun OpenedVault.Ok.holds(sent: OpenedVault.Ok, edits: List<EntryEdit>): Boolean =
+    if (manifest.revision == sent.manifest.revision) {
+        manifest == sent.manifest && entries.toSet() == sent.entries.toSet()
+    } else {
+        edits.all { edit ->
+            val here = entries.find { it.entryId == edit.entryId }
+            val mine = sent.entries.find { it.entryId == edit.entryId }
+            here == null || mine == null || here == mine || here.version > mine.version
+        }
+    }
 
 private fun Manifest.after(edits: List<EntryEdit>): Manifest = Manifest(
     revision = revision + 1,
@@ -85,14 +111,28 @@ class VaultClient(
         left: Int,
     ): UpdateOutcome {
         val commit = commitOf(opened.manifest, edits)
+        if (edits.any(EntryEdit::isTooLarge) || commit.changes.any(EntryChange::isTooLarge)) {
+            return UpdateOutcome.Stopped(StopReason.TooLarge)
+        }
         /* Opened before it is sent: what does not open again must not reach the server. */
         val next = openRemoteVault(vaultKey, opened.remote.after(commit), vaultId, opened.manifest.revision + 1)
         check(next is OpenedVault.Ok) { "The sealed change does not open." }
         return when {
-            transport.commit(commit) -> UpdateOutcome.Saved(next).also { remember(next) }
+            transport.commit(commit) -> verified(next, edits)
             left > 1 -> attempt(plan, left - 1)
             else -> UpdateOutcome.Busy
         }
+    }
+
+    /** "Saved" is said only about what the server has given back. */
+    private suspend fun verified(sent: OpenedVault.Ok, edits: List<EntryEdit>): UpdateOutcome {
+        remember(sent)
+        val stored = try {
+            open()
+        } catch (_: IOException) {
+            return UpdateOutcome.NotVerified
+        }
+        return if (stored is OpenedVault.Ok && stored.holds(sent, edits)) UpdateOutcome.Saved(stored) else UpdateOutcome.NotVerified
     }
 
     private fun commitOf(current: Manifest, edits: List<EntryEdit>): VaultCommit = current.after(edits).let { next ->

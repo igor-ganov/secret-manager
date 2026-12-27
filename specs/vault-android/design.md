@@ -29,6 +29,8 @@ whose network configuration forbids cleartext altogether; the application only l
 
 - The browser opens spare connections that say nothing, so each connection is read on its own, with a time limit.
 - A Custom Tab lives in the application's task, so the application may bring its window back by itself.
+- When the browser has put the page into a task of its own (its first run does), the system does not let the application
+  come forward. The page then has a link `<application id>:/back`, which carries nothing and only opens the window.
 - A refresh token works once. Refreshes run one at a time and are not cancelled halfway, the new token is stored before
   the access token is used, and the request is sent in a form the platform does not repeat on a broken connection. When an
   answer cannot be read the token counts as used and the owner signs in again.
@@ -36,14 +38,23 @@ whose network configuration forbids cleartext altogether; the application only l
 ## 3. Connecting
 
 Code: `https://secret.undeadliner.com/pair#v1.<vaultId>.<pairId>.<S>.<revision>`; S is 32 random bytes. The server holds the
-vault key wrapped by S under the context `vault/pairing/v1`, in a row of kind `device` with the id `pairId`.
+vault key wrapped by S under the context `vault/pairing/v1`, in a row of kind `pairing` with the id `pairId`, and stops
+showing it after five minutes. Rows of kinds this version does not know are passed over.
 
 1. read the code, 2. sign in, 3. load the vault, 4. unwrap the vault key with S (or the recovery key), 5. open everything,
 refusing a revision below the code's, 6. make the device key, wrap, ask for the fingerprint, unwrap again, 7. send the row,
 8. load again and compare the row with what was sent, 9. remember the device, 10. remove the pairing row.
 
-Unwrapping before sending means that a refused fingerprint leaves nothing on the server. If 8 or 9 fails, the row and the
-key are removed again.
+Unwrapping before sending means that a refused fingerprint leaves nothing on the server. If 8 or 9 fails, the key on the
+phone is removed; the row stays and opens nothing without it. Disconnecting leaves the row too: the application never
+removes a key but the pairing one, so a stolen phone cannot lock the other devices out by its own screens.
+
+### Saving
+
+Seal, open the sealed change locally, check its size (a sealed body has at most 1,900,000 characters), send, load again and
+compare. Another device may have written in between: then only an entry it did not touch must be the same. The sent state
+is kept before the check, so that a connection lost at that moment does not leave the phone with a copy older than the
+revision it remembers.
 
 ## 4. Keys on the phone
 

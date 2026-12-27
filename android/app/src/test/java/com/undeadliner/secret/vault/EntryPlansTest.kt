@@ -1,5 +1,7 @@
 package com.undeadliner.secret.vault
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +20,13 @@ class EntryPlansTest {
         val draft = mail.copy(value = EntryValue.of("two"))
         val current = opened.copy(version = 5, entry = mail.copy(group = "Moved", login = null))
         assertEquals(mail.copy(value = EntryValue.of("two"), group = "Moved", login = null), saved(planSave("1", mail, draft)(listOf(current))))
+    }
+
+    @Test
+    fun `unknown fields stay as the other device left them`() {
+        val newer = ExtraFields(JsonObject(mapOf("later" to JsonPrimitive(1))))
+        val current = opened.copy(entry = mail.copy(extra = newer))
+        assertEquals(newer, saved(planSave("1", mail, mail.copy(name = "x"))(listOf(current))).extra)
     }
 
     @Test

@@ -63,6 +63,8 @@ const pair = async (): Promise<Response> => {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const keyId = randomBase64url(12);
   await store.addKey(vaultId, { keyId, kind: 'device', label: 'pairing', wrapped: toBase64url(await wrapForPairing(vaultId, secret, vaultKey)) });
+  /* The store's type does not know this kind until the console's `vault pair` is merged. */
+  db.query("UPDATE vault_keys SET kind = 'pairing' WHERE key_id = ?1").run(keyId);
   const revision = (await store.find(OWNER))?.revision ?? 0;
   return new Response(`https://secret.undeadliner.com/pair#v1.${vaultId}.${keyId}.${toBase64url(secret)}.${revision}\n`);
 };

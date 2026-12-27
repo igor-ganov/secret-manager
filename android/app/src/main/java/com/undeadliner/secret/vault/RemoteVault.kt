@@ -21,3 +21,6 @@ data class RemoteVault(
 
 const val KIND_DEVICE: String = "device"
 const val KIND_RECOVERY: String = "recovery"
+
+/** The copy for one new phone; the server stops showing it after five minutes. */
+const val KIND_PAIRING: String = "pairing"

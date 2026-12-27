@@ -29,10 +29,10 @@ class MemoryTransport(var state: RemoteVault?) : VaultTransport {
         return isNew
     }
 
-    override suspend fun removeKey(keyId: String): Boolean {
-        log += "remove $keyId"
+    override suspend fun removePairing(pairId: String): Boolean {
+        log += "remove $pairId"
         val current = checkNotNull(state)
-        state = current.copy(keys = current.keys.filterNot { it.keyId == keyId })
+        state = current.copy(keys = current.keys.filterNot { it.keyId == pairId })
         return state != current
     }
 }

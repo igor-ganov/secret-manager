@@ -18,7 +18,6 @@ import com.undeadliner.secret.vault.RemoteVault
 import com.undeadliner.secret.vault.SignInNeeded
 import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.openRemoteVault
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -31,9 +30,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-
-private const val FAREWELL_MS = 5_000L
 
 /** What the application is doing now. The vault key lives here, from the fingerprint to the lock. */
 class AppModel(private val graph: Graph) : ViewModel() {
@@ -238,6 +234,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
                 is UpdateOutcome.Stopped -> noticeOf(result.why)
                 is UpdateOutcome.Refused -> noticeOf(result.why)
                 UpdateOutcome.Busy -> Notice.Busy
+                UpdateOutcome.NotVerified -> Notice.NotStored
             }
         }
     }
@@ -245,22 +242,9 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /* Leaving */
 
     fun disconnect(): Unit = ask {
-        val device = graph.files.device()
         lock()
         current.value = AppState.Starting
-        if (device != null) {
-            withTimeoutOrNull(FAREWELL_MS) { sayGoodbye(device) }
-        }
         forgetPhone(null)
-    }
-
-    /** The copy of the key on the server is of no use without this phone, so a missing network does not stop the owner. */
-    private suspend fun sayGoodbye(device: ConnectedDevice) {
-        try {
-            graph.transport.removeKey(device.keyId)
-        } catch (_: IOException) {
-            /* The row stays; another device can remove it. */
-        }
     }
 
     private suspend fun forgetPhone(why: Notice?) {
