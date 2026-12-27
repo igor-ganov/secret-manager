@@ -21,6 +21,10 @@ of a client holds here too.
 
 ## VA-2 Connecting the phone
 
+- **VA-2.0** THE sign-in SHALL be all the owner needs: it opens by itself on the first start, and a computer that already
+  opens the vault answers the request of the phone. The code and the recovery key stay under "Other ways".
+- **VA-2.0.1** WHILE it waits THE application SHALL show the first 8 hex digits of the SHA-256 of its public key, and SHALL
+  go on with the same request after a restart.
 - **VA-2.1** THE application SHALL connect by the pairing code: scanned, pasted or typed.
 - **VA-2.2** THE application SHALL connect by the recovery key typed by hand.
 - **VA-2.3** THE application SHALL never write the pairing secret or the recovery key to a log, a file or a saved state.
