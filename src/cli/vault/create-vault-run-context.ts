@@ -32,6 +32,7 @@ export const createVaultRunContext = ({ io, configPath, deviceLabel, env, openBr
       io.print('');
     }
   },
+  wait: Bun.sleep,
   ask: (prompt) => io.ask(prompt),
   askHidden: io.askHidden,
   readStdin: () => Bun.stdin.bytes(),

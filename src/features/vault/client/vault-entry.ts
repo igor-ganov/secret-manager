@@ -17,7 +17,8 @@ export type VaultEntry = {
   readonly expires?: string | undefined;
 };
 
-const stored = z.object({
+/* Loose: a field of a newer client survives a change made by this one. */
+const stored = z.looseObject({
   name: z.string(),
   kind: z.enum(ENTRY_KINDS),
   value: z.string(),

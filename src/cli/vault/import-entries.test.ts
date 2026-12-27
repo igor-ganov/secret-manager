@@ -13,7 +13,7 @@ const planOf = (...lines: string[]) => {
   if (!plan.ok) {
     throw new Error(plan.error);
   }
-  return plan.value;
+  return plan.value.entries;
 };
 
 const build = async () => {
@@ -40,6 +40,16 @@ describe('import plan (V-5.1, V-9.5)', () => {
     }
   });
 
+  test('lines of another vault are named, not dropped in silence (V-5.5)', () => {
+    const plan = parseImportPlan([line('a', 'one'), line('b', 'two', { vault: 'persnal' })].join('\n'), 'personal');
+    expect(plan).toMatchObject({ ok: true, value: { skipped: [{ name: 'two', vault: 'persnal' }] } });
+  });
+
+  test('a plan without a line for this vault is refused', () => {
+    expect(parseImportPlan(line('a', 'one'), 'persnal').ok).toBe(false);
+    expect(parseImportPlan('', 'personal').ok).toBe(false);
+  });
+
   test('lines of another vault are left out, two lines with one name are refused', () => {
     expect(planOf(line('a', 'one'), line('b', 'two', { vault: 'work' })).map(({ name }) => name)).toEqual(['one']);
     expect(parseImportPlan([line('a', 'one'), line('b', 'one')].join('\n'), 'personal').ok).toBe(false);
@@ -64,6 +74,15 @@ describe('import (V-5.2 … V-5.5)', () => {
     const plan = planOf(line('gone', 'gone'), line('empty', 'empty'), line('huge', 'huge'), line('a.key', 'a'));
     expect(await importEntries(client, readFile, plan)).toEqual([
       { name: 'gone', result: 'no-file' }, { name: 'empty', result: 'empty' }, { name: 'huge', result: 'too-large' }, { name: 'a', result: 'saved' },
+    ]);
+  });
+
+  test('one refused entry does not hide or stop the others', async () => {
+    const { client, readFile } = await build();
+    let calls = 0;
+    const update: typeof client.update = (plan) => ((calls += 1) === 1 ? Promise.reject(new Error('400')) : client.update(plan));
+    expect(await importEntries({ ...client, update }, readFile, planOf(line('a.key', 'a'), line('b.key', 'b')))).toEqual([
+      { name: 'a', result: 'failed' }, { name: 'b', result: 'saved' },
     ]);
   });
 

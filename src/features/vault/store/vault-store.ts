@@ -1,6 +1,6 @@
 export type StoredVault = { readonly vaultId: string; readonly revision: number; readonly manifest: string };
 
-export type VaultKeyKind = 'passkey' | 'device' | 'recovery';
+export type VaultKeyKind = 'passkey' | 'device' | 'recovery' | 'pairing';
 
 export type StoredKey = {
   readonly keyId: string;
@@ -43,7 +43,7 @@ export type VaultStore = {
   readonly listKeys: (vaultId: string) => Promise<readonly StoredKey[]>;
   /* `false` when a key with this id exists; it is never replaced. */
   readonly addKey: (vaultId: string, key: StoredKey) => Promise<boolean>;
-  /* `false` for an unknown key and for the last one, which would lock everybody out. */
+  /* `false` for an unknown key, the paper one and the last one: nobody may be locked out. */
   readonly removeKey: (vaultId: string, keyId: string) => Promise<boolean>;
   readonly sweep: () => Promise<void>;
 };

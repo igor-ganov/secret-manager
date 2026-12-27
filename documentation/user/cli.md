@@ -145,3 +145,28 @@ bun run build:installer                                  # → dist/secret-setup
 
 `SECRET_MANAGER_URL` (environment) and `SECRET_MANAGER_CONFIG` (config file path)
 also work at run time.
+
+## Vault
+
+The vault keeps passwords, keys and files encrypted on your devices; the server never sees a readable part of them.
+It opens only for its owner, after signing in through the personal SSO.
+
+| Command | What it does |
+| --- | --- |
+| `secret vault login`, `logout` | sign in through the browser, or forget the sign-in |
+| `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
+| `secret vault recover` | connect a computer with the recovery key from the paper |
+| `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
+| `secret vault devices` | who can open the vault |
+| `secret vault list [--group <group>]` | names, groups and descriptions, never values |
+| `secret vault get <name> [--out <file> \| --stdout]` | one value |
+| `secret vault set <name> [--file <file> \| --stdin] [--about <text>] [--group <group>]` | save a value, typed hidden by default |
+| `secret vault describe <name> …`, `rm <name>` | change the details, or delete |
+| `secret vault import <plan> --vault <vault>` | save many files by a plan without values |
+| `secret vault export <file>` | a sealed copy of everything; asks for the recovery key and proves that the copy opens with it, without the server or the SSO |
+| `secret vault open-export <file> [<name> --out <file>]` | list such a copy, or take one value out of it |
+
+`--stdin` drops one line break at the end, as `echo` adds one; `--file` keeps every byte.
+`import` names each line it left out, also those meant for another vault, and fails unless the rest is saved.
+
+`create` and `pair` work only in a terminal window: what they show opens the vault, so no program may record it.

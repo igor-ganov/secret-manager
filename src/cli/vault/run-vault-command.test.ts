@@ -23,6 +23,7 @@ const build = ({ terminal = true, retype = (shown: string) => shown } = {}) => {
       readStdin: async () => bytes('from stdin\n'),
       readFile: async (path) => disk.get(path),
       writeNewFile: async (path, value) => (disk.has(path) ? false : (disk.set(path, value), true)),
+      wait: async () => undefined,
     };
     return { out, err, hidden, run: (...args: string[]) => runVaultCommand(context, args) };
   };
@@ -85,6 +86,142 @@ describe('secret vault … (V-4)', () => {
     expect(await mine.run('get', 'ssh', '--out', 'copy.bin')).not.toBe(0);
   });
 
+  test('nothing is saved from an empty input, and the old value stays', async () => {
+    const { mine, disk } = await created();
+    await mine.run('set', 'a', '--stdin');
+    disk.set('empty', new Uint8Array());
+    expect(await mine.run('set', 'a', '--file', 'empty')).not.toBe(0);
+    await mine.run('get', 'a');
+    expect(mine.out.at(-1)).toBe('from stdin');
+  });
+
+  test('a value the server did not keep is not called saved', async () => {
+    const { mine, transport } = await created();
+    Object.assign(transport, { commit: async () => true });
+    expect(await mine.run('set', 'a', '--stdin')).not.toBe(0);
+  });
+
+  test('create never replaces the key this computer has, whatever the server says', async () => {
+    const { mine, transport } = await created();
+    await mine.run('set', 'a', '--stdin');
+    const real = await transport.load();
+    transport.replace(undefined);
+    expect(await mine.run('create')).not.toBe(0);
+    transport.replace(real);
+    expect(await mine.run('get', 'a')).toBe(0);
+  });
+
+  test('a creation the server refused can be repeated', async () => {
+    const { device, transport } = build();
+    const mine = device();
+    const { create } = transport;
+    Object.assign(transport, { create: () => Promise.reject(new Error('offline')) });
+    expect(await mine.run('create').catch(() => 'failed')).toBe('failed');
+    Object.assign(transport, { create });
+    mine.out.length = 0;
+    expect(await mine.run('create')).toBe(0);
+    expect(await mine.run('set', 'a', '--stdin')).toBe(0);
+  });
+
+  test('the paper key connects a computer that lost its own (V-2.4)', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    await mine.run('set', 'a', '--stdin');
+    const other = world.device('new one');
+    other.hidden.push('AAAA', paper);
+    expect(await other.run('recover')).not.toBe(0);
+    expect(await other.run('recover')).toBe(0);
+    expect(await other.run('get', 'a')).toBe(0);
+    expect(other.out.at(-1)).toBe('from stdin');
+    expect((await world.transport.load())?.keys).toHaveLength(3);
+  });
+
+  test('an export opens with the paper key alone, without the server (design §6)', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    await mine.run('set', 'a', '--stdin', '--about', 'opens the door');
+    mine.hidden.push(paper, paper);
+    expect(await mine.run('export', 'copy.vault')).toBe(0);
+    expect(await mine.run('export', 'copy.vault')).not.toBe(0);
+    const file = new TextDecoder().decode(world.disk.get('copy.vault'));
+    expect(file).not.toContain('from stdin');
+    expect(file).not.toContain('opens the door');
+    world.transport.replace(undefined);
+    const offline = world.device('offline');
+    offline.hidden.push(paper, paper, 'AAAA');
+    expect(await offline.run('open-export', 'copy.vault')).toBe(0);
+    expect(offline.out.join('\n')).toContain('opens the door');
+    expect(offline.out.join('\n')).not.toContain('from stdin');
+    expect(await offline.run('open-export', 'copy.vault', 'a', '--out', 'a.txt')).toBe(0);
+    expect(world.disk.get('a.txt')).toEqual(bytes('from stdin'));
+    expect(await offline.run('open-export', 'copy.vault')).not.toBe(0);
+  });
+
+  test('a junk paper copy on the server does not block the real one (V-2.4)', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    const remote = await world.transport.load();
+    if (remote === undefined) {
+      throw new Error('no vault');
+    }
+    const junk = ['dzE', '!!', ''].map((wrapped, index) => ({ keyId: `0${index}`, kind: 'recovery', label: 'paper', wrapped }) as const);
+    world.transport.replace({ ...remote, keys: [...junk, ...remote.keys] });
+    const other = world.device('new one');
+    other.hidden.push(paper);
+    expect(await other.run('recover')).toBe(0);
+  });
+
+  test('an export is called done only when the paper key opens it', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    await mine.run('set', 'a', '--stdin');
+    mine.hidden.push('AAAA');
+    expect(await mine.run('export', 'wrong.vault')).not.toBe(0);
+    expect(world.disk.has('wrong.vault')).toBe(false);
+    const remote = await world.transport.load();
+    for (const damaged of [remote && { ...remote, entries: [] }, remote && { ...remote, keys: remote.keys.filter(({ kind }) => kind !== 'recovery') }]) {
+      world.transport.replace(damaged);
+      mine.hidden.push(paper);
+      expect(await mine.run('export', 'damaged.vault')).not.toBe(0);
+    }
+    expect(world.disk.has('damaged.vault')).toBe(false);
+  });
+
+  test('describe and rm notice a server that kept nothing', async () => {
+    const { mine, transport } = await created();
+    await mine.run('set', 'a', '--stdin');
+    Object.assign(transport, { commit: async () => true });
+    expect(await mine.run('describe', 'a', '--about', 'new')).not.toBe(0);
+    expect(await mine.run('rm', 'a')).not.toBe(0);
+  });
+
+  test('recover does not accept a state older than this computer has seen', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    const old = await world.transport.load();
+    await mine.run('set', 'a', '--stdin');
+    world.transport.replace(old && { ...old, keys: old.keys.filter(({ kind }) => kind === 'recovery') });
+    mine.hidden.push(paper);
+    expect(await mine.run('recover')).not.toBe(0);
+  });
+
+  test('labels from the server cannot steer the terminal', async () => {
+    const { mine, transport } = await created();
+    await transport.addKey({ keyId: 'x', kind: 'device', label: 'a\u001b[2Jb', wrapped: 'dzE' });
+    await mine.run('devices');
+    expect(mine.out.join('')).not.toContain('\u001b');
+  });
+
   test('changing keeps what was not named; removing', async () => {
     const { mine } = await created();
     expect(await mine.run('set', 'a', '--stdin', '--group', 'one', '--about', 'first')).toBe(0);
@@ -107,6 +244,10 @@ describe('secret vault … (V-4)', () => {
     disk.set('plan', bytes([line('one.key', 'one'), line('gone.key', 'two')].join('\n')));
     expect(await mine.run('import', 'plan', '--vault', 'personal')).toBe(1);
     expect(mine.out).toEqual(['saved\tone', 'unchanged\tone', 'no-file\ttwo']);
+    disk.set('plan', bytes([line('one.key', 'one'), JSON.stringify({ vault: 'work', path: 'x', name: 'three', group: 'g', about: 'why' })].join('\n')));
+    mine.out.length = 0;
+    expect(await mine.run('import', 'plan', '--vault', 'personal')).toBe(0);
+    expect(mine.out).toEqual(['unchanged\tone', 'other-vault work\tthree']);
     expect(await mine.run('import', 'plan')).toBe(64);
     expect(disk.get('one.key')).toEqual(bytes('s3cret'));
   });
@@ -135,7 +276,7 @@ test('get into a pipe is refused without --stdout', async () => {
     transport, site: 's', keychain, deviceLabel: 'c', stdoutIsTerminal,
     print: (text) => void lines.push(text), printError: () => undefined, writeOut: async (value) => void lines.push(new TextDecoder().decode(value)),
     ask: async () => lines.find((line) => parseRecoveryKey(line) !== undefined), askHidden: async () => 'v4lue',
-    readStdin: async () => bytes(''), readFile: async () => undefined, writeNewFile: async () => true,
+    readStdin: async () => bytes(''), readFile: async () => undefined, writeNewFile: async () => true, wait: async () => undefined,
   });
   await runVaultCommand(context(true), ['create']);
   await runVaultCommand(context(true), ['set', 'a']);

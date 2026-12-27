@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createSqliteD1 } from '../../cloudflare/create-sqlite-d1.ts';
-import { createVaultStore, HISTORY_MS } from './create-vault-store.ts';
+import { createVaultStore, HISTORY_MS, PAIRING_MS } from './create-vault-store.ts';
 
 const KEY = { keyId: 'k1', kind: 'recovery', label: 'paper', wrapped: 'w1' } as const;
 
@@ -88,10 +88,53 @@ describe('vault store (design §4)', () => {
 
   test('keys are added and removed, but never the last one', async () => {
     const { store } = await build();
+    await store.create({ vaultId: 'v2', subject: 'other', manifest: 'm0', keys: [{ ...KEY, kind: 'device' }] });
+    await store.addKey('v2', { keyId: 'k2', kind: 'device', label: 'console', wrapped: 'w2' });
+    await store.addKey('v2', { keyId: 'code', kind: 'pairing', label: 'pairing code', wrapped: 'w3' });
+    expect(await store.removeKey('v2', 'k1')).toBe(true);
+    expect(await store.removeKey('v2', 'k2')).toBe(false);
+    expect((await store.listKeys('v2')).map((key) => key.keyId)).toEqual(['code', 'k2']);
+  });
+
+  test('the paper key cannot be removed, whatever else is there (V-2.4)', async () => {
+    const { store } = await build();
     await store.addKey('v1', { keyId: 'k2', kind: 'device', label: 'console', wrapped: 'w2' });
+    expect(await store.removeKey('v1', 'k1')).toBe(false);
     expect(await store.listKeys('v1')).toHaveLength(2);
-    expect(await store.removeKey('v1', 'k1')).toBe(true);
+  });
+
+  test('a removed key stays recoverable for 90 days and its id is not reused', async () => {
+    const { store, db, at } = await build();
+    const device = { keyId: 'k2', kind: 'device', label: 'console', wrapped: 'w2' } as const;
+    await store.addKey('v1', device);
+    expect(await store.removeKey('v1', 'k2')).toBe(true);
     expect(await store.removeKey('v1', 'k2')).toBe(false);
-    expect((await store.listKeys('v1')).map((key) => key.keyId)).toEqual(['k2']);
+    expect(await store.addKey('v1', device)).toBe(false);
+    const kept = () => db.query("SELECT wrapped FROM vault_key_copies WHERE key_id = 'k2'").all().length;
+    at(1000 + HISTORY_MS);
+    await store.sweep();
+    expect(kept()).toBe(1);
+    at(1001 + HISTORY_MS);
+    await store.sweep();
+    expect(kept()).toBe(0);
+    expect(await store.listKeys('v1')).toHaveLength(1);
+  });
+
+  test('a pairing code ends by itself after 5 minutes (V-2.5)', async () => {
+    const { store, db, at } = await build();
+    await store.addKey('v1', { keyId: 'code', kind: 'pairing', label: 'pairing code', wrapped: 'w3' });
+    at(1000 + PAIRING_MS - 1);
+    expect(await store.listKeys('v1')).toHaveLength(2);
+    at(1000 + PAIRING_MS);
+    expect((await store.listKeys('v1')).map((key) => key.keyId)).toEqual(['k1']);
+    await store.sweep();
+    expect(db.query("SELECT 1 FROM vault_key_copies WHERE key_id = 'code'").all()).toEqual([]);
+  });
+
+  test('a used pairing code is deleted at once', async () => {
+    const { store, db } = await build();
+    await store.addKey('v1', { keyId: 'code', kind: 'pairing', label: 'pairing code', wrapped: 'w3' });
+    expect(await store.removeKey('v1', 'code')).toBe(true);
+    expect(db.query("SELECT 1 FROM vault_key_copies WHERE key_id = 'code'").all()).toEqual([]);
   });
 });
