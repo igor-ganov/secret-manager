@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CONSOLE_RETURN_PATH } from '../../features/vault/console/console-return.ts';
 import { createSignInListener, type SignInListener } from './create-sign-in-listener.ts';
 import type { Keychain } from './keychain.ts';
+import { tokenEnd } from './token-end.ts';
 
 export type SignInOutcome = 'signed-in' | 'refused' | 'timed-out';
 
@@ -21,6 +22,7 @@ type Options = {
 const CLIENT_ID = 'secret';
 const STORED = z.record(z.string(), z.string());
 const TIMEOUT_MS = 5 * 60 * 1000;
+const LEEWAY_MS = 30 * 1000;
 
 const mapStore = (values: Map<string, string>): KeyValueStore => ({
   get: (key) => values.get(key),
@@ -58,6 +60,9 @@ const after = (ms: number): Promise<undefined> =>
 export const createVaultSession = ({ issuer, site, keychain, openBrowser, showLink, fetch, now, timeoutMs = TIMEOUT_MS }: Options) => {
   const redirectUri = `${site}${CONSOLE_RETURN_PATH}`;
   const name = `sso ${site}`;
+  const clock = now ?? Date.now;
+  /* Only in memory: a run makes many requests, and the SSO limits renewals. */
+  let held: string | undefined;
 
   /* Reads the stored sign-in, lets `work` use it and writes back what changed. */
   const using = <T>(navigate: (url: string) => void, work: (client: ReturnType<typeof createSsoClient>) => Promise<T>): Promise<T> =>
@@ -108,6 +113,7 @@ export const createVaultSession = ({ issuer, site, keychain, openBrowser, showLi
 
   return {
     signIn: async (): Promise<SignInOutcome> => {
+      held = undefined;
       const listener = createSignInListener();
       const visits: string[] = [];
       try {
@@ -127,15 +133,23 @@ export const createVaultSession = ({ issuer, site, keychain, openBrowser, showLi
     },
 
     /* `undefined`: sign in first. */
-    accessToken: (): Promise<string | undefined> =>
-      using(
+    accessToken: async (): Promise<string | undefined> => {
+      if (held !== undefined && clock() < tokenEnd(held) - LEEWAY_MS) {
+        return held;
+      }
+      held = await using(
         () => undefined,
         async (client) => {
           await client.restore();
           return client.getAccessToken();
         },
-      ),
+      );
+      return held;
+    },
 
-    forget: (): Promise<void> => keychain.remove(name),
+    forget: (): Promise<void> => {
+      held = undefined;
+      return keychain.remove(name);
+    },
   };
 };
