@@ -111,7 +111,12 @@ const editNamed = (
       found = edit !== undefined;
       return edit === undefined ? [] : [edit];
     });
-    return found ? outcomeOf(outcome) : NO_SUCH;
+    if (!found || outcome.kind !== 'ok') {
+      return found ? outcomeOf(outcome) : NO_SUCH;
+    }
+    /* Loaded again: a server that kept nothing shows an older state. */
+    const after = await client.open();
+    return after.kind === 'ok' ? succeeded : failed(REFUSALS[after.kind], EXIT.rejected);
   });
 
 const kindOf = (text: string | undefined): VaultEntry['kind'] | undefined => ENTRY_KINDS.find((kind) => kind === text);
@@ -290,7 +295,12 @@ const exportAll: Action = async (context, { names: [path, ...more] }) =>
         if (view.kind !== 'ok') {
           return failed(REFUSALS[view.kind], EXIT.rejected);
         }
-        return (await context.writeNewFile(path, encodeExport(remote))) ? succeeded : FILE_EXISTS;
+        /* Proved with the paper before it is written: this copy is for the day nothing else is left. */
+        const content = encodeExport(remote);
+        if ((await openExport(context, content))?.length !== view.entries.length) {
+          return failed(`${WRONG_PAPER} No file was written.`, EXIT.auth);
+        }
+        return (await context.writeNewFile(path, content)) ? succeeded : FILE_EXISTS;
       });
 
 const openExported: Action = async (context, args) => {

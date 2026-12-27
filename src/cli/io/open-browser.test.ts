@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { browserCommand } from './open-browser.ts';
+import { browserCommand, isWebAddress, openBrowser } from './open-browser.ts';
+
+test.each(['file:///C:/x.exe', 'ms-settings:', 'not an address'])('%s is not opened', async (url) => {
+  expect(await openBrowser(url, 'none')).toBe(false);
+  expect(isWebAddress(url)).toBe(false);
+});
 
 test('the address reaches the browser whole and is never read by a shell', () => {
   const url = 'https://sso.test/authorize?a=1&calc.exe&b=%PATH%';

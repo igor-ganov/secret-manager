@@ -104,6 +104,7 @@ describe('vault api', () => {
 
   test('the paper key stays', async () => {
     const { call, headers } = await asOwner();
+    expect((await call('POST', '/keys', headers, { ...FIRST.keys[0], keyId: 'k9' })).status).toBe(400);
     expect((await call('POST', '/keys', headers, { keyId: 'k2', kind: 'device', label: 'console', wrapped: 'dzI' })).status).toBe(204);
     expect((await call('POST', '/keys', headers, { keyId: 'k2', kind: 'device', label: 'other', wrapped: 'eA' })).status).toBe(409);
     expect((await call('DELETE', '/keys/k1', headers)).status).toBe(409);

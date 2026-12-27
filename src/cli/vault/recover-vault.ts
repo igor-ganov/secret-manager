@@ -1,5 +1,4 @@
-import { createSeenRevision } from '../../features/vault/client/seen-revision.ts';
-import { createVaultClient } from '../../features/vault/client/create-vault-client.ts';
+import { openRemoteVault } from '../../features/vault/client/open-remote-vault.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { hasDevice, loadDevice, saveDevice, savePendingDevice, unlockWith } from './console-device.ts';
 import { makeDevice } from './make-device.ts';
@@ -21,12 +20,15 @@ export const recoverVault = async (context: VaultCommandContext): Promise<Outcom
   }
   const vaultKey = await unlockWithPaper(context, remote);
   const { vaultId } = remote;
-  const view = vaultKey === undefined ? undefined : await createVaultClient({ transport, vaultKey, vaultId, seen: createSeenRevision() }).open();
+  const view = vaultKey === undefined ? undefined : await openRemoteVault(vaultKey, remote, vaultId, known?.vaultId === vaultId ? known.seen : 0);
   const mine = vaultKey === undefined || view?.kind !== 'ok' ? undefined : await makeDevice(vaultId, vaultKey, deviceLabel);
+  if (view?.kind === 'rolled-back') {
+    return failed('Refused: the server shows an older state than this computer has already seen.', EXIT.rejected);
+  }
   if (view?.kind !== 'ok' || mine === undefined) {
     return failed(WRONG_PAPER, EXIT.auth);
   }
-  const device = { ...mine.device, seen: view.revision };
+  const device = { ...mine.device, seen: view.manifest.revision };
   await savePendingDevice(keychain, site, device);
   if (!(await transport.addKey(mine.row))) {
     return failed('The server did not take the key of this computer. Try again.', EXIT.rejected);

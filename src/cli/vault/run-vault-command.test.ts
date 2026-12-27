@@ -144,6 +144,7 @@ describe('secret vault … (V-4)', () => {
     await mine.run('create');
     const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
     await mine.run('set', 'a', '--stdin', '--about', 'opens the door');
+    mine.hidden.push(paper, paper);
     expect(await mine.run('export', 'copy.vault')).toBe(0);
     expect(await mine.run('export', 'copy.vault')).not.toBe(0);
     const file = new TextDecoder().decode(world.disk.get('copy.vault'));
@@ -158,6 +159,60 @@ describe('secret vault … (V-4)', () => {
     expect(await offline.run('open-export', 'copy.vault', 'a', '--out', 'a.txt')).toBe(0);
     expect(world.disk.get('a.txt')).toEqual(bytes('from stdin'));
     expect(await offline.run('open-export', 'copy.vault')).not.toBe(0);
+  });
+
+  test('a junk paper copy on the server does not block the real one (V-2.4)', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    const remote = await world.transport.load();
+    if (remote === undefined) {
+      throw new Error('no vault');
+    }
+    const junk = ['dzE', '!!', ''].map((wrapped, index) => ({ keyId: `0${index}`, kind: 'recovery', label: 'paper', wrapped }) as const);
+    world.transport.replace({ ...remote, keys: [...junk, ...remote.keys] });
+    const other = world.device('new one');
+    other.hidden.push(paper);
+    expect(await other.run('recover')).toBe(0);
+  });
+
+  test('an export is called done only when the paper key opens it', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    await mine.run('set', 'a', '--stdin');
+    mine.hidden.push('AAAA');
+    expect(await mine.run('export', 'wrong.vault')).not.toBe(0);
+    expect(world.disk.has('wrong.vault')).toBe(false);
+    const remote = await world.transport.load();
+    for (const damaged of [remote && { ...remote, entries: [] }, remote && { ...remote, keys: remote.keys.filter(({ kind }) => kind !== 'recovery') }]) {
+      world.transport.replace(damaged);
+      mine.hidden.push(paper);
+      expect(await mine.run('export', 'damaged.vault')).not.toBe(0);
+    }
+    expect(world.disk.has('damaged.vault')).toBe(false);
+  });
+
+  test('describe and rm notice a server that kept nothing', async () => {
+    const { mine, transport } = await created();
+    await mine.run('set', 'a', '--stdin');
+    Object.assign(transport, { commit: async () => true });
+    expect(await mine.run('describe', 'a', '--about', 'new')).not.toBe(0);
+    expect(await mine.run('rm', 'a')).not.toBe(0);
+  });
+
+  test('recover does not accept a state older than this computer has seen', async () => {
+    const world = build();
+    const mine = world.device();
+    await mine.run('create');
+    const paper = mine.out.find((line) => parseRecoveryKey(line) !== undefined) ?? '';
+    const old = await world.transport.load();
+    await mine.run('set', 'a', '--stdin');
+    world.transport.replace(old && { ...old, keys: old.keys.filter(({ kind }) => kind === 'recovery') });
+    mine.hidden.push(paper);
+    expect(await mine.run('recover')).not.toBe(0);
   });
 
   test('labels from the server cannot steer the terminal', async () => {

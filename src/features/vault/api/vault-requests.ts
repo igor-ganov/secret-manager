@@ -33,4 +33,5 @@ export const commitRequest = z.strictObject({
   changes: z.array(change).max(MAX_CHANGES),
 });
 
-export const addKeyRequest = key;
+/* The paper copy is made with the vault; a second one could only get in its way. */
+export const addKeyRequest = key.refine(({ kind }) => kind !== 'recovery');

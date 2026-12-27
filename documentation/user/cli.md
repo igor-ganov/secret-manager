@@ -163,7 +163,7 @@ It opens only for its owner, after signing in through the personal SSO.
 | `secret vault set <name> [--file <file> \| --stdin] [--about <text>] [--group <group>]` | save a value, typed hidden by default |
 | `secret vault describe <name> …`, `rm <name>` | change the details, or delete |
 | `secret vault import <plan> --vault <vault>` | save many files by a plan without values |
-| `secret vault export <file>` | a sealed copy of everything; opens with the recovery key, without the server or the SSO |
+| `secret vault export <file>` | a sealed copy of everything; asks for the recovery key and proves that the copy opens with it, without the server or the SSO |
 | `secret vault open-export <file> [<name> --out <file>]` | list such a copy, or take one value out of it |
 
 `--stdin` drops one line break at the end, as `echo` adds one; `--file` keeps every byte.
