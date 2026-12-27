@@ -32,9 +32,14 @@ private fun answerOf(requestLine: String?): List<Pair<String, String>>? = reques
     ?.destructured
     ?.let { (path, query) -> fieldsOf(query).takeIf { fields -> path == PATH && fields.any { it.first == "state" } } }
 
-private fun pageOf(message: String): String =
+/** What the browser shows at the end. The [link] opens the application when it may not come to the front by itself. */
+data class BrowserPage(val message: String, val button: String, val link: String)
+
+private fun htmlOf(page: BrowserPage): String =
     """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Secret</title>
-<style>:root{color-scheme:light dark}body{font:1.25rem system-ui;margin:3rem 1.5rem}</style></head><body><p>$message</p></body></html>"""
+<style>:root{color-scheme:light dark}body{font:1.25rem system-ui;margin:3rem 1.5rem}
+a{display:block;padding:1rem;border-radius:2rem;background:#1d4ed8;color:#fff;text-align:center;text-decoration:none}</style></head>
+<body><p>${page.message}</p><a href="${page.link}">${page.button}</a></body></html>"""
 
 private fun responseOf(status: String, body: String): ByteArray = listOf(
     "HTTP/1.1 $status",
@@ -48,7 +53,7 @@ private fun responseOf(status: String, body: String): ByteArray = listOf(
 ).joinToString("\r\n").encodeToByteArray()
 
 /** Listens on this phone only, on a random port, for one sign-in. The browser is the one who asks. */
-class CallbackListener(private val message: String) : Closeable {
+class CallbackListener(private val page: BrowserPage) : Closeable {
     private val server = ServerSocket(0, BACKLOG, InetAddress.getByAddress("127.0.0.1", byteArrayOf(127, 0, 0, 1)))
     private val received = CompletableDeferred<List<Pair<String, String>>>()
 
@@ -79,7 +84,7 @@ class CallbackListener(private val message: String) : Closeable {
             socket.use {
                 it.soTimeout = READ_MS
                 val answer = answerOf(requestLineOf(it.getInputStream().bufferedReader()))
-                val response = if (answer == null) responseOf("404 Not Found", "") else responseOf("200 OK", pageOf(message))
+                val response = if (answer == null) responseOf("404 Not Found", "") else responseOf("200 OK", htmlOf(page))
                 it.getOutputStream().write(response)
                 answer?.let(received::complete)
             }

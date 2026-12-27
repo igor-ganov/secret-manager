@@ -20,13 +20,13 @@ private const val TIMEOUT_MS = 5 * 60_000L
 
 private data class AccessToken(val text: String, val expiresAt: Long)
 
-/** The sign-in at the SSO. [message] is what the browser shows at the end, in case it stays in front. */
+/** The sign-in at the SSO. */
 class SsoSession(
     private val config: SsoConfig,
     private val http: Http,
     private val tokens: TokenStore,
     private val now: () -> Long,
-    private val message: () -> String,
+    private val page: () -> BrowserPage,
     private val timeoutMs: Long = TIMEOUT_MS,
 ) {
     private val oneAtATime = Mutex()
@@ -35,7 +35,7 @@ class SsoSession(
 
     suspend fun signIn(openBrowser: suspend (String) -> Unit): SignInOutcome {
         val issuer = provider() ?: return SignInOutcome.Refused
-        return CallbackListener(message()).use { listener ->
+        return CallbackListener(page()).use { listener ->
             val transaction = SignInTransaction(listener.port)
             openBrowser(authorizationUrl(issuer, config, transaction))
             when (val answer = withTimeoutOrNull(timeoutMs) { listener.answer() }) {

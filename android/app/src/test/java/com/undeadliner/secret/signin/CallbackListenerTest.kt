@@ -21,7 +21,7 @@ class CallbackListenerTest {
 
     @Test
     fun `answers one callback and ignores everything else`() = runBlocking {
-        CallbackListener("Back to the application").use { listener ->
+        CallbackListener(BrowserPage("Done", "Back to the application", "test:/back")).use { listener ->
             assertTrue(listener.port in 1024..65535)
             val silent = Socket("127.0.0.1", listener.port)
             assertTrue(get(listener.port, "/favicon.ico").startsWith("HTTP/1.1 404"))
@@ -29,7 +29,7 @@ class CallbackListenerTest {
             assertTrue(ask(listener.port, "POST /callback?state=1 HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 404"))
             assertTrue(ask(listener.port, "nonsense\r\n\r\n").startsWith("HTTP/1.1 404"))
             val page = get(listener.port, "/callback?code=a%20b&state=1.x&state=2")
-            assertTrue(page.startsWith("HTTP/1.1 200") && page.contains("Back to the application"))
+            assertTrue(page.startsWith("HTTP/1.1 200") && page.contains("""<a href="test:/back">Back to the application</a>"""))
             assertTrue(page.contains("cache-control: no-store"))
             assertEquals(listOf("code" to "a b", "state" to "1.x", "state" to "2"), withTimeout(1_000) { listener.answer() })
             silent.close()
@@ -38,7 +38,7 @@ class CallbackListenerTest {
 
     @Test
     fun `stops listening when closed`() {
-        val listener = CallbackListener("").apply(CallbackListener::close)
+        val listener = CallbackListener(BrowserPage("", "", "")).apply(CallbackListener::close)
         assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), listener.port) }
     }
 }

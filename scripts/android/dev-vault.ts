@@ -1,0 +1,126 @@
+/* A vault with made-up entries and a stand-in for the SSO, for the `local`
+   build of the phone's application:
+     bun run scripts/android/dev-vault.ts
+     adb reverse tcp:8799 tcp:8799 && adb reverse tcp:8798 tcp:8798
+   Everything is in memory and listens on this computer only. For tests:
+     POST /dev/pair       a new pairing code
+     POST /dev/change     another device adds an entry
+     POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
+import { Database } from 'bun:sqlite';
+import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
+import { randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
+import { createSqliteD1 } from '../../src/features/cloudflare/create-sqlite-d1.ts';
+import { createVaultClient } from '../../src/features/vault/client/create-vault-client.ts';
+import { createSeenRevision } from '../../src/features/vault/client/seen-revision.ts';
+import type { VaultTransport } from '../../src/features/vault/client/vault-transport.ts';
+import { consoleReturn, CONSOLE_RETURN_PATH } from '../../src/features/vault/console/console-return.ts';
+import { createWorkerVault } from '../../src/features/vault/create-worker-vault.ts';
+import { createVaultKey } from '../../src/features/vault/crypto/create-vault-key.ts';
+import { wrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
+import { createRecoveryKey, formatRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
+import { createVaultStore } from '../../src/features/vault/store/create-vault-store.ts';
+import { SAMPLE_ENTRIES } from './sample-entries.ts';
+import { wrapForPairing } from './wrap-for-pairing.ts';
+
+const SITE_PORT = 8799;
+const ISSUER_PORT = 8798;
+const SITE = `http://127.0.0.1:${SITE_PORT}`;
+const OWNER = 'owner';
+
+const db = new Database(':memory:');
+db.exec(await Bun.file(new URL('../../schema.sql', import.meta.url)).text());
+const DB = createSqliteD1(db);
+const store = createVaultStore({ database: DB, now: Date.now });
+
+const { issuer } = await serveFakeIssuer({ port: ISSUER_PORT, user: { sub: OWNER }, resources: [`${SITE}/api/vault`] });
+const vault = createWorkerVault({ DB, SSO_ISSUER: issuer.issuer, VAULT_AUDIENCE: `${SITE}/api/vault`, VAULT_OWNER_SUB: OWNER }, Date.now);
+
+const vaultId = randomBase64url(18);
+const vaultKey = await createVaultKey();
+const recovery = createRecoveryKey();
+
+/* The computer that made the vault, working on the store itself. */
+const computer: VaultTransport = {
+  load: async () => {
+    const found = await store.find(OWNER);
+    return found === undefined ? undefined : { ...found, keys: await store.listKeys(vaultId), entries: await store.listCurrent(vaultId) };
+  },
+  create: (made) => store.create({ ...made, subject: OWNER }),
+  commit: (commit) => store.commit(vaultId, commit),
+};
+const client = createVaultClient({ transport: computer, vaultKey, vaultId, seen: createSeenRevision() });
+const add = (entries: typeof SAMPLE_ENTRIES) =>
+  client.update(() => entries.map((entry) => ({ kind: 'put', entryId: randomBase64url(12), entry })));
+
+await client.create([
+  { keyId: randomBase64url(12), kind: 'recovery', label: 'paper', wrapped: toBase64url(await wrapVaultKey({ kind: 'recovery', vaultId, secret: recovery }, vaultKey)) },
+]);
+await add(SAMPLE_ENTRIES.slice(0, 1));
+const old = await computer.load();
+await add(SAMPLE_ENTRIES.slice(1));
+
+const pair = async (): Promise<Response> => {
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  const keyId = randomBase64url(12);
+  await store.addKey(vaultId, { keyId, kind: 'device', label: 'pairing', wrapped: toBase64url(await wrapForPairing(vaultId, secret, vaultKey)) });
+  const revision = (await store.find(OWNER))?.revision ?? 0;
+  return new Response(`https://secret.undeadliner.com/pair#v1.${vaultId}.${keyId}.${toBase64url(secret)}.${revision}\n`);
+};
+
+let lie = 'none';
+const liars: Readonly<Record<string, () => Promise<Response>>> = {
+  old: async () => Response.json(old),
+  tampered: async () => {
+    const now = await computer.load();
+    return Response.json({ ...now, entries: now?.entries.slice(1) });
+  },
+  broken: async () => new Response('broken', { status: 500 }),
+};
+
+const commands: Readonly<Record<string, () => Promise<Response>>> = {
+  '/dev/pair': pair,
+  '/dev/change': async () => {
+    const outcome = await add([{ name: `From the computer ${new Date().toISOString()}`, kind: 'note', group: 'Projects', description: 'Added by another device', value: new TextEncoder().encode('text') }]);
+    return Response.json(outcome);
+  },
+  '/dev/state': async () => {
+    const now = await computer.load();
+    const view = await client.open();
+    return Response.json({
+      revision: now?.revision,
+      keys: now?.keys.map(({ kind, label }) => `${kind} ${label}`),
+      names: view.kind === 'ok' ? view.entries.map(({ entry }) => entry.name) : view.kind,
+      requests: issuer.requests().filter((one) => one === 'POST /token').length,
+      reused: issuer.reuseDetected(),
+    });
+  },
+};
+
+const setLie = async (kind: string): Promise<Response> => {
+  lie = kind;
+  return Response.json({ lie });
+};
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: SITE_PORT,
+  fetch: async (request) => {
+    const { pathname } = new URL(request.url);
+    console.log(`${new Date().toISOString()} ${request.method} ${pathname}`);
+    if (pathname === CONSOLE_RETURN_PATH) {
+      return consoleReturn(request);
+    }
+    if (pathname.startsWith('/dev/lie/')) {
+      return setLie(pathname.slice('/dev/lie/'.length));
+    }
+    const command = commands[pathname];
+    if (command !== undefined) {
+      return command();
+    }
+    const told = pathname === '/api/vault' && request.method === 'GET' ? liars[lie] : undefined;
+    return told?.() ?? vault?.handle(request) ?? new Response('Not found', { status: 404 });
+  },
+});
+
+console.log(`Recovery key: ${formatRecoveryKey(recovery)}`);
+console.log(`Pairing code: ${await (await pair()).text()}`);

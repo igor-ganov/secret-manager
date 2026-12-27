@@ -76,6 +76,8 @@ android {
         warningsAsErrors = true
         /* New versions come by plan, not by breaking an unrelated build. */
         disable += listOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "OldTargetApi")
+        /* Dates are written 2027-06-30. */
+        disable += "TypographyDashes"
     }
 
     testOptions.unitTests.all {
@@ -87,6 +89,7 @@ android {
 kotlin {
     compilerOptions {
         allWarningsAsErrors = true
+        optIn.addAll("androidx.compose.material3.ExperimentalMaterial3Api", "androidx.compose.foundation.layout.ExperimentalLayoutApi")
     }
 }
 

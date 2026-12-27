@@ -1,0 +1,98 @@
+package com.undeadliner.secret.device
+
+import android.content.Context
+import android.util.AtomicFile
+import com.undeadliner.secret.pairing.ConnectedDevice
+import com.undeadliner.secret.signin.TokenStore
+import com.undeadliner.secret.vault.RemoteVault
+import com.undeadliner.secret.vault.SeenRevision
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+
+@Serializable
+private data class WrittenDevice(val vaultId: String, val keyId: String, val seen: Long)
+
+/** The server's last answer that opened, sealed as it came, and when it came. */
+@Serializable
+data class KeptAnswer(val at: Long, val vault: RemoteVault)
+
+/** What the phone remembers between runs, in the folder that no backup takes. */
+class PhoneFiles(context: Context, private val now: () -> Long) {
+    private val folder: File = context.noBackupFilesDir
+
+    val tokens: TokenStore = object : TokenStore {
+        override suspend fun get(): String? = read(SESSION)?.let(::openText)
+        override suspend fun set(token: String?): Unit = if (token == null) remove(SESSION) else write(SESSION, sealText(token))
+    }
+
+    suspend fun device(): ConnectedDevice? = readJson<WrittenDevice>(DEVICE)?.run { ConnectedDevice(vaultId, keyId, seen) }
+
+    suspend fun saveDevice(device: ConnectedDevice): Unit =
+        writeJson(DEVICE, device.run { WrittenDevice(vaultId, keyId, seen) })
+
+    suspend fun answer(): KeptAnswer? = readJson(ANSWER)
+
+    suspend fun saveAnswer(vault: RemoteVault): Unit = writeJson(ANSWER, KeptAnswer(now(), vault))
+
+    suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER).forEach { remove(it) }
+
+    fun seenBy(device: ConnectedDevice): SeenRevision = object : SeenRevision {
+        private var highest: Long = device.seen
+
+        override suspend fun get(): Long = highest
+
+        override suspend fun raise(revision: Long) {
+            if (revision > highest) {
+                highest = revision
+                saveDevice(device.copy(seen = revision))
+            }
+        }
+    }
+
+    private fun file(name: String): AtomicFile = AtomicFile(File(folder, name))
+
+    private suspend fun read(name: String): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            file(name).readFully()
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private suspend fun write(name: String, bytes: ByteArray): Unit = withContext(Dispatchers.IO) {
+        val file = file(name)
+        val stream = file.startWrite()
+        try {
+            stream.write(bytes)
+            file.finishWrite(stream)
+        } catch (error: IOException) {
+            file.failWrite(stream)
+            throw error
+        }
+    }
+
+    private suspend fun remove(name: String): Unit = withContext(Dispatchers.IO) { file(name).delete() }
+
+    private suspend inline fun <reified T> readJson(name: String): T? = read(name)?.let {
+        try {
+            json.decodeFromString<T>(it.decodeToString())
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+
+    private suspend inline fun <reified T> writeJson(name: String, value: T): Unit =
+        write(name, json.encodeToString(value).encodeToByteArray())
+
+    private companion object {
+        const val DEVICE = "device.json"
+        const val ANSWER = "answer.json"
+        const val SESSION = "session"
+        val json = Json { ignoreUnknownKeys = true }
+    }
+}

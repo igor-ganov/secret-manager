@@ -24,7 +24,7 @@ class SsoSessionTest {
     private var now = NOW
 
     private fun session(sso: FakeSso, timeoutMs: Long = 5_000): SsoSession =
-        SsoSession(CONFIG, sso.http, tokens, { now }, { "back" }, timeoutMs)
+        SsoSession(CONFIG, sso.http, tokens, { now }, { BrowserPage("", "", "") }, timeoutMs)
 
     private suspend fun get(url: String): Int = withContext(Dispatchers.IO) {
         (URI(url).toURL().openConnection() as HttpURLConnection).run { responseCode.also { disconnect() } }
