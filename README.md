@@ -137,6 +137,17 @@ bun run cli -- list                                      # run from source
 
 See [documentation/user/cli.md](documentation/user/cli.md).
 
+## Android application
+
+The [vault](specs/vault/requirements.md) on a phone (Android 12 or newer): `android/`, [spec](specs/vault-android/requirements.md).
+It is connected with the code from `secret vault pair` or with the recovery key, and opens by the fingerprint or the
+screen lock. A tag `android-v<version>` builds the signed APK and attaches it to a GitHub release.
+
+```sh
+./android/gradlew -p android :app:testDebugUnitTest :app:lintRelease   # needs JDK 25 and the Android SDK 36
+bun scripts/android/dev-vault.ts                                       # a made-up vault for the `local` build
+```
+
 ## MCP server for AI assistants
 
 `secret mcp` turns the same executable into a [Model Context Protocol](https://modelcontextprotocol.io)

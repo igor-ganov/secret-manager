@@ -131,6 +131,10 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /* Unlocking and locking */
 
     fun unlock(): Unit = ask {
+        if (!graph.front.hasScreenLock()) {
+            current.value = AppState.Locked(notice = Notice.NoScreenLock)
+            return@ask
+        }
         current.value = AppState.Locked(isBusy = true)
         val session = attempt { if (graph.front.askOwner()) openKept() else null }
         when (session) {

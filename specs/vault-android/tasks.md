@@ -4,13 +4,13 @@ Every task starts with a failing test.
 
 ## Version 0.1
 
-- [ ] 1. Vectors from the TypeScript; crypto — V-2 — `crypto/*Test.kt`
-- [ ] 2. Opening, checking, saving with retries, merge, search — VA-4 — `vault/*Test.kt`
-- [ ] 3. Sign-in and refresh — VA-1 — `signin/*Test.kt`
-- [ ] 4. Pairing code, connecting — VA-2 — `pairing/*Test.kt`
-- [ ] 5. Keystore, files, lock, clipboard — VA-3, VA-5 — on an emulator
-- [ ] 6. Screens in two languages and themes — VA-4, VA-6 — on an emulator, screenshots
-- [ ] 7. Build and release workflow
+- [x] 1. Vectors from the TypeScript; crypto — V-2 — `crypto/*Test.kt`
+- [x] 2. Opening, checking, saving with retries, merge, search — VA-4 — `vault/*Test.kt`
+- [x] 3. Sign-in and refresh — VA-1 — `signin/*Test.kt`
+- [x] 4. Pairing code, connecting — VA-2 — `pairing/*Test.kt`
+- [x] 5. Keystore, files, lock, clipboard — VA-3, VA-5 — on an emulator
+- [x] 6. Screens in two languages and themes — VA-4, VA-6 — on an emulator, screenshots
+- [x] 7. Build and release workflow
 - [ ] 8. First run on the owner's phone against the real vault
 
 ## Later

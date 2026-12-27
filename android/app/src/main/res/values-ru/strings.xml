@@ -13,7 +13,7 @@
     <string name="code_title">Код с компьютера</string>
     <string name="code_hint">Вся строка под QR-кодом. Она начинается с https://</string>
     <string name="code_field">Код</string>
-    <string name="paper_title">Ключ восстановления</string>
+    <string name="paper_title">Ключ с бумаги</string>
     <string name="paper_hint">14 групп букв и цифр, которые вы записали на бумаге. Дефисы и заглавные буквы не важны.</string>
     <string name="paper_field">Ключ восстановления</string>
     <string name="signing_in">Войдите в браузере</string>
