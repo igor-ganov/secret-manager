@@ -72,8 +72,8 @@ class ApproverTest {
             history.removeAll { it.id == id }
         }
 
-        override suspend fun rememberComputer(clientId: String) {
-            letIn += clientId to server.calls
+        override suspend fun rememberComputer(computer: ConnectClaim) {
+            letIn += computer.clientId to server.calls
         }
     }
 

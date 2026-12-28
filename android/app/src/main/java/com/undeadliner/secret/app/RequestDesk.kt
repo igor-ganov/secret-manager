@@ -9,10 +9,12 @@ import com.undeadliner.secret.approval.Confirming
 import com.undeadliner.secret.approval.InboxReader
 import com.undeadliner.secret.approval.MeetingLook
 import com.undeadliner.secret.approval.Waiting
+import com.undeadliner.secret.approval.confirmationOf
 import com.undeadliner.secret.approval.meetingLooks
 import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
@@ -95,7 +97,7 @@ class RequestDesk(
             current.update { it.copy(history = history) }
         }
 
-        override suspend fun rememberComputer(clientId: String): Unit = graph.files.saveComputers(graph.files.computers() + clientId)
+        override suspend fun rememberComputer(computer: ConnectClaim): Unit = graph.files.saveComputers(graph.files.computers() + confirmationOf(computer))
     }
 
     private val approver = Approver(graph.approvals, phone, session.vaultKey, vaultId, System::currentTimeMillis)
@@ -125,9 +127,9 @@ class RequestDesk(
         return current.value.history
     }
 
-    /** The way to the code that both screens show, for one opening of the page. Opened again, it is the same meeting. */
+    /** The way to the code that both screens show, for one opening of the page. */
     fun meeting(computer: Waiting.NewComputer): Flow<MeetingLook> =
-        meetingLooks(graph.approvals, vaultId, graph.meetings.open(computer.client)).flowOn(Dispatchers.Default)
+        meetingLooks(graph.approvals, vaultId, { approver.refuse(computer) }) { graph.meetings.open(computer.client) }.flowOn(Dispatchers.Default)
 
     /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =

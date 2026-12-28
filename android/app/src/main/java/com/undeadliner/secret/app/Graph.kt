@@ -61,7 +61,7 @@ class Graph(application: Application) {
     private val scope = MainScope()
     private val arrived = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    val meetings: Meetings = Meetings()
+    val meetings: Meetings = Meetings(files.openings)
 
     /** The server says that something waits. */
     val arrivals: SharedFlow<Unit> = arrived.asSharedFlow()

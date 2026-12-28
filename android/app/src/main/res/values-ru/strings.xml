@@ -107,16 +107,16 @@
     <string name="settings">Настройки</string>
     <string name="lock_after">Закрывать после выхода из приложения через</string>
     <plurals name="seconds">
-        <item quantity="one">%d секунду</item>
-        <item quantity="few">%d секунды</item>
-        <item quantity="many">%d секунд</item>
-        <item quantity="other">%d секунды</item>
+        <item quantity="one">%d\u00a0секунду</item>
+        <item quantity="few">%d\u00a0секунды</item>
+        <item quantity="many">%d\u00a0секунд</item>
+        <item quantity="other">%d\u00a0секунды</item>
     </plurals>
     <plurals name="minutes">
-        <item quantity="one">%d минуту</item>
-        <item quantity="few">%d минуты</item>
-        <item quantity="many">%d минут</item>
-        <item quantity="other">%d минуты</item>
+        <item quantity="one">%d\u00a0минуту</item>
+        <item quantity="few">%d\u00a0минуты</item>
+        <item quantity="many">%d\u00a0минут</item>
+        <item quantity="other">%d\u00a0минуты</item>
     </plurals>
     <string name="disconnect">Отключить этот телефон</string>
     <string name="disconnect_title">Отключить этот телефон?</string>
@@ -218,16 +218,16 @@
     <string name="notice_request_ended">Этот запрос уже закрыт.</string>
     <string name="notice_bad_computer_key">Ключ этого компьютера повреждён. Отклоните запрос и подключите его заново.</string>
     <plurals name="banner_requests">
-        <item quantity="one">%d запрос ждёт ответа</item>
-        <item quantity="few">%d запроса ждут ответа</item>
-        <item quantity="many">%d запросов ждут ответа</item>
-        <item quantity="other">%d запроса ждут ответа</item>
+        <item quantity="one">%d\u00a0запрос ждёт ответа</item>
+        <item quantity="few">%d\u00a0запроса ждут ответа</item>
+        <item quantity="many">%d\u00a0запросов ждут ответа</item>
+        <item quantity="other">%d\u00a0запроса ждут ответа</item>
     </plurals>
     <plurals name="wants_entries">
-        <item quantity="one">%d запись</item>
-        <item quantity="few">%d записи</item>
-        <item quantity="many">%d записей</item>
-        <item quantity="other">%d записи</item>
+        <item quantity="one">%d\u00a0запись</item>
+        <item quantity="few">%d\u00a0записи</item>
+        <item quantity="many">%d\u00a0записей</item>
+        <item quantity="other">%d\u00a0записи</item>
     </plurals>
 
     <string name="request_unknown">Компьютер хочет сохранить поля, которые эта версия не умеет показать: %1$s. Запрос можно только отклонить. Обновите приложение или сохраните без них.</string>
@@ -264,16 +264,16 @@
     <string name="answer_allowed">Разрешено</string>
     <string name="answer_saved">Сохранено</string>
     <plurals name="asks_passwords">
-        <item quantity="one">%1$s просит %2$d пароль</item>
-        <item quantity="few">%1$s просит %2$d пароля</item>
-        <item quantity="many">%1$s просит %2$d паролей</item>
-        <item quantity="other">%1$s просит %2$d пароля</item>
+        <item quantity="one">%1$s просит %2$d\u00a0пароль</item>
+        <item quantity="few">%1$s просит %2$d\u00a0пароля</item>
+        <item quantity="many">%1$s просит %2$d\u00a0паролей</item>
+        <item quantity="other">%1$s просит %2$d\u00a0пароля</item>
     </plurals>
     <plurals name="asks_entries">
-        <item quantity="one">%1$s просит %2$d запись</item>
-        <item quantity="few">%1$s просит %2$d записи</item>
-        <item quantity="many">%1$s просит %2$d записей</item>
-        <item quantity="other">%1$s просит %2$d записи</item>
+        <item quantity="one">%1$s просит %2$d\u00a0запись</item>
+        <item quantity="few">%1$s просит %2$d\u00a0записи</item>
+        <item quantity="many">%1$s просит %2$d\u00a0записей</item>
+        <item quantity="other">%1$s просит %2$d\u00a0записи</item>
     </plurals>
     <string name="block_screenshots">Запретить снимки экрана</string>
     <string name="block_screenshots_text">В списке недавних приложений хранилище скрыто в любом случае.</string>
@@ -287,7 +287,7 @@
     <string name="code_taken">Этот запрос уже открывали на другом телефоне или до перезапуска приложения. Отклоните его и начните на компьютере заново.</string>
     <string name="code_gone">Компьютер больше не ждёт. Начните на нём заново.</string>
     <string name="computer_only_same">Подключайте, только если на компьютере тот же код.</string>
-    <string name="code_silent">Компьютер трижды не ответил. Отклоните запрос и начните на компьютере заново.</string>
+    <string name="code_silent">Компьютер трижды не ответил, поэтому телефон отклонил запрос. Начните на компьютере заново.</string>
     <string name="notice_covered">Поверх приложения открыто другое окно. Закройте его и нажмите ещё раз.</string>
     <string name="code_same">На компьютере тот же код?</string>
 </resources>

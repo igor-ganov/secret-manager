@@ -24,7 +24,7 @@ class MeetingTest {
         server.clients += shown
     }
 
-    private fun TestScope.open(meeting: PhoneMeeting = own) = launch { meetingLooks(server, Vectors.vaultId, meeting).toList(looks) }
+    private fun TestScope.open(meeting: PhoneMeeting = own) = launch { meetingLooks(server, Vectors.vaultId, { server.disconnect(shown.clientId) }) { meeting }.toList(looks) }
 
     private fun change(what: StoredClient.() -> StoredClient) = server.clients.replaceAll { it.what() }
 
@@ -103,9 +103,23 @@ class MeetingTest {
         assertEquals(MeetingLook.Taken, looks.last())
     }
 
+    private val kept = mutableMapOf<String, Int>()
+
+    private fun started() = Meetings(object : OpeningCounts {
+        override suspend fun get(): Map<String, Int> = kept.toMap()
+
+        override suspend fun set(counts: Map<String, Int>) {
+            kept.clear()
+            kept.putAll(counts)
+        }
+    })
+
+    private fun TestScope.visit(meetings: Meetings) =
+        launch { meetingLooks(server, Vectors.vaultId, { server.disconnect(shown.clientId) }) { meetings.open(shown) }.toList(looks) }
+
     @Test
-    fun `a meeting stays with the row it was made for`() {
-        val meetings = Meetings()
+    fun `a meeting stays with the row it was made for`() = runTest {
+        val meetings = started()
         val first = meetings.open(shown)
         /* Whoever has seen the phone's half could otherwise look for a promise that leads to a wanted code. */
         val again = meetings.open(shown.copy(commit = FakeComputer().stored().commit))
@@ -116,15 +130,55 @@ class MeetingTest {
     }
 
     @Test
-    fun `after three openings without an answer of the computer there is only no`() {
-        val meetings = Meetings()
-        val met = { own: PhoneMeeting -> shown.copy(phoneKey = own.phoneKey, phoneNonce = own.phoneNonce) }
+    fun `after three openings without a nonce the phone refuses by itself, also when it was started anew`() = runTest {
         repeat(3) {
-            val own = meetings.open(shown)
-            assertEquals(MeetingLook.Waiting(isAway = false), meetingLook(Vectors.vaultId, own, Clients(NOW, listOf(met(own)))))
+            val visit = visit(started())
+            advanceTimeBy(3_000)
+            assertEquals(MeetingLook.Waiting(isAway = false), looks.last())
+            visit.cancel()
         }
-        val own = meetings.open(shown)
-        assertEquals(MeetingLook.Silent, meetingLook(Vectors.vaultId, own, Clients(NOW, listOf(met(own)))))
-        assertTrue(meetingLook(Vectors.vaultId, own, Clients(NOW, listOf(computer.putsNonce(met(own))))) is MeetingLook.Met)
+        val halves = server.meetings.size
+        visit(started())
+        advanceTimeBy(3_000)
+        assertEquals(MeetingLook.Silent, looks.last())
+        assertEquals("no fourth guess", halves, server.meetings.size)
+        assertTrue(server.clients.isEmpty())
+    }
+
+    @Test
+    fun `the refusal goes on when the server is back`() = runTest {
+        kept[shown.clientId] = 3
+        server.refusal = IOException("no network")
+        visit(started())
+        advanceTimeBy(3_000)
+        assertTrue(looks.single() is MeetingLook.Trouble)
+        server.refusal = null
+        advanceTimeBy(3_000)
+        assertEquals(MeetingLook.Silent, looks.last())
+        assertTrue(server.clients.isEmpty())
+    }
+
+    @Test
+    fun `a nonce that has come for the same half still shows the code`() = runTest {
+        val meetings = started()
+        visit(meetings)
+        advanceTimeBy(3_000)
+        repeat(2) { meetings.open(shown) }
+        change(computer::putsNonce)
+        visit(meetings)
+        advanceTimeBy(3_000)
+        assertTrue(looks.last() is MeetingLook.Met)
+    }
+
+    @Test
+    fun `coming back to the same page is no new opening`() = runTest {
+        val meetings = started()
+        val page = meetingLooks(server, Vectors.vaultId, { }) { meetings.open(shown) }
+        repeat(5) {
+            val visit = launch { page.toList(looks) }
+            advanceTimeBy(3_000)
+            visit.cancel()
+        }
+        assertEquals(1, kept[shown.clientId])
     }
 }

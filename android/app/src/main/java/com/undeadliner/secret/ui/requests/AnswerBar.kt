@@ -55,7 +55,7 @@ private val BUTTON_HEIGHT = 56.dp
 
 /** The answers, always on the screen, and what went wrong. [yes] is `null` when there is only "no". */
 @Composable
-fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit, reminder: String? = null) {
+fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit, reminder: String? = null, @StringRes no: Int = R.string.refuse) {
     FeelAnswer(decision.stage)
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(start = SCREEN_PADDING, end = SCREEN_PADDING, top = 12.dp, bottom = 4.dp),
@@ -68,7 +68,7 @@ fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit, reminder: Str
                 val isAnswered = decision.stage != Stage.Asking
                 Column(Modifier.fillMaxWidth().then(if (isAnswered) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     yes?.let { YesButton(it, decision) }
-                    RefuseButton(isOnly = yes == null, isEnabled = decision.isOpen, onRefuse)
+                    RefuseButton(stringResource(no), isOnly = yes == null, isEnabled = decision.isOpen, onRefuse)
                 }
                 if (isAnswered) {
                     AnswerWord(decision.stage, yes?.done ?: R.string.answer_allowed)
@@ -128,8 +128,7 @@ private fun YesButton(yes: Yes, decision: Decision) {
 }
 
 @Composable
-private fun RefuseButton(isOnly: Boolean, isEnabled: Boolean, onRefuse: () -> Unit) {
-    val label = stringResource(R.string.refuse)
+private fun RefuseButton(label: String, isOnly: Boolean, isEnabled: Boolean, onRefuse: () -> Unit) {
     if (isOnly) {
         FilledTonalButton(onRefuse, Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT), isEnabled) { Text(label, style = MaterialTheme.typography.titleMedium) }
     } else {

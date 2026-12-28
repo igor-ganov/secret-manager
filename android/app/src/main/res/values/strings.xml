@@ -107,12 +107,12 @@
     <string name="settings">Settings</string>
     <string name="lock_after">Lock after leaving the application</string>
     <plurals name="seconds">
-        <item quantity="one">%d second</item>
-        <item quantity="other">%d seconds</item>
+        <item quantity="one">%d\u00a0second</item>
+        <item quantity="other">%d\u00a0seconds</item>
     </plurals>
     <plurals name="minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
+        <item quantity="one">%d\u00a0minute</item>
+        <item quantity="other">%d\u00a0minutes</item>
     </plurals>
     <string name="disconnect">Disconnect this phone</string>
     <string name="disconnect_title">Disconnect this phone?</string>
@@ -214,12 +214,12 @@
     <string name="notice_request_ended">This request is no longer open.</string>
     <string name="notice_bad_computer_key">The key of this computer is damaged. Refuse, and connect it again.</string>
     <plurals name="banner_requests">
-        <item quantity="one">%d request waits for you</item>
-        <item quantity="other">%d requests wait for you</item>
+        <item quantity="one">%d\u00a0request waits for you</item>
+        <item quantity="other">%d\u00a0requests wait for you</item>
     </plurals>
     <plurals name="wants_entries">
-        <item quantity="one">%d entry</item>
-        <item quantity="other">%d entries</item>
+        <item quantity="one">%d\u00a0entry</item>
+        <item quantity="other">%d\u00a0entries</item>
     </plurals>
 
     <string name="request_unknown">The computer wants to save fields that this version cannot show: %1$s. It can only be refused. Update the application, or save without them.</string>
@@ -256,12 +256,12 @@
     <string name="answer_allowed">Allowed</string>
     <string name="answer_saved">Saved</string>
     <plurals name="asks_passwords">
-        <item quantity="one">%1$s asks for %2$d password</item>
-        <item quantity="other">%1$s asks for %2$d passwords</item>
+        <item quantity="one">%1$s asks for %2$d\u00a0password</item>
+        <item quantity="other">%1$s asks for %2$d\u00a0passwords</item>
     </plurals>
     <plurals name="asks_entries">
-        <item quantity="one">%1$s asks for %2$d entry</item>
-        <item quantity="other">%1$s asks for %2$d entries</item>
+        <item quantity="one">%1$s asks for %2$d\u00a0entry</item>
+        <item quantity="other">%1$s asks for %2$d\u00a0entries</item>
     </plurals>
     <string name="block_screenshots">Block screenshots</string>
     <string name="block_screenshots_text">The list of recent applications hides the vault in any case.</string>
@@ -275,7 +275,7 @@
     <string name="code_taken">This request was already opened on another phone, or before the application was started anew. Refuse it, and start again on the computer.</string>
     <string name="code_gone">The computer does not wait any more. Start again on it.</string>
     <string name="computer_only_same">Connect only if the computer shows the same code.</string>
-    <string name="code_silent">The computer has not answered three times. Refuse this request, and start again on the computer.</string>
+    <string name="code_silent">The computer has not answered three times, so the phone has refused the request. Start again on the computer.</string>
     <string name="notice_covered">Another window lies over this one. Close it and press again.</string>
     <string name="code_same">Does the computer show the same code?</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.crypto.AskPlace
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.LinkPlace
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.fromBase64url
@@ -39,7 +40,7 @@ interface ApprovingPhone {
     suspend fun forget(id: String)
 
     /** A computer the owner has let in on this phone. */
-    suspend fun rememberComputer(clientId: String)
+    suspend fun rememberComputer(computer: ConnectClaim)
 }
 
 sealed interface AnswerOutcome {
@@ -111,7 +112,7 @@ class Approver(
         when (wrapped) {
             null -> AnswerOutcome.BadKey
             else -> {
-                phone.rememberComputer(client.clientId)
+                phone.rememberComputer(client)
                 done(Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true)) { transport.link(client.clientId, toBase64url(wrapped)) }
             }
         }

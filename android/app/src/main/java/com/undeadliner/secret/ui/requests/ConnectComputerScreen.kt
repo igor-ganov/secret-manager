@@ -63,7 +63,12 @@ fun ConnectComputerScreen(computer: Waiting.NewComputer, looks: Flow<MeetingLook
     Page(
         title = stringResource(R.string.wants_connect),
         onBack = onBack,
-        bottom = { AnswerBar(decision, connectingYes(look, decision, onBack), { decision.refuse({ refuse(computer) }, onBack) }, reminder.takeUnless { isLarge }) },
+        bottom = {
+            /* The request is over: there is nothing left to refuse. */
+            val isOver = look == MeetingLook.Silent || look == MeetingLook.Gone
+            val onNo = if (isOver) onBack else ({ decision.refuse({ refuse(computer) }, onBack) })
+            AnswerBar(decision, connectingYes(look, decision, onBack), onNo, reminder.takeUnless { isLarge }, if (isOver) R.string.back else R.string.refuse)
+        },
     ) { inner ->
         ScrollingColumn(inner, scroll) {
             PageHero(entrance, R.drawable.ic_add, decision.stage, isAlarming = look == MeetingLook.Broken)

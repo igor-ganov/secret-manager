@@ -84,8 +84,11 @@ another one later gives no code.
 
 The phone's half is made when the owner first opens the request and kept in memory for as long as the process lives, also
 through the lock. Opened again, the request goes on with the same half. The row the owner saw first stays with it: who has seen the
-half could otherwise look for a promise that leads to a wanted code. After three openings without an answer of the computer
-there is only "no". The computer meets one half only, so a new one would
+half could otherwise look for a promise that leads to a wanted code. The openings of
+each request are counted, and the count is written down before the half goes out, so a restart does not reset it. At the fourth
+opening the phone refuses the request by itself, unless the nonce for the very same half has come meanwhile. Coming back to
+the open page from another application is the same opening. The phone keeps the id and the key of every computer that was
+let in here, and marks all others, also one that has another key under a known id. The computer meets one half only, so a new one would
 kill the request each time the owner presses "back"; and the same half gives a server that lies no further guess.
 
 ## 4. Keys on the phone
