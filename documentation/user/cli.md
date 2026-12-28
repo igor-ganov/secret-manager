@@ -167,7 +167,7 @@ This computer is connected: it can ask, and the owner answers on the phone.
 
 The phone gets a notification. Open it, compare the six digits with those on the computer, and confirm with your finger.
 **If the codes differ, or the phone shows none, do not confirm**: somebody may stand in between. Run
-`secret vault connect --cancel` and start again. An assistant that connects a computer for you must tell you the code.
+`secret vault connect --cancel` and start again: it also ends a connection that is made already. An assistant that connects a computer for you must tell you the code.
 
 - The computer has to be running `connect` while you confirm. If it does not answer, the phone says so.
 - The name on the phone is the model of the computer, or its host name; `--name <name>` gives another one. A name that a
