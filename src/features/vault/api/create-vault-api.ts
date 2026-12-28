@@ -1,31 +1,18 @@
-import type { z } from 'zod';
-import { badRequest, errorResponse, forbidden, jsonResponse, noContent, notFound, unauthorized } from '../../http-api/json-response.ts';
-import { matchPath, type PathParams } from '../../http-api/match-path.ts';
+import { errorResponse, forbidden, jsonResponse, noContent, notFound, unauthorized } from '../../http-api/json-response.ts';
+import { matchPath } from '../../http-api/match-path.ts';
+import type { Background } from '../../one-time-links/create-link-request-handler.ts';
 import type { VaultAccess } from '../access/vault-access.ts';
-import type { StoredVault, VaultStore } from '../store/vault-store.ts';
+import type { VaultStore } from '../store/vault-store.ts';
 import { addKeyRequest, commitRequest, createVaultRequest } from './vault-requests.ts';
-
-export const VAULT_API_PATH = '/api/vault';
+import { VAULT_API_PATH, withBody, type VaultRoute } from './vault-route.ts';
 
 const STALE = 'The vault has changed since; load it again.';
 
-type Dependencies = { readonly store: VaultStore; readonly access: VaultAccess };
-
-type VaultRoute = {
-  readonly method: string;
-  readonly pattern: string;
-  readonly handle: (vault: StoredVault, request: Request, params: PathParams) => Promise<Response>;
-};
-
-/* What was wrong is not repeated back: a mistake may carry a value (V-2.3). */
-const withBody = async <T>(
-  request: Request,
-  schema: z.ZodType<T>,
-  use: (body: T) => Promise<Response>,
-): Promise<Response> => {
-  const body: unknown = await request.json().catch(() => undefined);
-  const parsed = schema.safeParse(body);
-  return parsed.success ? use(parsed.data) : badRequest('The request does not have the expected shape.');
+type Dependencies = {
+  readonly store: VaultStore;
+  readonly access: VaultAccess;
+  /* Routes of other parts of the vault, behind the same access. */
+  readonly more?: readonly VaultRoute[];
 };
 
 const routesOf = (store: VaultStore): readonly VaultRoute[] => [
@@ -69,10 +56,10 @@ const routesOf = (store: VaultStore): readonly VaultRoute[] => [
   },
 ];
 
-export const createVaultApi = ({ store, access }: Dependencies) => {
-  const routes = routesOf(store);
+export const createVaultApi = ({ store, access, more = [] }: Dependencies) => {
+  const routes = [...routesOf(store), ...more];
 
-  const serve = async (subject: string, request: Request): Promise<Response> => {
+  const serve = async (subject: string, request: Request, background: Background): Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (request.method === 'POST' && pathname === VAULT_API_PATH) {
       return withBody(request, createVaultRequest, async (vault) =>
@@ -87,10 +74,10 @@ export const createVaultApi = ({ store, access }: Dependencies) => {
       const params = route.method === request.method ? matchPath(route.pattern, pathname) : undefined;
       return params === undefined ? [] : [{ route, params }];
     });
-    return match === undefined ? notFound() : match.route.handle(vault, request, match.params);
+    return match === undefined ? notFound() : match.route.handle(vault, request, match.params, background);
   };
 
-  return async (request: Request): Promise<Response> => {
+  return async (request: Request, background: Background = () => undefined): Promise<Response> => {
     const decision = await access(request);
     switch (decision.kind) {
       case 'unauthenticated':
@@ -100,7 +87,7 @@ export const createVaultApi = ({ store, access }: Dependencies) => {
       case 'unavailable':
         return errorResponse(503, 'Sign-in cannot be checked now, try again later.');
       case 'granted':
-        return serve(decision.subject, request);
+        return serve(decision.subject, request, background);
     }
   };
 };

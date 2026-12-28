@@ -91,7 +91,8 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, wrapped_link, cre
   enough to load. Beyond that `429`. An open connection and an open ask end after 24 hours. At most 10 phones.
 - The server never offers one route that answers for the phone: an SSO session without VK can only ask or refuse.
 - "Once" is one `UPDATE … WHERE answered_at = 0`, not a read and then a write.
-- An answer is dropped with `DELETE`, or 10 minutes after it was given. The row stays without its texts for 48 hours, so
+- An answer is dropped with `DELETE`, or 10 minutes after it was given: from then on nobody gets it, and the sweep, which
+  runs every 15 minutes, deletes it. The row stays without its texts for 48 hours, so
   that the id cannot be used again and the computer learns `ended`, not that there was never such a request.
 - Waiting is polling with a growing pause, 1 to 5 seconds; it survives a broken connection and a sleeping computer.
 
@@ -102,7 +103,7 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
 
 - The phone gets its subscription from Google's servers through the UnifiedPush library with the embedded FCM distributor;
   no Firebase project or service account is needed.
-- Payload: a constant, encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
+- Payload: the text `vault`, always the same, encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
 - The server names itself with a VAPID token (RFC 8292, ES256). Its subject is the vault's https origin. The key is the Worker
   secret `VAPID_PRIVATE_KEY`, a JWK of a private P-256 key, set by the pipeline; `GET /push` derives the public half from it.
 - The endpoint comes from a client, so it is accepted only as https on a host of a fixed list (`fcm.googleapis.com`), when

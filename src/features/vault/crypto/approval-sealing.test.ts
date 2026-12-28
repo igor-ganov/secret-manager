@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { createHmac } from 'node:crypto';
 import { toBase64url } from '../../crypto/base64url.ts';
-import { openAnswer, openAsk, sealAnswer, sealAsk } from './approval-sealing.ts';
+import { askHashOf, openAnswer, openAsk, sealAnswer, sealAsk } from './approval-sealing.ts';
 import { createDeviceKeyPair, exportDevicePublicKey, unwrapForDevice, wrapForDevice } from './device-wrapping.ts';
 import { deriveLinkKey, exportLinkKey, linkCheckOf } from './link-key.ts';
 
@@ -23,10 +24,10 @@ describe('link key (AP-1.3)', () => {
   });
 
   test('HKDF-SHA-256 without a salt, by a second implementation', async () => {
-    const hmac = async (key: Uint8Array, data: Uint8Array) => new Bun.CryptoHasher('sha256', key).update(data).digest();
-    const extracted = await hmac(new Uint8Array(32), VK);
+    const hmac = (key: Uint8Array, data: Uint8Array) => createHmac('sha256', key).update(data).digest();
+    const extracted = hmac(new Uint8Array(32), VK);
     const info = bytes('["vault/link/v1","v1","c1","laptop"]');
-    const expected = await hmac(extracted, Uint8Array.from([...info, 1]));
+    const expected = hmac(extracted, Uint8Array.from([...info, 1]));
     expect(await written(await deriveLinkKey(VK, link))).toBe(toBase64url(expected));
   });
 
@@ -54,7 +55,7 @@ describe('asks and answers (AP-4.1)', () => {
     const key = await deriveLinkKey(VK, link);
     const ask = await sealAsk(key, place, bytes('ask'));
     expect(await openAsk(key, place, ask)).toEqual(bytes('ask'));
-    expect(await openAnswer(key, place, ask, await sealAnswer(key, place, ask, bytes('answer')))).toEqual(bytes('answer'));
+    expect(await openAnswer(key, place, await askHashOf(ask), await sealAnswer(key, place, ask, bytes('answer')))).toEqual(bytes('answer'));
   });
 
   test.each([
@@ -65,14 +66,14 @@ describe('asks and answers (AP-4.1)', () => {
     const key = await deriveLinkKey(VK, link);
     const ask = await sealAsk(key, place, bytes('ask'));
     expect(await openAsk(key, other, ask)).toBeUndefined();
-    expect(await openAnswer(key, other, ask, await sealAnswer(key, place, ask, bytes('answer')))).toBeUndefined();
+    expect(await openAnswer(key, other, await askHashOf(ask), await sealAnswer(key, place, ask, bytes('answer')))).toBeUndefined();
   });
 
   test('an answer belongs to the exact bytes of its ask, even when the text is the same', async () => {
     const key = await deriveLinkKey(VK, link);
     const [ask, again] = [await sealAsk(key, place, bytes('ask')), await sealAsk(key, place, bytes('ask'))];
     const answer = await sealAnswer(key, place, ask, bytes('answer'));
-    expect(await openAnswer(key, place, again, answer)).toBeUndefined();
+    expect(await openAnswer(key, place, await askHashOf(again), answer)).toBeUndefined();
   });
 
   test('neither is taken for the other, and another link opens nothing', async () => {
@@ -80,10 +81,10 @@ describe('asks and answers (AP-4.1)', () => {
     const ask = await sealAsk(key, place, bytes('ask'));
     const answer = await sealAnswer(key, place, ask, bytes('answer'));
     expect(await openAsk(key, place, answer)).toBeUndefined();
-    expect(await openAnswer(key, place, ask, ask)).toBeUndefined();
+    expect(await openAnswer(key, place, await askHashOf(ask), ask)).toBeUndefined();
     const stranger = await deriveLinkKey(VK, { ...link, clientId: 'c2' });
     expect(await openAsk(stranger, place, ask)).toBeUndefined();
-    expect(await openAnswer(stranger, place, ask, answer)).toBeUndefined();
+    expect(await openAnswer(stranger, place, await askHashOf(ask), answer)).toBeUndefined();
   });
 
   test('the size tells only the step of the padding (AP-2.3)', async () => {

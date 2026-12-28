@@ -22,4 +22,11 @@ describe('vault of the Worker', () => {
     expect((await vault?.handle(new Request('https://secret.test/api/vault')))?.status).toBe(401);
     await vault?.sweep();
   });
+
+  test('works without the key for notifications, and with an unusable one', async () => {
+    for (const VAPID_PRIVATE_KEY of [undefined, '', 'x']) {
+      const vault = createWorkerVault({ ...(await build()), ...SSO, VAPID_PRIVATE_KEY }, Date.now);
+      expect((await vault?.handle(new Request('https://secret.test/api/vault/asks')))?.status).toBe(401);
+    }
+  });
 });
