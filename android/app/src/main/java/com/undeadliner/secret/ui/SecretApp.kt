@@ -95,7 +95,7 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
             onOpen = { route = Route.Entry(it) },
             onAdd = { route = Route.Edit(null) },
             onSettings = { route = Route.Settings },
-            waiting = inbox.waiting.size,
+            waiting = inbox.toAnswer,
             onRequests = { route = Route.Requests },
             news = { UpdateBanner(newer, Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp)) },
         )
@@ -108,7 +108,7 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
         is Route.Request -> RequestScreen(here.waiting, state.entries, model::answer, onBack = { route = Route.Requests })
         Route.Settings -> SettingsScreen(
             settings = graph.settings,
-            waiting = inbox.waiting.size,
+            waiting = inbox.toAnswer,
             onRequests = { route = Route.Requests },
             onBack = { route = Route.Entries },
             onDisconnect = model::disconnect,

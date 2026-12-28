@@ -7,10 +7,10 @@ import com.undeadliner.secret.approval.ApprovingPhone
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.Confirming
 import com.undeadliner.secret.approval.ConnectLink
-import com.undeadliner.secret.approval.LinkedComputer
-import com.undeadliner.secret.approval.linkedComputer
 import com.undeadliner.secret.approval.InboxReader
+import com.undeadliner.secret.approval.LinkedComputer
 import com.undeadliner.secret.approval.Waiting
+import com.undeadliner.secret.approval.linkedComputer
 import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
@@ -32,7 +32,10 @@ data class Inbox(
     val computers: List<Computer> = emptyList(),
     val history: List<Answered> = emptyList(),
     val notice: Notice? = null,
-)
+) {
+    /** A computer without its link is news: there is nothing to answer. */
+    val toAnswer: Int get() = waiting.count { it !is Waiting.NewComputer }
+}
 
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
