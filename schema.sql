@@ -156,3 +156,41 @@ CREATE TABLE IF NOT EXISTS vault_entries (
 );
 
 CREATE INDEX IF NOT EXISTS vault_entries_superseded ON vault_entries (superseded_at);
+
+-- Vault approval (specs/vault-approval): computers without the vault key and
+-- what they ask. Sealed like the rest; a time that has not come yet is 0.
+CREATE TABLE IF NOT EXISTS vault_clients (
+  vault_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  wrapped_link TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  connected_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (vault_id, client_id)
+);
+
+CREATE TABLE IF NOT EXISTS vault_asks (
+  vault_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  ask TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER NOT NULL DEFAULT 0,
+  closed_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (vault_id, request_id)
+);
+
+CREATE INDEX IF NOT EXISTS vault_asks_created ON vault_asks (created_at);
+
+-- Web Push subscriptions, one per phone.
+CREATE TABLE IF NOT EXISTS vault_push (
+  vault_id TEXT NOT NULL,
+  push_id TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (vault_id, push_id)
+);

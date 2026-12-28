@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createAppRequestHandler } from './create-app-request-handler.ts';
+import { createAppRequestHandler, type RequestHandler } from './create-app-request-handler.ts';
 
 const answering = (name: string) => async () => new Response(name);
 const base = { api: answering('api'), links: answering('links') };
@@ -16,6 +16,16 @@ describe('which handler answers', () => {
     expect(await ask('/api/vault/keys/k1')).toBe('200 vault');
     expect(await ask('/api/vaults')).toBe('200 api');
     expect(await ask('/api/secrets')).toBe('200 api');
+  });
+
+  test('the vault may go on after the answer, to notify the phone', async () => {
+    const work: Promise<unknown>[] = [];
+    const vault: RequestHandler = async (_request, background) => {
+      background?.(Promise.resolve('told'));
+      return new Response('vault');
+    };
+    await createAppRequestHandler({ ...base, vault })(new Request('https://secret.test/api/vault/asks'), (one) => void work.push(one));
+    expect(await Promise.all(work)).toEqual(['told']);
   });
 
   test('the page that finishes a console sign-in', async () => {

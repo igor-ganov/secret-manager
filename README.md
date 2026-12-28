@@ -140,9 +140,11 @@ See [documentation/user/cli.md](documentation/user/cli.md).
 ## Android application
 
 The [vault](specs/vault/requirements.md) on a phone (Android 12 or newer): `android/`, [spec](specs/vault-android/requirements.md).
-After the sign-in a computer that already opens the vault connects it (or the code from `secret vault pair`, or the
-recovery key), and it opens by the fingerprint or the
-screen lock. A tag `android-v<version>` builds the signed APK and attaches it to a GitHub release.
+After the sign-in a computer that holds the vault key connects it (`secret vault approve` or the code from
+`secret vault pair`, both with `--holds-vault-key`), or the recovery key does, and it opens by the fingerprint or the
+screen lock. Computers do not need that key: they ask, and the phone answers ([spec](specs/vault-approval/requirements.md)).
+The notification needs the repository secret `VAPID_PRIVATE_KEY`, a JWK of a private P-256 key; without it requests show
+when the application is opened. A tag `android-v<version>` builds the signed APK and attaches it to a GitHub release.
 
 ```sh
 ./android/gradlew -p android :app:testDebugUnitTest :app:lintRelease   # needs JDK 25 and the Android SDK 36

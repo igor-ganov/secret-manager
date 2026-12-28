@@ -13,10 +13,12 @@ const askContext = ({ vaultId, clientId, requestId }: AskPlace): Bytes =>
 
 /* The exact bytes of the ask are part of the answer: a server cannot show the
    owner one request and use the answer for another. */
-const answerContext = async ({ vaultId, clientId, requestId }: AskPlace, sealedAsk: Bytes): Promise<Bytes> => {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', sealedAsk));
-  return bindContext('vault/answer/v1', vaultId, clientId, requestId, toBase64url(hash));
-};
+const answerContext = ({ vaultId, clientId, requestId }: AskPlace, askHash: string): Bytes =>
+  bindContext('vault/answer/v1', vaultId, clientId, requestId, askHash);
+
+/* All the computer keeps of an ask while it waits. */
+export const askHashOf = async (sealedAsk: Bytes): Promise<string> =>
+  toBase64url(new Uint8Array(await crypto.subtle.digest('SHA-256', sealedAsk)));
 
 const open = async (linkKey: CryptoKey, context: Bytes, sealed: Bytes): Promise<Bytes | undefined> => {
   const padded = await decryptBytes(linkKey, context, sealed);
@@ -30,11 +32,11 @@ export const openAsk = (linkKey: CryptoKey, place: AskPlace, sealedAsk: Bytes): 
   open(linkKey, askContext(place), sealedAsk);
 
 export const sealAnswer = async (linkKey: CryptoKey, place: AskPlace, sealedAsk: Bytes, answer: Bytes): Promise<Bytes> =>
-  encryptBytes(linkKey, await answerContext(place, sealedAsk), pad(answer));
+  encryptBytes(linkKey, answerContext(place, await askHashOf(sealedAsk)), pad(answer));
 
-export const openAnswer = async (
+export const openAnswer = (
   linkKey: CryptoKey,
   place: AskPlace,
-  sealedAsk: Bytes,
+  askHash: string,
   sealedAnswer: Bytes,
-): Promise<Bytes | undefined> => open(linkKey, await answerContext(place, sealedAsk), sealedAnswer);
+): Promise<Bytes | undefined> => open(linkKey, answerContext(place, askHash), sealedAnswer);

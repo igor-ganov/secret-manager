@@ -8,6 +8,18 @@ export type Keychain = {
   readonly exclusive: <T>(work: () => Promise<T>) => Promise<T>;
 };
 
+const REASONS = {
+  silent: "The system's password store does not answer. Is the keyring unlocked?",
+  failed: "The system's password store cannot be used now. Is a keyring running and unlocked?",
+} as const;
+
+export class KeychainError extends Error {
+  constructor(reason: keyof typeof REASONS) {
+    super(REASONS[reason]);
+    this.name = 'KeychainError';
+  }
+}
+
 export const createMemoryKeychain = (): Keychain => {
   const values = new Map<string, string>();
   let last: Promise<unknown> = Promise.resolve();

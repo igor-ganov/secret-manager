@@ -8,6 +8,10 @@
      POST /dev/approve/wrong   the same with a key that does not fit
      POST /dev/drop       the server forgets the requests, as after an hour
      POST /dev/change     another device adds an entry
+     POST /dev/connect    a computer asks to connect (?label=)
+     POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
+                          broken (does not open); each with ?program=&reason=&hoursAgo=
+     GET  /dev/asked      its check code, and the answers as it reads them
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';
 import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
@@ -17,13 +21,18 @@ import { createSqliteD1 } from '../../src/features/cloudflare/create-sqlite-d1.t
 import { createVaultClient } from '../../src/features/vault/client/create-vault-client.ts';
 import { createSeenRevision } from '../../src/features/vault/client/seen-revision.ts';
 import type { VaultTransport } from '../../src/features/vault/client/vault-transport.ts';
+import { createApprovalStore } from '../../src/features/vault/approval/create-approval-store.ts';
 import { consoleReturn, CONSOLE_RETURN_PATH } from '../../src/features/vault/console/console-return.ts';
 import { createWorkerVault } from '../../src/features/vault/create-worker-vault.ts';
 import { createVaultKey } from '../../src/features/vault/crypto/create-vault-key.ts';
 import { wrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { wrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { createRecoveryKey, formatRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
+import { createPushNotifier } from '../../src/features/vault/push/create-push-notifier.ts';
+import { createPushStore } from '../../src/features/vault/push/create-push-store.ts';
+import { importVapidKey } from '../../src/features/vault/push/vapid-key.ts';
 import { createVaultStore } from '../../src/features/vault/store/create-vault-store.ts';
+import { createDevComputer } from './dev-computer.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 import { wrapForPairing } from './wrap-for-pairing.ts';
 
@@ -38,11 +47,26 @@ const DB = createSqliteD1(db);
 const store = createVaultStore({ database: DB, now: Date.now });
 
 const { issuer } = await serveFakeIssuer({ port: ISSUER_PORT, user: { sub: OWNER }, resources: [`${SITE}/api/vault`] });
-const vault = createWorkerVault({ DB, SSO_ISSUER: issuer.issuer, VAULT_AUDIENCE: `${SITE}/api/vault`, VAULT_OWNER_SUB: OWNER }, Date.now);
+/* A key for this run only: an application that subscribed before subscribes again. */
+const signing = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const VAPID_PRIVATE_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', signing.privateKey));
+const vapid = await importVapidKey(VAPID_PRIVATE_KEY);
+const send = async (url: string, init: RequestInit): Promise<Response> => {
+  const response = await fetch(url, init);
+  console.log(`${new Date().toISOString()} notification: ${response.status}`);
+  return response;
+};
+const vault = createWorkerVault({ DB, SSO_ISSUER: issuer.issuer, VAULT_AUDIENCE: `${SITE}/api/vault`, VAULT_OWNER_SUB: OWNER, VAPID_PRIVATE_KEY }, Date.now, send);
+if (vapid === undefined) {
+  throw new Error('The key for notifications could not be made.');
+}
+const notify = createPushNotifier({ store: createPushStore({ database: DB, now: Date.now }), key: vapid, subject: 'https://secret.example.test', now: Date.now, fetch: send });
 
 const vaultId = randomBase64url(18);
 const vaultKey = await createVaultKey();
 const recovery = createRecoveryKey();
+
+const devComputer = createDevComputer({ store: createApprovalStore({ database: DB, now: Date.now }), notify, vaultId });
 
 /* The computer that made the vault, working on the store itself. */
 const computer: VaultTransport = {
@@ -52,6 +76,8 @@ const computer: VaultTransport = {
   },
   create: (made) => store.create({ ...made, subject: OWNER }),
   commit: (commit) => store.commit(vaultId, commit),
+  addKey: (key) => store.addKey(vaultId, key),
+  removeKey: (keyId) => store.removeKey(vaultId, keyId),
 };
 const client = createVaultClient({ transport: computer, vaultKey, vaultId, seen: createSeenRevision() });
 const add = (entries: typeof SAMPLE_ENTRIES) =>
@@ -113,6 +139,7 @@ const commands: Readonly<Record<string, () => Promise<Response>>> = {
   '/dev/pair': pair,
   '/dev/approve': approve(vaultId),
   '/dev/approve/wrong': approve('another-vault-0000'),
+  '/dev/asked': async () => Response.json(await devComputer.state()),
   '/dev/drop': async () => Response.json({ dropped: drop().changes }),
   '/dev/change': async () => {
     const outcome = await add([{ name: `From the computer ${new Date().toISOString()}`, kind: 'note', group: 'Projects', description: 'Added by another device', value: new TextEncoder().encode('text') }]);
@@ -140,13 +167,19 @@ Bun.serve({
   hostname: '127.0.0.1',
   port: SITE_PORT,
   fetch: async (request) => {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     console.log(`${new Date().toISOString()} ${request.method} ${pathname}`);
     if (pathname === CONSOLE_RETURN_PATH) {
       return consoleReturn(request);
     }
     if (pathname.startsWith('/dev/lie/')) {
       return setLie(pathname.slice('/dev/lie/'.length));
+    }
+    if (pathname === '/dev/connect') {
+      return Response.json(await devComputer.connect(searchParams));
+    }
+    if (pathname.startsWith('/dev/ask/')) {
+      return Response.json(await devComputer.ask(pathname.slice('/dev/ask/'.length), searchParams));
     }
     const command = commands[pathname];
     if (command !== undefined) {

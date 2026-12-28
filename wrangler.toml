@@ -25,6 +25,7 @@ LINK_TTL_MINUTES = "5"
 ORIGIN = "https://secret-manager.igor-ganov.workers.dev"
 # Vault (specs/vault): opens only for VAULT_OWNER_SUB, which the pipeline passes
 # at deploy from the repository secret of that name. Without it there is no vault.
+# Its notifications need the secret VAPID_PRIVATE_KEY, passed the same way.
 SSO_ISSUER = "https://auth.undeadliner.com"
 VAULT_AUDIENCE = "https://secret.undeadliner.com/api/vault"
 

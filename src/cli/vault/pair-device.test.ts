@@ -8,25 +8,27 @@ import { parsePairingCode, type PairingCode } from '../../features/vault/crypto/
 import { parseRecoveryKey } from '../../features/vault/crypto/recovery-key.ts';
 import { createMemoryKeychain } from './keychain.ts';
 import { runVaultCommand, type VaultCommandContext } from './run-vault-command.ts';
+import { holdingContext, withKeyFlag } from './test-context.ts';
 
 const build = async (terminal = true) => {
   const transport = createMemoryTransport();
   const lines: string[] = [];
+  const errors: string[] = [];
   const phone: { act: () => Promise<void> } = { act: async () => undefined };
   const waits: number[] = [];
   const context = (stdoutIsTerminal: boolean): VaultCommandContext => ({
-    transport, site: 'https://secret.test', keychain, deviceLabel: 'console', stdoutIsTerminal,
-    print: (text) => void lines.push(text), printError: (text) => void lines.push(text), writeOut: async () => undefined,
+    ...holdingContext, transport, site: 'https://secret.test', keychain, deviceLabel: 'console', stdoutIsTerminal,
+    print: (text) => void lines.push(text), printError: (text) => void errors.push(text), writeOut: async () => undefined,
     ask: async () => lines.find((line) => parseRecoveryKey(line) !== undefined), askHidden: async () => 'v4lue',
     readStdin: async () => new Uint8Array(), readFile: async () => undefined, writeNewFile: async () => true,
     wait: async (ms) => { waits.push(ms); await phone.act(); },
   });
   const keychain = createMemoryKeychain();
-  await runVaultCommand(context(true), ['create']);
+  await runVaultCommand(context(true), withKeyFlag(['create']));
   await runVaultCommand(context(true), ['set', 'mail']);
   lines.length = 0;
   const shown = (): PairingCode | undefined => lines.flatMap((text) => text.split('\n')).map(parsePairingCode).find((code) => code !== undefined);
-  return { transport, lines, phone, waits, shown, run: (...words: string[]) => runVaultCommand(context(terminal), words) };
+  return { transport, lines, phone, waits, shown, run: (...words: string[]) => runVaultCommand(context(terminal), withKeyFlag(words)) };
 };
 
 const rowsOf = async (transport: Awaited<ReturnType<typeof build>>['transport']) => (await transport.load())?.keys ?? [];

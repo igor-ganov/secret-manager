@@ -71,6 +71,9 @@ export const createVault = async (context: VaultCommandContext): Promise<Outcome
 
 const waitingOf = (site: string): string => `recovery ${site}`;
 
+export const hasWaitingRecovery = async (keychain: VaultCommandContext['keychain'], site: string): Promise<boolean> =>
+  (await keychain.get(waitingOf(site))) !== undefined;
+
 /* The key is shown nowhere here: it waits as an entry, to be read on the phone
    and written on paper from there. Inside the vault it opens nothing that its
    reader has not opened already. `save` keeps the entry and reads it back; until

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fromBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { decodeAnswer, decodeAsk } from '../../src/features/vault/approval/approval-messages.ts';
-import { openAnswer, openAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
+import { askHashOf, openAnswer, openAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
 import { importDeviceKeyPair, unwrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
 import { deriveLinkKey, exportLinkKey, linkCheckOf } from '../../src/features/vault/crypto/link-key.ts';
@@ -39,7 +39,7 @@ export const checkApproval = async (
     const place = { vaultId, clientId, requestId };
     const sealedAsk = fromBase64url(ask.sealed);
     const right = answers.map(async (answer) =>
-      isRight(await openAnswer(key, place, sealedAsk, fromBase64url(answer.sealed)), answer.json, decodeAnswer),
+      isRight(await openAnswer(key, place, await askHashOf(sealedAsk), fromBase64url(answer.sealed)), answer.json, decodeAnswer),
     );
     return { ask: isRight(await openAsk(key, place, sealedAsk), ask.json, decodeAsk), answers: (await Promise.all(right)).every(Boolean) };
   });

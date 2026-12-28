@@ -41,6 +41,9 @@ answer = { kind: "refused" }
 - `askedAt` is in milliseconds since 1970. An unknown field is ignored, except inside `entry`, where it is kept.
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
   the owner chose an entry with another name.
+- `save` carries every field of an entry, so one that the computer did not name is empty (`description`, `group`) or absent
+  (`login`, `address`, `expires`). When the vault has an entry with this name already, such a field, and the kind, stay as
+  they are in the vault. The value always comes from the ask.
 - The answer is bound to the exact bytes of the ask: a server cannot show the owner one request and use the answer for another.
 - The phone refuses an ask whose `askedAt` is older than 24 hours or more than 5 minutes ahead, and one whose id it has
   answered. A replayed ask could at worst bring the owner a second question.
@@ -91,7 +94,8 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, wrapped_link, cre
   enough to load. Beyond that `429`. An open connection and an open ask end after 24 hours. At most 10 phones.
 - The server never offers one route that answers for the phone: an SSO session without VK can only ask or refuse.
 - "Once" is one `UPDATE … WHERE answered_at = 0`, not a read and then a write.
-- An answer is dropped with `DELETE`, or 10 minutes after it was given. The row stays without its texts for 48 hours, so
+- An answer is dropped with `DELETE`, or 10 minutes after it was given: from then on nobody gets it, and the sweep, which
+  runs every 15 minutes, deletes it. The row stays without its texts for 48 hours, so
   that the id cannot be used again and the computer learns `ended`, not that there was never such a request.
 - Waiting is polling with a growing pause, 1 to 5 seconds; it survives a broken connection and a sleeping computer.
 
@@ -102,7 +106,7 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
 
 - The phone gets its subscription from Google's servers through the UnifiedPush library with the embedded FCM distributor;
   no Firebase project or service account is needed.
-- Payload: a constant, encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
+- Payload: the text `vault`, always the same, encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
 - The server names itself with a VAPID token (RFC 8292, ES256). Its subject is the vault's https origin. The key is the Worker
   secret `VAPID_PRIVATE_KEY`, a JWK of a private P-256 key, set by the pipeline; `GET /push` derives the public half from it.
 - The endpoint comes from a client, so it is accepted only as https on a host of a fixed list (`fcm.googleapis.com`), when
@@ -116,9 +120,19 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 ## 6. Console
 
-`secret vault connect`, `ask <name…> --why <text> [--out <folder>] [--no-wait]`, `ask --list --why`, `answer <request id>`,
-`save <name> … --why`. `get`, `list` and `set` on a connected computer are the same requests with one entry. `--as <program>`
-names who asks. Exit codes tell apart: granted, refused, still waiting.
+`connect`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
+`withdraw <request id>`, `give-up-key`. `get`, `list` and `set` on a connected computer are the same requests with one entry.
+`--as <program>` names who asks. `--no-wait` ends at once. The commands and all exit codes: `documentation/user/cli.md`.
+
+- Kept in the password store, one item each: the link (`vaultId`, `clientId`, LK); a pending connection with its private
+  key; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
+- A request is kept before it is sent, and the server is told "I have it" only after the values are in their files, so a
+  killed program can be continued by `answer` at any point. An id that is taken means that the first attempt arrived.
+- While waiting, a broken connection and a server error are waited through; a sign-in that ended (`401`) is not.
+- The link is read back from the password store before the private key is deleted.
+- A computer whose link the server does not know any more forgets it and connects anew.
+- `give-up-key` refuses while no other device can open the vault. The server keeps the removed copy for 90 days, sealed for
+  a key that this computer has deleted. The vault key itself is not changed.
 
 ## 7. Testing
 
