@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -35,10 +36,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
+import com.undeadliner.secret.app.Notice
+import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.Glyph
-import com.undeadliner.secret.ui.NoticeBanner
 import com.undeadliner.secret.ui.READABLE_WIDTH
 import com.undeadliner.secret.ui.SCREEN_PADDING
+import com.undeadliner.secret.ui.textOf
 
 /** The yes of a page. [spoken] says to TalkBack what will happen: the rows that show it may be off the screen. */
 class Yes(val label: String, val spoken: String = label, val isReady: Boolean = true, val done: Int = R.string.answer_allowed, val onPress: () -> Unit)
@@ -54,7 +57,7 @@ fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit, reminder: Str
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = READABLE_WIDTH), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            NoticeBanner(decision.notice)
+            decision.notice?.let { Banner(stringResource(textOf(it)), Modifier.padding(bottom = 8.dp), container = colorOf(it)) }
             reminder?.let { WarningChip(it, Modifier.padding(bottom = 4.dp)) }
             Box(contentAlignment = Alignment.Center) {
                 val isAnswered = decision.stage != Stage.Asking
@@ -69,6 +72,10 @@ fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit, reminder: Str
         }
     }
 }
+
+/** The owner's own "not now" is no alarm. */
+@Composable
+private fun colorOf(notice: Notice): Color = with(MaterialTheme.colorScheme) { if (notice == Notice.NotConfirmed) secondaryContainer else errorContainer }
 
 @Composable
 private fun FeelAnswer(stage: Stage) {
