@@ -111,13 +111,18 @@ Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On
 
 - **Looking.** Every 5 seconds while the application is open and on the screen, and at once when a notification comes.
 - **A finger for every yes.** The prompt asks for an explicit confirmation and is a new one each time; the 15 seconds of the
-  device key do not count. Refusing asks for nothing. An application that locks while it asks has no vault key left, so
+  device key do not count. It says who gets what, is asked before anything waits for the server, and goes away when its screen
+  does: with "back", with the link of another computer, with the lock. Refusing asks for nothing. An application that locks while it asks has no vault key left, so
   nothing is sent.
-- **Saving.** Planned like every change (§3). An empty field of the request keeps what the entry has, because the computer
+- **What is given** is loaded after the finger, so an old password is not given as the current one. If anything but the value
+  is not what the owner saw, nothing is sent and the owner looks again.
+- **Saving.** Planned like every change (§3), but not merged: an entry changed meanwhile stops it. An entry without a value,
+  with a field this version does not know, or with a name that hides something can only be refused. An empty field of the request keeps what the entry has, because the computer
   cannot see it; so does the kind. When the answer is lost on the way, a second yes finds the entry saved and only answers.
 - **Requests that do not open**, are too old or have another shape are shown without their content and can only be refused.
 - **History.** Names, computer, program, reason, time and outcome, never a value: a file sealed by the vault key, the last
-  200. The ids of answered requests are kept for 26 hours, so that a server cannot bring one again.
+  200. A grant is written before it is sent and stays, marked as not known to have arrived, when the connection breaks.
+  The ids of answered requests are kept for 26 hours, so that a server cannot bring one again.
 - **Notification.** UnifiedPush connector with the embedded FCM distributor: a Web Push subscription through Play services,
   no Firebase project and no Google library in the application. The subscription goes to the server under an id made on the
   phone and is deleted when the phone is disconnected. The message has no content that matters; the application draws
