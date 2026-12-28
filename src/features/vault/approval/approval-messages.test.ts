@@ -40,6 +40,17 @@ describe('approval messages (design §2)', () => {
     expect(decodeAsk(bytes(message))).toBeUndefined();
   });
 
+  test('what the owner reads has a limit, and a saved entry no field the phone cannot show', () => {
+    const fits = { ...who, program: 'p'.repeat(100), reason: 'r'.repeat(500), action: 'read', names: Array.from({ length: 50 }, () => 'n'.repeat(200)) };
+    expect(decodeAsk(bytes(fits))).toBeDefined();
+    const wrong = [
+      { ...fits, program: 'p'.repeat(101) }, { ...fits, reason: 'r'.repeat(501) }, { ...fits, names: ['n'.repeat(201)] }, { ...fits, names: [...fits.names, 'n'] },
+      { ...who, action: 'save', entry: { ...entry, value: 'eA', hidden: 'x' } },
+    ];
+    expect(wrong.map((message) => decodeAsk(bytes(message)))).toEqual(wrong.map(() => undefined));
+    expect(decodeAnswer(bytes({ kind: 'read', items: [{ asked: 'x', entry: { ...entry, value: 'eA', later: 1 } }] }))).toBeDefined();
+  });
+
   test('refuses an answer of an unknown kind, an item without an outcome and broken JSON', () => {
     expect(decodeAnswer(bytes({ kind: 'granted' }))).toBeUndefined();
     expect(decodeAnswer(bytes({ kind: 'read', items: [{ asked: 'x' }] }))).toBeUndefined();

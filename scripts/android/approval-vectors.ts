@@ -1,9 +1,11 @@
 import { randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { encodeAnswer, encodeAsk, type Answer, type Ask } from '../../src/features/vault/approval/approval-messages.ts';
 import { sealAnswer, sealAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
-import { createPortableKeyPair, exportDevicePublicKey, wrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
-import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
-import { deriveLinkKey, exportLinkKey, linkCheckOf } from '../../src/features/vault/crypto/link-key.ts';
+import { formatConnectLink } from '../../src/features/vault/crypto/connect-link.ts';
+import { CONNECT_SECRET_BYTES, proveConnect } from '../../src/features/vault/crypto/connect-proof.ts';
+import { createPortableKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
+import { deriveLinkKey, exportLinkKey } from '../../src/features/vault/crypto/link-key.ts';
+import { wrapLinkKey } from '../../src/features/vault/crypto/link-wrapping.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -43,7 +45,8 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
   const linkKey = await deriveLinkKey(vaultKey, place);
   const pair = await createPortableKeyPair();
   const publicKey = await exportDevicePublicKey(pair);
-  const wrappedLink = await wrapForDevice(vaultId, publicKey, linkKey, 'link');
+  const connectSecret = crypto.getRandomValues(new Uint8Array(CONNECT_SECRET_BYTES));
+  const wrappedLink = await wrapLinkKey({ vaultId, clientId, connectSecret }, publicKey, linkKey);
   if (wrappedLink === undefined) {
     throw new Error("The computer's key was refused.");
   }
@@ -61,10 +64,11 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
     clientId,
     label: LABEL,
     linkKey: toBase64url(await exportLinkKey(linkKey)),
-    linkCheck: await linkCheckOf(linkKey, place),
     publicKey: toBase64url(publicKey),
     privateKey: toBase64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))),
-    fingerprint: await fingerprintOf(publicKey),
+    connectSecret: toBase64url(connectSecret),
+    connectLink: formatConnectLink('https://secret.undeadliner.com', { clientId, secret: connectSecret }),
+    proof: await proveConnect(connectSecret, { clientId, label: LABEL, publicKey: toBase64url(publicKey) }),
     wrappedLink: toBase64url(wrappedLink),
     messages: await Promise.all(messages),
   };

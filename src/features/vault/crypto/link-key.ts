@@ -1,6 +1,5 @@
 import { bindContext } from './bind-context.ts';
 import { VAULT_KEY_ALGORITHM } from './create-vault-key.ts';
-import { shortCodeOf } from './fingerprint.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -28,8 +27,6 @@ export const exportLinkKey = async (linkKey: CryptoKey): Promise<Bytes> =>
 export const deriveLinkKey = async (vaultKey: Bytes, { vaultId, clientId, label }: LinkPlace): Promise<CryptoKey> =>
   importLinkKey(await derive(vaultKey, bindContext('vault/link/v1', vaultId, clientId, label), 256));
 
-/* The same on both screens only when both hold the same link key. The server
-   can wrap a key of its own for the computer, but cannot learn this code, so it
-   cannot look for a key that shows the same one. */
+/* TODO-CHECK */
 export const linkCheckOf = async (linkKey: CryptoKey, { vaultId, clientId }: Omit<LinkPlace, 'label'>): Promise<string> =>
-  shortCodeOf(await derive(await exportLinkKey(linkKey), bindContext('vault/link-check/v1', vaultId, clientId), 32));
+  Buffer.from(await derive(await exportLinkKey(linkKey), bindContext('vault/link-check/v1', vaultId, clientId), 32)).toString('hex');

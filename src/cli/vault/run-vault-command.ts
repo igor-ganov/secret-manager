@@ -384,10 +384,9 @@ const pair: Action = (context, { names }) =>
       });
 
 /* A device that signed in asks to be let in; without a fingerprint the waiting ones are listed. */
-const approve: Action = (context, { names: [wanted, ...more] }) =>
-  more.length > 0
-    ? Promise.resolve(usage)
-    : withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
+const approve: Action = (context, { names }) => {
+  const wanted = names.length === 0 ? undefined : names.join('');
+  return withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
         const view = await client.open();
         if (view.kind !== 'ok') {
           return failed(REFUSALS[view.kind], EXIT.rejected);
@@ -398,6 +397,7 @@ const approve: Action = (context, { names: [wanted, ...more] }) =>
         (await requestsOf(remote)).forEach(({ fingerprint, request }) => context.print(tableRow([fingerprint, request.label])));
         return succeeded;
       });
+};
 
 /* Everybody who can open the vault, then every computer that can only ask. */
 const devices: Action = async (context, { names }) => {

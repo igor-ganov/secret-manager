@@ -10,6 +10,7 @@ import { crc24 } from '../../src/features/vault/crypto/crc24.ts';
 import { createVaultKey } from '../../src/features/vault/crypto/create-vault-key.ts';
 import { createPortableKeyPair, exportDevicePublicKey, wrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { sealEntry } from '../../src/features/vault/crypto/entry-sealing.ts';
+import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
 import { wrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { sealManifest } from '../../src/features/vault/crypto/manifest.ts';
 import { pad } from '../../src/features/vault/crypto/padding.ts';
@@ -87,6 +88,7 @@ const vectors = {
   device: {
     keyId: deviceId,
     publicKey: toBase64url(devicePublic),
+    fingerprint: await fingerprintOf(devicePublic),
     privateKey: toBase64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))),
     wrapped: wrapped.device,
   },

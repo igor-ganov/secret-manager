@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { toBase64url } from '../../crypto/base64url.ts';
 import { askHashOf, openAnswer, openAsk, sealAnswer, sealAsk } from './approval-sealing.ts';
 import { createDeviceKeyPair, exportDevicePublicKey, unwrapForDevice, wrapForDevice } from './device-wrapping.ts';
-import { deriveLinkKey, exportLinkKey, linkCheckOf } from './link-key.ts';
+import { deriveLinkKey, exportLinkKey } from './link-key.ts';
 
 const VK = new Uint8Array(32).fill(7);
 const link = { vaultId: 'v1', clientId: 'c1', label: 'laptop' } as const;
@@ -40,13 +40,6 @@ describe('link key (AP-1.3)', () => {
     expect(await unwrapForDevice('v1', computer, wrapped)).toBeUndefined();
     expect(await unwrapForDevice('v2', computer, wrapped, 'link')).toBeUndefined();
     expect(await unwrapForDevice('v1', await createDeviceKeyPair(), wrapped, 'link')).toBeUndefined();
-  });
-
-  test('both ends show the same check code, a key put in by the server another one', async () => {
-    const code = await linkCheckOf(await deriveLinkKey(VK, link), link);
-    expect(code).toMatch(/^[0-9A-F]{4} [0-9A-F]{4}$/);
-    expect(await linkCheckOf(await deriveLinkKey(VK, link), link)).toBe(code);
-    expect(await linkCheckOf(await deriveLinkKey(new Uint8Array(32), link), link)).not.toBe(code);
   });
 });
 

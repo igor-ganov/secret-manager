@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { VaultHttpError } from '../../features/vault/client/create-http-caller.ts';
 import { withPatience } from './create-system-keychain.ts';
 import { KeychainError } from './keychain.ts';
-import { pauseAt, waitForOwner, withRetries } from './wait-for-owner.ts';
+import { waitForOwner, withRetries } from './wait-for-owner.ts';
 
 const build = () => {
   const [pauses, said]: [number[], string[]] = [[], []];
@@ -20,8 +20,19 @@ const steps = <T,>(...list: readonly (T | Error)[]) => {
   };
 };
 
-test('the pause grows from 1 to 5 seconds', () => {
-  expect([0, 1, 2, 3, 4, 1000].map(pauseAt)).toEqual([1000, 1500, 2250, 3375, 5000, 5000]);
+test('the pause is 1 to 5 seconds for 10 minutes, then grows to 30 seconds and stays there', async () => {
+  const { pauses, waiting } = build();
+  const DAY = 24 * 60 * 60 * 1000;
+  const total = () => pauses.reduce((sum, ms) => sum + ms, 0);
+  await waitForOwner(waiting, async () => (total() >= DAY ? 'answer' : undefined));
+  const later = pauses.findIndex((ms) => ms > 5000);
+  expect(pauses.slice(0, 6)).toEqual([1000, 1500, 2250, 3375, 5000, 5000]);
+  const soon = pauses.slice(0, later).reduce((sum, ms) => sum + ms, 0);
+  expect(soon).toBeGreaterThanOrEqual(10 * 60 * 1000);
+  expect(soon).toBeLessThan(10 * 60 * 1000 + 5000);
+  expect(pauses.slice(later, later + 6)).toEqual([7500, 11_250, 16_875, 25_312.5, 30_000, 30_000]);
+  expect(Math.max(...pauses)).toBe(30_000);
+  expect(pauses.length).toBeLessThan(3100);
 });
 
 describe('waiting', () => {
