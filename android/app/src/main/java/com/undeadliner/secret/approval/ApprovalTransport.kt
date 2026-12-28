@@ -24,7 +24,7 @@ data class StoredClient(
 
 /** [now] is the clock of the server: only with it can be said how long ago a computer has looked. */
 @Serializable
-data class Clients(val now: Long, val clients: List<StoredClient>)
+data class Clients(val now: Long = 0, val clients: List<StoredClient>)
 
 /** One open request, sealed as the computer sent it. */
 @Serializable

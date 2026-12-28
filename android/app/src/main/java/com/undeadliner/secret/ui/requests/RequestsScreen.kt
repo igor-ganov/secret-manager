@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -28,6 +30,7 @@ import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Inbox
 import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.Waiting
+import com.undeadliner.secret.approval.isLast
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.ui.Banner
@@ -46,9 +49,13 @@ fun RequestsScreen(inbox: Inbox, entries: List<OpenedEntry>, isLooking: Boolean,
     val isAllowed = rememberIsAllowed(notice)
     val entrance = rememberEntrance()
     val waiting = inbox.newestFirst
+    val scroll = rememberLazyListState()
+    /* The list keeps its place by the rows it shows, so a new first one would come in above the screen. */
+    LaunchedEffect(waiting.firstOrNull()?.id) { scroll.animateScrollToItem(0) }
     Page(stringResource(R.string.requests), onBack) { inner ->
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = scroll,
             contentPadding = PaddingValues(
                 start = SCREEN_PADDING, end = SCREEN_PADDING,
                 top = inner.calculateTopPadding() + 8.dp, bottom = inner.calculateBottomPadding() + 24.dp,

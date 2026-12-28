@@ -45,7 +45,9 @@ no vault key at all, and all the owner ever does is look at the phone and confir
   closed. The notification SHALL carry no name, no reason and no computer: those are shown after the unlock.
 - **AP-3.2** THE application SHALL show a list of open requests; each with its computer, program, reason, time and entries.
 - **AP-3.3** THE owner SHALL be able to grant all entries of a request, some of them, or none.
-- **AP-3.4** EVERY grant SHALL ask for the fingerprint or the screen lock again, also right after the unlock.
+- **AP-3.4** EVERY grant SHALL need a press and a fingerprint or the screen lock of its own. One exception: an unlock on the
+  way to the requests (from the notification, or when the vault has locked there) SHALL count for the first answer after it,
+  once and for 60 seconds, unless the application has left the screen. Disconnecting always asks again.
 - **AP-3.5** IF an asked name does not match an entry exactly THEN THE application SHALL say so and let the owner choose
   the entry; it SHALL NOT guess.
 - **AP-3.6** THE application SHALL keep a history of answered requests, without values.

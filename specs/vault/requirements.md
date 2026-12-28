@@ -76,7 +76,8 @@ Stages, each released on its own:
 - **V-7.1** THE application SHALL sign in through the SSO and unlock with the phone's fingerprint or screen lock.
 - **V-7.2** THE application SHALL offer list, search, view, add and edit, and work offline with the last synced copy.
 - **V-7.3** THE application SHALL fill in and save passwords in other applications and browsers (Autofill service).
-- **V-7.4** THE application SHALL block screenshots and lock itself after a chosen time.
+- **V-7.4** THE application SHALL lock itself after a chosen time, SHALL never show the vault in the list of recent
+  applications, and SHALL block screenshots if the owner wants it. (Until version 0.2.1 of the phone it always blocked them.)
 
 ## V-8 Passkeys
 
