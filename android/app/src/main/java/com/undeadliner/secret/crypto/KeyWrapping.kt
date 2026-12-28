@@ -1,6 +1,6 @@
 package com.undeadliner.secret.crypto
 
-enum class WrappingKind(val word: String) { Device("device"), Recovery("recovery"), Pairing("pairing") }
+enum class WrappingKind(val word: String) { Device("device"), Recovery("recovery"), Pairing("pairing"), Link("link") }
 
 /** What opens a wrapped copy of the vault key: 32 bytes of real randomness, never a password a person made up. */
 class WrappingSecret(val kind: WrappingKind, val vaultId: String, val secret: ByteArray)

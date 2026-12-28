@@ -4,6 +4,8 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.undeadliner.secret.approval.AnswerOutcome
+import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.device.DeviceKeystore
 import com.undeadliner.secret.pairing.ConnectOutcome
 import com.undeadliner.secret.pairing.ConnectedDevice
@@ -36,6 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val POLL_MS = 2_000L
+private const val ASKS_POLL_MS = 5_000L
 
 /** What the application is doing now. The vault key lives here, from the fingerprint to the lock. */
 class AppModel(private val graph: Graph) : ViewModel() {
@@ -48,8 +51,17 @@ class AppModel(private val graph: Graph) : ViewModel() {
     private var opened: OpenSession? = null
     private var asking: Job? = null
     private var locking: Job? = null
+    private var attending: Job? = null
+    private val requests = MutableStateFlow<RequestDesk?>(null)
+    private val wantsRequests = MutableStateFlow(false)
 
     val state: StateFlow<AppState> = current.asStateFlow()
+
+    /** The requests of the open vault, `null` while it is locked. */
+    val desk: StateFlow<RequestDesk?> = requests.asStateFlow()
+
+    /** The owner came by the notification and has not seen the requests yet. */
+    val isCalled: StateFlow<Boolean> = wantsRequests.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -99,7 +111,8 @@ class AppModel(private val graph: Graph) : ViewModel() {
         is ConnectOutcome.Failed -> current.value = AppState.Connect(notice = noticeOf(outcome.why))
         is ConnectOutcome.Connected -> {
             opened = OpenSession(outcome.device, outcome.vaultKey, graph)
-            current.value = AppState.Open(outcome.vault.entries, Sync.Live, System.currentTimeMillis())
+            current.value = outcome.run { AppState.Open(vault.entries, vault.remote.devicesBeside(device), Sync.Live, System.currentTimeMillis()) }
+            attend()
         }
     }
 
@@ -191,7 +204,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
         val session = attempt { if (graph.front.askOwner()) openKept() else null }
         when (session) {
             is Attempt.Failed -> current.value = AppState.Locked(notice = session.notice)
-            is Attempt.Done -> if (session.value == null) current.value = AppState.Locked(notice = Notice.OwnerRefused) else sync()
+            is Attempt.Done -> if (session.value == null) current.value = AppState.Locked(notice = Notice.OwnerRefused) else sync().also { attend() }
         }
     }
 
@@ -205,11 +218,13 @@ class AppModel(private val graph: Graph) : ViewModel() {
         val entries = (vault as? OpenedVault.Ok)?.entries.orEmpty()
         OpenSession(device, vaultKey, graph).also {
             opened = it
-            current.value = AppState.Open(entries, Sync.Working, kept?.at ?: System.currentTimeMillis())
+            current.value = AppState.Open(entries, answer.devicesBeside(device), Sync.Working, kept?.at ?: System.currentTimeMillis())
         }
     }
 
     fun lock() {
+        attending?.cancel()
+        requests.value = null
         opened?.vaultKey?.wipe()
         opened = null
         current.update { if (it is AppState.Open) AppState.Locked() else it }
@@ -269,32 +284,72 @@ class AppModel(private val graph: Graph) : ViewModel() {
             is Attempt.Failed -> becomeStale(answer.notice)
             is Attempt.Done -> when (val vault = answer.value) {
                 is OpenedVault.Refused -> becomeStale(noticeOf(vault.why))
-                is OpenedVault.Ok -> if (vault.remote.hasKeyOf(session.device)) becomeLive(vault) else forgetPhone(Notice.Removed)
+                is OpenedVault.Ok -> if (vault.remote.hasKeyOf(session.device)) becomeLive(session, vault) else forgetPhone(Notice.Removed)
             }
         }
     }
 
     private fun becomeStale(why: Notice): Unit = current.update { if (it is AppState.Open) it.copy(sync = Sync.Stale(why)) else it }
 
-    private fun becomeLive(vault: OpenedVault.Ok): Unit =
-        current.update { if (it is AppState.Open) AppState.Open(vault.entries, Sync.Live, System.currentTimeMillis()) else it }
+    private fun becomeLive(session: OpenSession, vault: OpenedVault.Ok): Unit = current.update {
+        if (it is AppState.Open) AppState.Open(vault.entries, vault.remote.devicesBeside(session.device), Sync.Live, System.currentTimeMillis()) else it
+    }
 
     /** `null` when the change is saved. Goes on when the screen that asked for it is gone. */
     suspend fun change(plan: (List<OpenedEntry>) -> Plan): Notice? = viewModelScope.async { save(plan) }.await()
 
-    private suspend fun save(plan: (List<OpenedEntry>) -> Plan): Notice? = conversation.withLock {
+    private suspend fun save(plan: (List<OpenedEntry>) -> Plan): Notice? {
         val session = opened ?: return Notice.NotSaved
-        val outcome = attempt { withContext(Dispatchers.Default) { session.client.update(plan) } }
-        when (outcome) {
+        return when (val outcome = attempt { update(session, plan) }) {
             is Attempt.Failed -> outcome.notice
-            is Attempt.Done -> when (val result = outcome.value) {
-                is UpdateOutcome.Saved -> null.also { if (session === opened) becomeLive(result.vault) }
-                is UpdateOutcome.Stopped -> noticeOf(result.why)
-                is UpdateOutcome.Refused -> noticeOf(result.why)
-                UpdateOutcome.Busy -> Notice.Busy
-                UpdateOutcome.NotVerified -> Notice.NotStored
+            is Attempt.Done -> noticeOf(outcome.value)
+        }
+    }
+
+    private suspend fun update(session: OpenSession, plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = conversation.withLock {
+        withContext(Dispatchers.Default) { session.client.update(plan) }.also {
+            if (it is UpdateOutcome.Saved && session === opened) becomeLive(session, it.vault)
+        }
+    }
+
+    /* The requests of computers */
+
+    /** Looks for requests while the vault is open and on the screen; a notification makes it look at once. */
+    private fun attend() {
+        val session = opened ?: return
+        val desk = RequestDesk(graph, session) { update(session, it) }
+        requests.value = desk
+        attending?.cancel()
+        attending = viewModelScope.launch {
+            launch { graph.notifications.turnOn() }
+            launch { graph.updates.look() }
+            while (true) {
+                isVisible.first { it }
+                /* What is asked for may be an entry that another device has added since. */
+                if (desk.load()) {
+                    sync()
+                }
+                withTimeoutOrNull(ASKS_POLL_MS) { graph.arrivals.first() }
             }
         }
+    }
+
+    /** `null` when it is done. Goes on when the screen that asked for it is gone. */
+    suspend fun answer(work: suspend Approver.() -> AnswerOutcome): Notice? =
+        requests.value?.let { desk ->
+            viewModelScope.async { desk.act(work) }.await().also { viewModelScope.launch { desk.load() } }
+        }
+
+    /** The same for a device that holds the vault key: the list of devices is loaded again after it. */
+    suspend fun removeDevice(keyId: String): Notice? = answer { removeKey(keyId) }.also { sync() }
+
+    fun callToRequests() {
+        wantsRequests.value = true
+    }
+
+    fun requestsSeen() {
+        wantsRequests.value = false
+        graph.notice.clear()
     }
 
     /* Leaving */
@@ -306,6 +361,8 @@ class AppModel(private val graph: Graph) : ViewModel() {
     }
 
     private suspend fun forgetPhone(why: Notice?) {
+        graph.notifications.turnOff()
+        graph.notice.clear()
         graph.files.device()?.let { DeviceKeystore.forget(it.keyId) }
         graph.files.forgetVault()
         graph.session.forget()

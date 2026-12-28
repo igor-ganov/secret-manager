@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +48,7 @@ import com.undeadliner.secret.R
 import com.undeadliner.secret.app.AppModel
 import com.undeadliner.secret.app.AppState
 import com.undeadliner.secret.app.Sync
+import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.ChoiceChip
 import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.IconAction
@@ -78,6 +81,9 @@ fun ListScreen(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
+    waiting: Int,
+    onRequests: () -> Unit,
+    news: @Composable () -> Unit,
 ) {
     Page(
         title = stringResource(R.string.vault),
@@ -97,7 +103,26 @@ fun ListScreen(
             }
         },
     ) { inner ->
-        Entries(state, filter, inner, onCopy, onOpen) { SyncBanner(state, model::refresh, model::signInAgain) }
+        Entries(state, filter, inner, onCopy, onOpen) {
+            SyncBanner(state, model::refresh, model::signInAgain)
+            RequestsBanner(waiting, onRequests)
+            news()
+        }
+    }
+}
+
+/** Someone waits: this is above everything else on the first screen. */
+@Composable
+private fun RequestsBanner(waiting: Int, onOpen: () -> Unit) {
+    if (waiting > 0) {
+        Banner(
+            text = pluralStringResource(R.plurals.banner_requests, waiting, waiting),
+            modifier = Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            container = MaterialTheme.colorScheme.primaryContainer,
+            icon = R.drawable.ic_bell,
+            actionLabel = stringResource(R.string.requests_show),
+            onAction = onOpen,
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 package com.undeadliner.secret
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.undeadliner.secret.app.AppModel
 import com.undeadliner.secret.app.Graph
 import com.undeadliner.secret.app.SecretApplication
+import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.ui.SecretApp
 import com.undeadliner.secret.ui.SecretTheme
 
@@ -25,8 +27,23 @@ class MainActivity : ComponentActivity() {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
         enableEdgeToEdge()
+        if (savedInstanceState == null) {
+            followNotification(intent)
+        }
         setContent {
             SecretTheme { SecretApp(model, graph) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        followNotification(intent)
+    }
+
+    /** It only chooses the first screen after the unlock, so it does not matter who has sent it. */
+    private fun followNotification(intent: Intent) {
+        if (intent.action == AskNotice.SHOW_REQUESTS) {
+            model.callToRequests()
         }
     }
 

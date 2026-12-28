@@ -1,0 +1,100 @@
+package com.undeadliner.secret.app
+
+import com.undeadliner.secret.approval.AnswerOutcome
+import com.undeadliner.secret.approval.Answered
+import com.undeadliner.secret.approval.Approver
+import com.undeadliner.secret.approval.ApprovingPhone
+import com.undeadliner.secret.approval.Computer
+import com.undeadliner.secret.approval.Confirming
+import com.undeadliner.secret.approval.InboxReader
+import com.undeadliner.secret.approval.Waiting
+import com.undeadliner.secret.approval.openHistory
+import com.undeadliner.secret.approval.sealHistory
+import com.undeadliner.secret.approval.with
+import com.undeadliner.secret.vault.OpenedEntry
+import com.undeadliner.secret.vault.Plan
+import com.undeadliner.secret.vault.UpdateOutcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** What waits for the owner, who may ask, and what was answered. [notice] says why the list may be old. */
+data class Inbox(
+    val waiting: List<Waiting> = emptyList(),
+    val computers: List<Computer> = emptyList(),
+    val history: List<Answered> = emptyList(),
+    val notice: Notice? = null,
+)
+
+typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
+
+/** The requests of one unlocked vault; it ends with the lock. */
+class RequestDesk(private val graph: Graph, private val session: OpenSession, private val saveEntries: SaveEntries) {
+    private val vaultId = session.device.vaultId
+    private val reader = InboxReader(session.vaultKey, vaultId, System::currentTimeMillis)
+    private val current = MutableStateFlow(Inbox())
+
+    /** One look at the server or one answer at a time, so that an old list cannot bring back what was just answered. */
+    private val oneAtATime = Mutex()
+    private var isHistoryRead = false
+
+    val inbox: StateFlow<Inbox> = current.asStateFlow()
+
+    private val phone = object : ApprovingPhone {
+        override suspend fun confirm(what: Confirming): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner(what) }
+        override suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = saveEntries(plan)
+        override suspend fun remember(answered: Answered) {
+            val history = current.value.history.with(answered)
+            graph.files.saveHistory(sealHistory(session.vaultKey, vaultId, history))
+            current.update { inbox -> inbox.copy(history = history, waiting = inbox.waiting.filterNot { it.id == answered.id }) }
+        }
+    }
+
+    private val approver = Approver(graph.approvals, phone, session.vaultKey, vaultId, System::currentTimeMillis)
+
+    /** `true` when something new waits. */
+    suspend fun load(): Boolean = oneAtATime.withLock {
+        val before = current.value.waiting.map(Waiting::id).toSet()
+        when (val looked = attempt { withContext(Dispatchers.Default) { look() } }) {
+            is Attempt.Failed -> current.update { it.copy(notice = looked.notice) }
+            is Attempt.Done -> current.value = looked.value
+        }
+        current.value.waiting.any { it.id !in before }
+    }
+
+    private suspend fun look(): Inbox {
+        val history = history()
+        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.map(Answered::id).toSet())
+        return Inbox(opened.waiting, opened.computers, history)
+    }
+
+    private suspend fun history(): List<Answered> {
+        if (!isHistoryRead) {
+            val kept = graph.files.history()?.let { openHistory(session.vaultKey, vaultId, it) }.orEmpty()
+            isHistoryRead = true
+            current.update { it.copy(history = kept) }
+        }
+        return current.value.history
+    }
+
+    /** `null` when it is done. */
+    suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? = oneAtATime.withLock {
+        when (val done = attempt { withContext(Dispatchers.Default) { history(); approver.work() } }) {
+            is Attempt.Failed -> done.notice
+            is Attempt.Done -> noticeOf(done.value)
+        }
+    }
+}
+
+private fun noticeOf(outcome: AnswerOutcome): Notice? = when (outcome) {
+    AnswerOutcome.Done -> null
+    AnswerOutcome.OwnerRefused -> Notice.NotConfirmed
+    AnswerOutcome.Ended -> Notice.RequestEnded
+    AnswerOutcome.BadKey -> Notice.BadComputerKey
+    is AnswerOutcome.NotSaved -> noticeOf(outcome.why) ?: Notice.NotSaved
+}

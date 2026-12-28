@@ -34,4 +34,7 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.TooLarge -> R.string.notice_too_large
     Notice.NotSaved -> R.string.notice_not_saved
     Notice.NotStored -> R.string.notice_not_stored
+    Notice.NotConfirmed -> R.string.notice_not_confirmed
+    Notice.RequestEnded -> R.string.notice_request_ended
+    Notice.BadComputerKey -> R.string.notice_bad_computer_key
 }

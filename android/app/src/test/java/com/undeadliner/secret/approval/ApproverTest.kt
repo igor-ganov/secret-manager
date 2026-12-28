@@ -1,0 +1,192 @@
+package com.undeadliner.secret.approval
+
+import com.undeadliner.secret.Vectors
+import com.undeadliner.secret.crypto.VaultKeyWiped
+import com.undeadliner.secret.vault.EntryKind
+import com.undeadliner.secret.vault.EntryValue
+import com.undeadliner.secret.vault.MemorySeen
+import com.undeadliner.secret.vault.MemoryTransport
+import com.undeadliner.secret.vault.OpenedEntry
+import com.undeadliner.secret.vault.OpenedVault
+import com.undeadliner.secret.vault.Plan
+import com.undeadliner.secret.vault.UpdateOutcome
+import com.undeadliner.secret.vault.VaultClient
+import com.undeadliner.secret.vault.VaultEntry
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ApproverTest {
+    private val server = MemoryApprovals()
+    private val vaultServer = MemoryTransport(Vectors.remote)
+    private val vaultKey = Vectors.vaultKey()
+    private val client = VaultClient(vaultServer, vaultKey, Vectors.vaultId, MemorySeen()) {}
+    private val computer = FakeComputer()
+    private val confirmed = mutableListOf<Confirming>()
+    private val history = mutableListOf<Answered>()
+    private var ownerSays = true
+    private var whileAsking: () -> Unit = {}
+
+    private val phone = object : ApprovingPhone {
+        override suspend fun confirm(what: Confirming): Boolean {
+            confirmed += what
+            whileAsking()
+            return ownerSays
+        }
+
+        override suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = client.update(plan)
+        override suspend fun remember(answered: Answered) {
+            history += answered
+        }
+    }
+
+    private val approver = Approver(server, phone, vaultKey, Vectors.vaultId) { NOW }
+    private val entries: List<OpenedEntry> = runBlocking { (client.open() as OpenedVault.Ok).entries }
+    private val first = entries[0]
+    private val second = entries[1]
+
+    private fun question(action: String): Pair<Waiting.Question, StoredAsk> {
+        val stored = computer.asks(askJson(action))
+        val inbox = InboxReader(Vectors.vaultKey(), Vectors.vaultId) { NOW }.read(listOf(computer.stored()), listOf(stored), emptySet())
+        return inbox.waiting.single() as Waiting.Question to stored
+    }
+
+    private fun asksFor(vararg names: String): Pair<Waiting.Question, StoredAsk> =
+        question(""""action":"read","names":[${names.joinToString(",") { "\"$it\"" }}]""")
+
+    private fun items(answer: JsonObject?): List<JsonObject> = (checkNotNull(answer)["items"] as JsonArray).map { it as JsonObject }
+
+    @Test
+    fun `gives what the owner chose, and only the asking computer opens it`() = runTest {
+        val (question, stored) = asksFor(first.entry.name, "no such entry")
+        val chosen = listOf(Choice.Give(first.entryId), Choice.Refuse)
+        assertEquals(AnswerOutcome.Done, approver.giveEntries(question, itemsOf(listOf(first.entry.name, "no such entry"), chosen, entries)))
+        assertEquals(listOf(Confirming.Grant), confirmed)
+        val given = items(computer.opens(stored, server.answers["ask-1"]))
+        assertEquals(listOf(setOf("asked", "entry"), setOf("asked", "refused")), given.map { it.keys })
+        assertNull(FakeComputer("client-2").opens(stored, server.answers["ask-1"]))
+        /* The same request sealed again is another request. */
+        assertNull(computer.opens(computer.asks(askJson("\"action\":\"list\"")), server.answers["ask-1"]))
+    }
+
+    @Test
+    fun `every grant asks the owner again, and a refused finger sends nothing`() = runTest {
+        val (question, _) = asksFor(first.entry.name)
+        ownerSays = false
+        repeat(2) { assertEquals(AnswerOutcome.OwnerRefused, approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry)))) }
+        assertEquals(AnswerOutcome.OwnerRefused, approver.giveNames(question, entries))
+        val wanted = first.entry.copy(name = "Never saved")
+        assertEquals(AnswerOutcome.OwnerRefused, approver.save(question, "new", null, wanted))
+        assertEquals(4, confirmed.size)
+        assertEquals(0, server.calls)
+        assertEquals(0, vaultServer.commits)
+        assertTrue(history.isEmpty())
+    }
+
+    @Test
+    fun `refusing needs no finger`() = runTest {
+        val (question, stored) = asksFor(first.entry.name)
+        assertEquals(AnswerOutcome.Done, approver.refuse(question))
+        assertTrue(confirmed.isEmpty())
+        assertEquals("""{"kind":"refused"}""", computer.opens(stored, server.answers["ask-1"]).toString())
+        assertEquals(listOf(first.entry.name), history.single().refused)
+        assertFalse(history.single().isGranted)
+    }
+
+    @Test
+    fun `an application that locks while it asks gives nothing`() {
+        val (question, _) = asksFor(first.entry.name)
+        whileAsking = vaultKey::wipe
+        assertThrows(VaultKeyWiped::class.java) {
+            runBlocking { approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry))) }
+        }
+        assertEquals(0, server.calls)
+    }
+
+    @Test
+    fun `a request is answered once, and the second try is not in the history`() = runTest {
+        val (question, _) = asksFor(first.entry.name)
+        approver.refuse(question)
+        assertEquals(AnswerOutcome.Ended, approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry))))
+        assertEquals(1, history.size)
+    }
+
+    @Test
+    fun `a list has names, groups and descriptions, and no value`() = runTest {
+        val (question, stored) = question("\"action\":\"list\"")
+        approver.giveNames(question, entries)
+        val given = items(computer.opens(stored, server.answers["ask-1"]))
+        assertEquals(entries.size, given.size)
+        assertEquals(setOf(setOf("name", "group", "description", "kind")), given.map { it.keys }.toSet())
+    }
+
+    @Test
+    fun `saves by the rules of the vault, then answers`() = runTest {
+        val (question, stored) = question("\"action\":\"list\"")
+        val wanted = VaultEntry("From the computer", EntryKind.Password, EntryValue.of("s3cret"), "demo", "Projects")
+        assertEquals(AnswerOutcome.Done, approver.save(question, "new", null, wanted))
+        assertEquals(wanted, (client.open() as OpenedVault.Ok).entries.single { it.entryId == "new" }.entry)
+        assertEquals("""{"kind":"saved","name":"From the computer"}""", computer.opens(stored, server.answers["ask-1"]).toString())
+        assertFalse(history.toString().contains("s3cret"))
+        /* The answer was lost on the way: pressing again must not add a second entry. */
+        val commits = vaultServer.commits
+        server.answers.clear()
+        assertEquals(AnswerOutcome.Done, approver.save(question, "another-id", null, wanted))
+        assertEquals(commits, vaultServer.commits)
+    }
+
+    @Test
+    fun `an entry that was not saved is not answered as saved`() = runTest {
+        val (question, _) = question("\"action\":\"list\"")
+        val outcome = approver.save(question, "new", null, second.entry.copy(name = first.entry.name))
+        assertTrue(outcome is AnswerOutcome.NotSaved)
+        assertTrue(server.answers.isEmpty())
+    }
+
+    @Test
+    fun `a new computer gets a link key and never the vault key`() = runTest {
+        server.clients += computer.stored(connectedAt = 0)
+        val waiting = InboxReader(Vectors.vaultKey(), Vectors.vaultId) { NOW }.read(server.clients, emptyList(), emptySet()).waiting.single()
+        assertEquals(AnswerOutcome.Done, approver.connect(waiting as Waiting.NewComputer))
+        assertEquals(listOf(Confirming.Connect), confirmed)
+        val received = computer.receives(server.links[computer.clientId])
+        assertTrue(computer.holds(received))
+        assertFalse(received?.sameAs(Vectors.vaultKey()) == true)
+    }
+
+    @Test
+    fun `a key off the curve connects nothing`() = runTest {
+        val waiting = Waiting.NewComputer("client-1", "Bad", NOW, "AAAA", "0000 0000", "0000 0000")
+        assertEquals(AnswerOutcome.BadKey, approver.connect(waiting))
+        assertEquals(0, server.calls)
+    }
+
+    @Test
+    fun `disconnecting asks the owner, turning away does not`() = runTest {
+        server.clients += computer.stored()
+        val connected = Computer(computer.clientId, computer.label, NOW, "0000 0000")
+        assertEquals(AnswerOutcome.Done, approver.disconnect(connected))
+        assertEquals(AnswerOutcome.Ended, approver.disconnect(connected))
+        assertEquals(AnswerOutcome.Done, approver.removeKey("other-device"))
+        assertEquals(List(3) { Confirming.Disconnect }, confirmed)
+        ownerSays = false
+        assertEquals(AnswerOutcome.OwnerRefused, approver.removeKey("third-device"))
+        assertEquals(listOf("other-device"), server.removedKeys)
+    }
+
+    @Test
+    fun `what does not fit is marked, the rest is given`() {
+        val large = first.entry.copy(value = EntryValue(ByteArray(900)))
+        val items = listOf(ReadItem.Given("a", large), ReadItem.Given("b", large), ReadItem.Given("c", second.entry), ReadItem.Refused("d"))
+        val names = fitted(items, max = 2200).items.map { it::class.simpleName }
+        assertEquals(listOf("Given", "TooLarge", "Given", "Refused"), names)
+        assertEquals(items, fitted(items).items)
+    }
+}

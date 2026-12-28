@@ -2,6 +2,7 @@ package com.undeadliner.secret.pairing
 
 import com.undeadliner.secret.crypto.DevicePair
 import com.undeadliner.secret.crypto.fromBase64url
+import com.undeadliner.secret.crypto.shortCodeOf
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.unwrapForDevice
 import com.undeadliner.secret.vault.KIND_DEVICE
@@ -41,11 +42,10 @@ interface RequestingPhone {
 }
 
 private const val MISSES = 3
-private const val PART = 4
 
 /** The first 8 hex digits of the key's SHA-256, for example `ABCD 1234`. */
 fun fingerprintOf(publicKey: ByteArray): String =
-    MessageDigest.getInstance("SHA-256").digest(publicKey).take(PART).joinToString("") { "%02X".format(it) }.chunked(PART).joinToString(" ")
+    shortCodeOf(MessageDigest.getInstance("SHA-256").digest(publicKey))
 
 private class Request(val keyId: String, val pair: DevicePair)
 

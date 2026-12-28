@@ -10,6 +10,8 @@ fun env(name: String): String? = providers.environmentVariable(name).orNull?.tak
 
 fun quoted(text: String): String = "\"$text\""
 
+val repository = "igor-ganov/secret-manager"
+
 android {
     namespace = "com.undeadliner.secret"
     compileSdk = 36
@@ -18,10 +20,12 @@ android {
         applicationId = "com.undeadliner.secret"
         minSdk = 31
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         buildConfigField("String", "SITE", quoted("https://secret.undeadliner.com"))
         buildConfigField("String", "ISSUER", quoted("https://auth.undeadliner.com"))
+        buildConfigField("String", "REPOSITORY", quoted(repository))
+        buildConfigField("String", "RELEASES", quoted("https://api.github.com/repos/$repository/releases?per_page=30"))
         buildConfigField("boolean", "SECURE_WINDOW", "true")
     }
 
@@ -58,6 +62,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "SITE", quoted("http://127.0.0.1:8799"))
             buildConfigField("String", "ISSUER", quoted("http://127.0.0.1:8798"))
+            buildConfigField("String", "RELEASES", quoted("http://127.0.0.1:8799/dev/releases"))
             buildConfigField("boolean", "SECURE_WINDOW", "false")
         }
     }
@@ -105,6 +110,8 @@ dependencies {
     implementation(libs.lifecycle.runtime)
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
+    implementation(libs.unifiedpush.connector)
+    implementation(libs.unifiedpush.fcm)
     implementation(libs.zxing)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

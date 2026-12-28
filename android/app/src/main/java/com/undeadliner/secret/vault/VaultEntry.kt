@@ -94,18 +94,24 @@ private val KNOWN = setOf("name", "kind", "value", "description", "group", "logi
 private val json = Json { ignoreUnknownKeys = true }
 
 /** Absent fields are left out: the other clients do not accept `null`. */
-fun encodeEntry(entry: VaultEntry): ByteArray {
+fun fieldsOf(entry: VaultEntry): JsonObject {
     val known = entry.run { WrittenEntry(name, kind, toBase64url(value.bytes()), description, group, login, address, expires) }
-    return JsonObject(entry.extra.fields + json.encodeToJsonElement(known).jsonObject).toString().encodeToByteArray()
+    return JsonObject(entry.extra.fields + json.encodeToJsonElement(known).jsonObject)
 }
 
-fun decodeEntry(body: ByteArray): VaultEntry? = try {
-    (json.parseToJsonElement(body.decodeToString()) as? JsonObject)?.let { fields ->
-        val extra = ExtraFields(JsonObject(fields - KNOWN))
-        json.decodeFromJsonElement<WrittenEntry>(fields).run {
-            fromBase64url(value)?.let { VaultEntry(name, kind, EntryValue(it), description, group, login, address, expires, extra) }
-        }
+fun entryOf(fields: JsonObject): VaultEntry? = try {
+    val extra = ExtraFields(JsonObject(fields - KNOWN))
+    json.decodeFromJsonElement<WrittenEntry>(fields).run {
+        fromBase64url(value)?.let { VaultEntry(name, kind, EntryValue(it), description, group, login, address, expires, extra) }
     }
+} catch (_: SerializationException) {
+    null
+}
+
+fun encodeEntry(entry: VaultEntry): ByteArray = fieldsOf(entry).toString().encodeToByteArray()
+
+fun decodeEntry(body: ByteArray): VaultEntry? = try {
+    (json.parseToJsonElement(body.decodeToString()) as? JsonObject)?.let(::entryOf)
 } catch (_: SerializationException) {
     null
 }

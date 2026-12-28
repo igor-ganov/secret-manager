@@ -1,6 +1,7 @@
 package com.undeadliner.secret.app
 
 import com.undeadliner.secret.vault.OpenedEntry
+import com.undeadliner.secret.vault.StoredKey
 
 enum class ConnectStep { Choosing, SigningIn, Connecting }
 
@@ -18,7 +19,9 @@ sealed interface AppState {
     data object Starting : AppState
     data class Connect(val step: ConnectStep = ConnectStep.Choosing, val notice: Notice? = null, val asked: Asked? = null) : AppState
     data class Locked(val isBusy: Boolean = false, val notice: Notice? = null) : AppState
-    data class Open(val entries: List<OpenedEntry>, val sync: Sync, val syncedAt: Long) : AppState {
+
+    /** [devices] are the others that open the vault: neither this phone nor the recovery key is among them. */
+    data class Open(val entries: List<OpenedEntry>, val devices: List<StoredKey>, val sync: Sync, val syncedAt: Long) : AppState {
         val canEdit: Boolean get() = sync !is Sync.Stale
     }
 }

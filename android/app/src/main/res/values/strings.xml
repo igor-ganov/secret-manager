@@ -148,4 +148,97 @@
     <string name="notice_too_large">This entry is too large. Shorten it or put it into two entries.</string>
     <string name="notice_not_stored">The server took the change but did not show it back. Refresh the vault and check the entry before you rely on it.</string>
     <string name="notice_not_saved">Not saved.</string>
+
+    <string name="channel_requests">Requests of computers</string>
+    <string name="push_title">A computer is asking for access</string>
+    <string name="push_text">Open the vault to see the request.</string>
+    <string name="confirm_grant">Give the entries to the computer</string>
+    <string name="confirm_save">Save the entry from the computer</string>
+    <string name="confirm_connect">Connect the computer</string>
+    <string name="confirm_disconnect">Disconnect the device</string>
+
+    <string name="requests">Requests</string>
+    <string name="requests_show">Show</string>
+    <string name="requests_none">Nothing waits for you</string>
+    <string name="requests_none_text">When a computer asks for a password, the request appears here.</string>
+    <string name="history">Answered</string>
+    <string name="wants_connect">New computer</string>
+    <string name="wants_list">Names of all entries</string>
+    <string name="wants_save">Save “%1$s”</string>
+    <string name="wants_unreadable">Request that does not open</string>
+    <string name="field_computer">Computer</string>
+    <string name="field_program">Program</string>
+    <string name="field_reason">Why</string>
+    <string name="field_time">Asked</string>
+    <string name="request_read_title">Asked entries</string>
+    <string name="request_no_match">No entry has exactly this name.</string>
+    <string name="request_choose">Choose an entry</string>
+    <string name="request_choose_other">Choose another one</string>
+    <string name="request_instead">Will give “%1$s”</string>
+    <string name="requests_one">Request</string>
+    <string name="request_asked_name">The computer asks for</string>
+    <string name="request_list_text">The computer will see the name, group and description of every entry. It will not see any value.</string>
+    <string name="request_unreadable_text">It is damaged, older than a day, or the server has changed the name of the computer. It can only be refused.</string>
+    <string name="request_new_entry">A new entry will be added.</string>
+    <string name="request_replaces">An existing entry will be changed. What is not listed here stays.</string>
+    <string name="request_same">The vault already holds exactly this entry.</string>
+    <string name="request_value_new">Hidden, will be added</string>
+    <string name="request_value_replaced">Hidden, will replace the current value</string>
+    <string name="request_before">Before: %1$s</string>
+    <string name="allow">Allow</string>
+    <string name="allow_some">Allow %1$d of %2$d</string>
+    <string name="allow_save">Allow saving</string>
+    <string name="refuse">Refuse</string>
+    <string name="answering">Sending the answer</string>
+    <string name="computer_code">Code of the computer</string>
+    <string name="computer_code_hint">Compare it with the code on the screen of the computer. If they differ, refuse.</string>
+    <string name="computer_may">It will be able to ask. Every password it asks for still waits for your finger.</string>
+    <string name="connect_computer">Connect</string>
+    <string name="connected_title">The computer is connected</string>
+    <string name="connected_code">Code of the connection</string>
+    <string name="connected_hint">The computer shows the same code now. If it shows another one, disconnect it.</string>
+    <string name="connected_same">The codes match</string>
+    <string name="connected_differs">The codes differ, disconnect</string>
+    <string name="answered_given">Given: %1$s</string>
+    <string name="answered_refused">Not given: %1$s</string>
+    <string name="answered_list">Names of the entries given</string>
+    <string name="answered_saved">Saved: %1$s</string>
+    <string name="answered_connected">Connected</string>
+    <string name="answered_no">Refused</string>
+
+    <string name="notify_title">Notifications</string>
+    <string name="notify_ask">Show a notification when a computer asks? It says nothing about what is asked.</string>
+    <string name="notify_allow">Turn on</string>
+    <string name="notify_on">On. A request comes within seconds, also when the application is closed.</string>
+    <string name="notify_forbidden">The phone does not let the application show notifications. Requests appear only while it is open.</string>
+    <string name="notify_working">Turning on…</string>
+    <string name="notify_no_play">This phone has no Google Play services. Requests appear only while the application is open.</string>
+    <string name="notify_no_key">The server sends no notifications yet. Requests appear only while the application is open.</string>
+    <string name="notify_failed">Could not turn on. Requests appear only while the application is open; the next start tries again.</string>
+
+    <string name="computers">Connected computers</string>
+    <string name="computers_none">None. Run “secret vault connect” on a computer.</string>
+    <string name="computers_code">Code of the connection: %1$s</string>
+    <string name="devices">Other devices that open the vault</string>
+    <string name="devices_text">Each of them holds the key of the whole vault.</string>
+    <string name="devices_none">None.</string>
+    <string name="remove_device">Disconnect %1$s</string>
+    <string name="remove_title">Disconnect “%1$s”?</string>
+    <string name="remove_computer_text">It will not be able to ask any more, and its open requests go away. What it was given before stays with it.</string>
+    <string name="remove_device_text">It will not open the vault from the server any more. If it was lost or stolen, change your passwords as well: it may keep a copy of them.</string>
+
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_open">Open the page</string>
+
+    <string name="notice_not_confirmed">Not confirmed. Nothing was changed.</string>
+    <string name="notice_request_ended">This request is no longer open.</string>
+    <string name="notice_bad_computer_key">The key of this computer is damaged. Refuse, and connect it again.</string>
+    <plurals name="banner_requests">
+        <item quantity="one">%d request waits for you</item>
+        <item quantity="other">%d requests wait for you</item>
+    </plurals>
+    <plurals name="wants_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
 </resources>

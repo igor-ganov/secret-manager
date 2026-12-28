@@ -3,6 +3,7 @@ package com.undeadliner.secret.device
 import android.content.Context
 import android.util.AtomicFile
 import com.undeadliner.secret.pairing.ConnectedDevice
+import com.undeadliner.secret.push.PushIdStore
 import com.undeadliner.secret.signin.TokenStore
 import com.undeadliner.secret.vault.RemoteVault
 import com.undeadliner.secret.vault.SeenRevision
@@ -39,7 +40,17 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
 
     suspend fun saveAnswer(vault: RemoteVault): Unit = writeJson(ANSWER, KeptAnswer(now(), vault))
 
-    suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER).forEach { remove(it) }
+    suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER, HISTORY).forEach { remove(it) }
+
+    /** The answered requests, sealed by the vault key. */
+    suspend fun history(): ByteArray? = read(HISTORY)
+
+    suspend fun saveHistory(sealed: ByteArray): Unit = write(HISTORY, sealed)
+
+    val pushIds: PushIdStore = object : PushIdStore {
+        override suspend fun get(): String? = read(PUSH)?.decodeToString()
+        override suspend fun set(pushId: String?): Unit = if (pushId == null) remove(PUSH) else write(PUSH, pushId.encodeToByteArray())
+    }
 
     /** The request for access that a computer has not answered yet. */
     suspend fun pending(): String? = read(PENDING)?.decodeToString()
@@ -101,6 +112,8 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
         const val ANSWER = "answer.json"
         const val SESSION = "session"
         const val PENDING = "pending"
+        const val HISTORY = "history"
+        const val PUSH = "push"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

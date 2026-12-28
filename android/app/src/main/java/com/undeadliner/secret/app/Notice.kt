@@ -8,6 +8,7 @@ import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.Refusal
 import com.undeadliner.secret.vault.SignInNeeded
 import com.undeadliner.secret.vault.StopReason
+import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.VaultHttpError
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -21,6 +22,7 @@ enum class Notice {
     NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, NotForThisPhone, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
+    NotConfirmed, RequestEnded, BadComputerKey,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */
@@ -37,6 +39,15 @@ fun noticeOf(why: StopReason): Notice = when (why) {
     StopReason.NameTaken -> Notice.NameTaken
     StopReason.Gone -> Notice.Gone
     StopReason.TooLarge -> Notice.TooLarge
+}
+
+/** `null` when the change is saved. */
+fun noticeOf(outcome: UpdateOutcome): Notice? = when (outcome) {
+    is UpdateOutcome.Saved -> null
+    is UpdateOutcome.Stopped -> noticeOf(outcome.why)
+    is UpdateOutcome.Refused -> noticeOf(outcome.why)
+    UpdateOutcome.Busy -> Notice.Busy
+    UpdateOutcome.NotVerified -> Notice.NotStored
 }
 
 fun noticeOf(why: ConnectFailure): Notice = when (why) {

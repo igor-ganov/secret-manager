@@ -16,8 +16,11 @@ interface DevicePair {
 private fun secretOf(shared: ByteArray, sender: ByteArray, receiver: ByteArray): ByteArray =
     MessageDigest.getInstance("SHA-256").digest(shared + sender + receiver).also { shared.fill(0) }
 
-/** Layout: the one-time public key of the wrapping side, then the wrapped key. `null` for a key off the curve. */
-fun wrapForDevice(vaultId: String, devicePublicKey: ByteArray, vaultKey: VaultKey): ByteArray? {
+/**
+ * Layout: the one-time public key of the wrapping side, then the wrapped key. `null` for a key off the curve. [kind] says
+ * what the key is for: the vault key of a device, or the link key of a computer.
+ */
+fun wrapForDevice(vaultId: String, devicePublicKey: ByteArray, vaultKey: VaultKey, kind: WrappingKind = WrappingKind.Device): ByteArray? {
     val receiver = publicKeyOf(devicePublicKey) ?: return null
     val oneTime = oneTimePair()
     val sender = pointOf(oneTime.public)
@@ -27,15 +30,15 @@ fun wrapForDevice(vaultId: String, devicePublicKey: ByteArray, vaultKey: VaultKe
         generateSecret()
     }
     val secret = secretOf(shared, sender, devicePublicKey)
-    return sender + wrapVaultKey(WrappingSecret(WrappingKind.Device, vaultId, secret), vaultKey)
+    return sender + wrapVaultKey(WrappingSecret(kind, vaultId, secret), vaultKey)
 }
 
-fun unwrapForDevice(vaultId: String, device: DevicePair, wrapped: ByteArray): VaultKey? {
+fun unwrapForDevice(vaultId: String, device: DevicePair, wrapped: ByteArray, kind: WrappingKind = WrappingKind.Device): VaultKey? {
     if (wrapped.size <= PUBLIC_KEY_BYTES) {
         return null
     }
     val senderRaw = wrapped.copyOf(PUBLIC_KEY_BYTES)
     val sender = publicKeyOf(senderRaw) ?: return null
     val secret = secretOf(device.agree(sender), senderRaw, device.publicKey)
-    return unwrapVaultKey(WrappingSecret(WrappingKind.Device, vaultId, secret), wrapped.copyOfRange(PUBLIC_KEY_BYTES, wrapped.size))
+    return unwrapVaultKey(WrappingSecret(kind, vaultId, secret), wrapped.copyOfRange(PUBLIC_KEY_BYTES, wrapped.size))
 }
