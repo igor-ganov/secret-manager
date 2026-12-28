@@ -34,6 +34,7 @@ export type ApprovalStore = {
   readonly addAsk: (vaultId: string, ask: NewAsk) => Promise<'ok' | 'not-connected' | 'taken' | 'full'>;
   /* Oldest first. The largest are left out while all together are too large for one answer. */
   readonly listOpenAsks: (vaultId: string) => Promise<readonly StoredAsk[]>;
+  readonly vaultsWithOpenAsks: () => Promise<readonly string[]>;
   readonly findAsk: (vaultId: string, requestId: string) => Promise<AskState | undefined>;
   /* Once: afterwards the ask is not open any more. */
   readonly answer: (vaultId: string, requestId: string, answer: string) => Promise<'ok' | 'not-open' | 'full'>;
