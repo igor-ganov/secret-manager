@@ -1,13 +1,15 @@
 package com.undeadliner.secret
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.undeadliner.secret.app.AppModel
@@ -16,6 +18,7 @@ import com.undeadliner.secret.app.SecretApplication
 import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.ui.SecretApp
 import com.undeadliner.secret.ui.SecretTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val graph: Graph by lazy { (application as SecretApplication).graph }
@@ -23,15 +26,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (BuildConfig.SECURE_WINDOW) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        protectScreen()
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             followNotification(intent)
         }
         setContent {
             SecretTheme { SecretApp(model, graph) }
+        }
+    }
+
+    /** The list of recent applications never shows the vault; screenshots are the owner's choice. */
+    private fun protectScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+        secure(graph.settings.blocksScreenshots.value)
+        lifecycleScope.launch { graph.settings.blocksScreenshots.collect(::secure) }
+    }
+
+    private fun secure(isOn: Boolean): Unit = window.setFlags(if (isOn) FLAG_SECURE else 0, FLAG_SECURE)
+
+    /** Android 12 takes the picture for that list on leaving, and only a secure window keeps it empty. */
+    private fun hideFromOldRecents(isHidden: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            secure(isHidden || graph.settings.blocksScreenshots.value)
         }
     }
 
@@ -54,6 +73,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideFromOldRecents(false)
         if (hasWindowFocus()) {
             graph.front.focused(this)
         }
@@ -68,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         graph.front.paused(this)
+        hideFromOldRecents(true)
         super.onPause()
     }
 

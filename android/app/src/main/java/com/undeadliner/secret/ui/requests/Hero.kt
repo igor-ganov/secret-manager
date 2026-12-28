@@ -1,6 +1,7 @@
 package com.undeadliner.secret.ui.requests
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -144,4 +147,14 @@ fun QuietLine(program: String?, at: Long) {
 @Composable
 fun ColumnScope.PageHero(entrance: Entrance, @DrawableRes badge: Int, stage: Stage, isAlarming: Boolean = false) {
     ComputerHero(badge, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp).entering(entrance, 0), stage, isAlarming)
+}
+
+/** Something is on its way; TalkBack hears what. */
+@Composable
+fun Looking(@StringRes what: Int) {
+    val label = stringResource(what)
+    Column(Modifier.fillMaxWidth().padding(top = 72.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(48.dp).semantics { contentDescription = label })
+        Text(label, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

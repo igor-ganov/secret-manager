@@ -66,8 +66,8 @@ class FrontActivity(private val context: Context) {
 
     fun isOnScreen(): Boolean = front.value != null
 
-    /** Opening the vault. */
-    suspend fun askOwner(): Boolean = ask(R.string.unlock_title, isDeliberate = false)
+    /** Opening the vault. [isDeliberate]: the unlock will also stand for an answer, so a face alone is not enough. */
+    suspend fun askOwner(isDeliberate: Boolean = false): Boolean = ask(R.string.unlock_title, isDeliberate)
 
     /** Something is given away: a face that only happens to be in front of the phone must not be enough. */
     suspend fun askOwner(what: Confirming, about: String): Boolean = ask(titleOf(what), isDeliberate = true, about)

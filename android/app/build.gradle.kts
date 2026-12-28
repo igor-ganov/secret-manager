@@ -26,7 +26,6 @@ android {
         buildConfigField("String", "ISSUER", quoted("https://auth.undeadliner.com"))
         buildConfigField("String", "REPOSITORY", quoted(repository))
         buildConfigField("String", "RELEASES", quoted("https://api.github.com/repos/$repository/releases?per_page=30"))
-        buildConfigField("boolean", "SECURE_WINDOW", "true")
     }
 
     androidResources {
@@ -63,7 +62,6 @@ android {
             buildConfigField("String", "SITE", quoted("http://127.0.0.1:8799"))
             buildConfigField("String", "ISSUER", quoted("http://127.0.0.1:8798"))
             buildConfigField("String", "RELEASES", quoted("http://127.0.0.1:8799/dev/releases"))
-            buildConfigField("boolean", "SECURE_WINDOW", "false")
         }
     }
 

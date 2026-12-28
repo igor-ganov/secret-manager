@@ -34,10 +34,18 @@ data class Inbox(
     val computers: List<Computer> = emptyList(),
     val history: List<Answered> = emptyList(),
     val notice: Notice? = null,
+    /** The server has answered at least once since the unlock. */
+    val isLoaded: Boolean = false,
 ) {
-    /** A computer without its link is news: there is nothing to answer. */
-    val toAnswer: Int get() = waiting.count { it !is Waiting.NewComputer }
+    val toAnswer: Int get() = waiting.size
+    val newestFirst: List<Waiting> get() = waiting.sortedByDescending(Waiting::since)
+
+    /** The one thing that waits: it is opened without a stop at the list. */
+    val only: Waiting? get() = waiting.singleOrNull()
 }
+
+/** Asks the owner; an unlock a moment ago may be the answer. */
+typealias AskOwner = suspend (what: Confirming, about: String) -> Boolean
 
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
@@ -46,6 +54,7 @@ class RequestDesk(
     private val graph: Graph,
     private val session: OpenSession,
     private val scope: CoroutineScope,
+    private val askOwner: AskOwner,
     private val saveEntries: SaveEntries,
 ) {
     private val vaultId = session.device.vaultId
@@ -59,7 +68,7 @@ class RequestDesk(
     val inbox: StateFlow<Inbox> = current.asStateFlow()
 
     private val phone = object : ApprovingPhone {
-        override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner(what, about) }
+        override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { askOwner(what, about) }
 
         /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {
@@ -103,7 +112,7 @@ class RequestDesk(
     private suspend fun look(): Inbox {
         val history = history()
         val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
-        return Inbox(opened.waiting, opened.computers, history)
+        return Inbox(opened.waiting, opened.computers, history, isLoaded = true)
     }
 
     private suspend fun history(): List<Answered> {

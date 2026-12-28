@@ -43,10 +43,10 @@ private val LIST_ICON = 48.dp
 
 /** What waits for an answer, and what has been answered. */
 @Composable
-fun RequestsScreen(inbox: Inbox, entries: List<OpenedEntry>, notice: AskNotice, onOpen: (String) -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
+fun RequestsScreen(inbox: Inbox, entries: List<OpenedEntry>, isLooking: Boolean, notice: AskNotice, onOpen: (String) -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
     val isAllowed = rememberIsAllowed(notice)
     val entrance = rememberEntrance()
-    val waiting = inbox.waiting.sortedBy { it is Waiting.NewComputer }
+    val waiting = inbox.newestFirst
     Page(stringResource(R.string.requests), onBack) { inner ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -64,7 +64,7 @@ fun RequestsScreen(inbox: Inbox, entries: List<OpenedEntry>, notice: AskNotice, 
                 item(key = "allow") { Box(Modifier.padding(bottom = 12.dp)) { NotificationOffer(notice) } }
             }
             if (waiting.isEmpty() && inbox.notice == null) {
-                item(key = "none") { NothingWaits(entrance, hasHistory = inbox.history.isNotEmpty()) }
+                item(key = "none") { if (isLooking) Looking(R.string.requests_looking) else NothingWaits(entrance, hasHistory = inbox.history.isNotEmpty()) }
             }
             itemsIndexed(waiting, key = { _, it -> "${it::class.simpleName} ${it.id}" }) { at, one ->
                 WaitingRow(one, entries, dockedShape(at, waiting.size), Modifier.animateItem().padding(bottom = DOCK_GAP).entering(entrance, at), onOpen)

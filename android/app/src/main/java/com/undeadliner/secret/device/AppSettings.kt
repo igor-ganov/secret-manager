@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private const val LOCK_AFTER = "lock_after_seconds"
+private const val BLOCK_SCREENSHOTS = "block_screenshots"
 private const val DEFAULT_SECONDS = 60
 
 class AppSettings(context: Context) {
@@ -18,6 +19,15 @@ class AppSettings(context: Context) {
     fun lockAfter(choice: Int) {
         seconds.value = choice
         stored.edit { putInt(LOCK_AFTER, choice) }
+    }
+
+    private val isBlocking = MutableStateFlow(stored.getBoolean(BLOCK_SCREENSHOTS, false))
+
+    val blocksScreenshots: StateFlow<Boolean> = isBlocking.asStateFlow()
+
+    fun blockScreenshots(isOn: Boolean) {
+        isBlocking.value = isOn
+        stored.edit { putBoolean(BLOCK_SCREENSHOTS, isOn) }
     }
 
     companion object {

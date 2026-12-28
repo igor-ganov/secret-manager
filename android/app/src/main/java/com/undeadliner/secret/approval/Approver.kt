@@ -24,7 +24,7 @@ enum class Confirming { Grant, GrantNames, Save, Connect, Disconnect }
 /** What answering needs from the phone and the vault. */
 interface ApprovingPhone {
     /**
-     * A new fingerprint or screen lock every time, however short ago the last one was (AP-3.4). [about] is shown in the question:
+     * A new fingerprint or screen lock; only an unlock on the way to a request may stand for one of them (AP-3.4). [about] is shown in the question:
      * who gets what. It is asked in the coroutine of the screen, so leaving the screen takes the question away.
      */
     suspend fun confirm(what: Confirming, about: String): Boolean

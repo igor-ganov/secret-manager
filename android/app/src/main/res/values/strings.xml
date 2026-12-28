@@ -150,8 +150,8 @@
     <string name="notice_not_saved">Not saved.</string>
 
     <string name="channel_requests">Requests of computers</string>
-    <string name="push_title">A computer is asking for access</string>
-    <string name="push_text">Open the vault to see the request.</string>
+    <string name="push_title">A computer is asking</string>
+    <string name="push_text">Touch to answer.</string>
     <string name="confirm_grant">Give the entries to the computer</string>
     <string name="confirm_save">Save the entry from the computer</string>
     <string name="confirm_connect">Connect the computer</string>
@@ -276,4 +276,7 @@
         <item quantity="one">%1$s asks for %2$d entry</item>
         <item quantity="other">%1$s asks for %2$d entries</item>
     </plurals>
+    <string name="block_screenshots">Block screenshots</string>
+    <string name="block_screenshots_text">The list of recent applications hides the vault in any case.</string>
+    <string name="requests_looking">Looking for requests</string>
 </resources>

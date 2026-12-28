@@ -154,8 +154,8 @@
     <string name="notice_not_saved">Не сохранено.</string>
 
     <string name="channel_requests">Запросы компьютеров</string>
-    <string name="push_title">Компьютер просит доступ</string>
-    <string name="push_text">Откройте хранилище, чтобы посмотреть запрос.</string>
+    <string name="push_title">Компьютер ждёт ответа</string>
+    <string name="push_text">Нажмите, чтобы ответить.</string>
     <string name="confirm_grant">Отдать записи компьютеру</string>
     <string name="confirm_save">Сохранить запись с компьютера</string>
     <string name="confirm_connect">Подключить компьютер</string>
@@ -288,4 +288,7 @@
         <item quantity="many">%1$s просит %2$d записей</item>
         <item quantity="other">%1$s просит %2$d записи</item>
     </plurals>
+    <string name="block_screenshots">Запретить снимки экрана</string>
+    <string name="block_screenshots_text">В списке недавних приложений хранилище скрыто в любом случае.</string>
+    <string name="requests_looking">Загрузка запросов</string>
 </resources>

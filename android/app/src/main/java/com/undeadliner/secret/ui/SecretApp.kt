@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.AppModel
 import com.undeadliner.secret.app.AppState
+import com.undeadliner.secret.app.Call
 import com.undeadliner.secret.app.Graph
 import com.undeadliner.secret.app.Inbox
 import com.undeadliner.secret.approval.ConnectLink
@@ -68,13 +69,19 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
     val filter = rememberListFilter()
     val desk by model.desk.collectAsStateWithLifecycle()
     val inbox = desk?.inbox?.collectAsStateWithLifecycle()?.value ?: Inbox()
-    val isCalled by model.isCalled.collectAsStateWithLifecycle()
+    val call by model.call.collectAsStateWithLifecycle()
     val newer by graph.updates.version.collectAsStateWithLifecycle()
     /* A half-written entry is not thrown away for a notification: the requests come after it. */
-    LaunchedEffect(isCalled, route) {
-        if (isCalled && route !is Route.Edit) route = Route.Requests
-        if (route is Route.Requests) model.requestsSeen()
+    LaunchedEffect(call, route is Route.Edit) {
+        if (call != Call.None && route !is Route.Edit) {
+            route = desk?.inbox?.value?.only?.takeIf { call == Call.Ready }?.let(Route::Request) ?: Route.Requests
+            if (call == Call.Ready) model.requestsSeen()
+        }
     }
+    val isAtRequests = route is Route.Requests || route is Route.Request
+    LaunchedEffect(isAtRequests) { model.atRequests(isAtRequests) }
+    /* One request needs no list to choose from. */
+    val toRequests = { route = inbox.only?.let(Route::Request) ?: Route.Requests }
     BackHandler(enabled = route is Route.Settings || route is Route.Entry || route is Route.Requests) { route = Route.Entries }
     BackHandler(enabled = route is Route.Request) { route = Route.Requests }
     if (link != null && route !is Route.Edit) {
@@ -96,12 +103,13 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
             onAdd = { route = Route.Edit(null) },
             onSettings = { route = Route.Settings },
             waiting = inbox.toAnswer,
-            onRequests = { route = Route.Requests },
+            onRequests = toRequests,
             news = { UpdateBanner(newer, Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp)) },
         )
         Route.Requests -> RequestsScreen(
             inbox = inbox,
             entries = state.entries,
+            isLooking = call == Call.Looking || !inbox.isLoaded,
             notice = graph.notice,
             onSignIn = model::signInAgain,
             onOpen = { id -> inbox.waiting.find { it.id == id }?.let { route = Route.Request(it) } },
@@ -111,7 +119,7 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
         Route.Settings -> SettingsScreen(
             settings = graph.settings,
             waiting = inbox.toAnswer,
-            onRequests = { route = Route.Requests },
+            onRequests = toRequests,
             onBack = { route = Route.Entries },
             onDisconnect = model::disconnect,
             news = { UpdateBanner(newer) },
