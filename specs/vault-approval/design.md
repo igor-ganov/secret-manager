@@ -80,11 +80,16 @@ code = the first 6 bytes of T as a big-endian number, modulo 1,000,000, six digi
 - Why the code can be short: whoever stands in between has to show each side a key of their own, and gets a different
   transcript on each side. They would have to find values that give the same six digits. But the phone sees Nc only after
   Pp and Np are fixed, and the computer has fixed Nc by the commitment before it sees Np. So there is nothing to search
-  through, only one guess in a million for each time the owner compares.
+  through, only one guess in a million for each opening of the screen.
+- **At most 3 openings without a nonce.** Somebody in between learns the phone's code as soon as Np is there, and may hold Nc back
+  when his code does not fit, hoping for another opening. So every opening is a guess. The phone counts them for each
+  request, keeps the count over a restart, and after 3 openings to which no nonce came it refuses the request
+  (`DELETE /clients/:id`) and says so. The computer then has to ask anew.
 - **One meeting for one opening of the screen.** The phone never makes a new Pp or Np by itself; a repeated attempt sends the
   same values. Otherwise a server could answer with errors until a code fits. A new opening may replace a meeting as long
   as Nc has not been put; afterwards only a new request of the computer helps.
-- The computer puts Nc for one meeting only. If it is later shown another one, somebody stands in between, or the phone was
+- The computer puts Nc for one meeting only, also when `connect` runs twice at once: the meeting is written under the lock of the
+  password store, never replaced, and read back before Nc goes out. If it is later shown another one, somebody stands in between, or the phone was
   opened a second time at that very moment: the request is dead, the console says so, removes it and ends with 1.
 - A wrong commitment on the phone means the same: it shows no code and offers only to refuse.
 - `seenAt` is the time the computer looked last. The phone compares it with `now` of the same answer and says after 30 seconds
@@ -98,8 +103,11 @@ code = the first 6 bytes of T as a big-endian number, modulo 1,000,000, six digi
 What is left: the code protects the side where the owner looks, the phone. It keeps LK from everybody but the computer that
 shows the same code. It does not protect the computer from somebody with a sign-in of the owner, or the server, who answers it in
 place of the phone: the computer shows a code that no phone shows, and is given a link key of the attacker, who can then read
-what it asks and saves, but nothing of the vault. The console therefore prints the code before it keeps the link, and an
-assistant passes it on to the owner. If the phone shows no such code, the computer has to be connected anew. This ends when
+what it asks and saves, but nothing of the vault. He can also answer in the owner's place: give false values, or say "saved"
+to an entry that never reached the vault, while the console reports success. The console therefore prints the code before it keeps the link, and an
+assistant passes it on to the owner. If the phone shows no such code, `connect --cancel` drops the
+connection, here and on the server, also when a link was kept already. The phone keeps the client ids and keys of the computers that
+it confirmed itself, and marks every other connected one as never confirmed here. This ends when
 computers get tokens of their own (§4).
 
 ## 4. Server
@@ -187,6 +195,7 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 - The link is read back from the password store before the private key and Nc are deleted.
 - `connect` names the computer after its model where the system tells it, else after its host name; `--name` gives another.
   While it waits it looks every 3 seconds for the first hour, because the owner is standing there, and every 10 after.
+- `--cancel` ends a waiting connection and a kept one: first on the server, then here.
 - The code is printed as soon as the meeting is known, before a link is kept, and again on every later run.
 - A computer whose link the server does not know any more forgets it and connects anew.
 - `give-up-key` refuses while no other device can open the vault. It also removes a key of which this computer does not know

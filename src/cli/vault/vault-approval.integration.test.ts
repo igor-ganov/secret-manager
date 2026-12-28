@@ -56,7 +56,8 @@ const build = async () => {
   );
   const app = createAppRequestHandler({ api: async () => new Response(), links: async () => new Response(), vault: vault?.handle });
   handler.serve = (request) => app(request);
-  cleaning.push(() => web.stop(true), stop, () => rm(folder, { recursive: true, force: true }));
+  /* Closed at once, but not waited for: a request of a killed program never ends. */
+  cleaning.push(async () => void web.stop(true), stop, () => rm(folder, { recursive: true, force: true }));
 
   const openBrowser = async (url: string): Promise<boolean> => (await fetch(issuer.authorize(url))).ok;
 
@@ -336,6 +337,137 @@ describe('connecting a computer (AP-1)', () => {
     expect(await mine.keychain.get(`link ${site}`)).toBeUndefined();
   });
 
+  /* Two programs of one computer: they share the password store. `hold` stops the
+     next matching request of whoever sends it, before or after the server has seen it. */
+  const twoRuns = async () => {
+    const world = await between();
+    const other = await world.computer('laptop', world.mine.keychain);
+    const { serve } = world.handler;
+    const nonces: string[] = [];
+    const hold = (method: string, end: string, when: 'before' | 'after') => {
+      const [reached, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      let isHeld = false;
+      world.handler.serve = async (request) => {
+        if (request.url.endsWith('/nonce')) {
+          nonces.push(request.url);
+        }
+        if (isHeld || request.method !== method || !request.url.endsWith(end)) {
+          return serve(request);
+        }
+        isHeld = true;
+        const early = when === 'after' ? await serve(request) : undefined;
+        reached.resolve();
+        await release.promise;
+        return early ?? serve(request);
+      };
+      return { reached: reached.promise, release: release.resolve };
+    };
+    return { ...world, other, hold, nonces };
+  };
+
+  test('two runs at once: the nonce goes out for one meeting only', async () => {
+    const { phone, mine, other, clientId, change, hold, nonces, site } = await twoRuns();
+    const { reached, release } = hold('GET', `/clients/${clientId}`, 'before');
+    const late = other.run(['connect', '--no-wait']);
+    await reached;
+    await phone.openComputer(clientId);
+    expect(await mine.run(['connect', '--no-wait'])).toBe(4);
+    const theirs = await someMeeting();
+    change('phone_key', theirs.phoneKey);
+    change('phone_nonce', theirs.phoneNonce);
+    change('nonce', '');
+    release();
+    expect(await late).toBe(1);
+    expect(other.err.join()).toContain('answered twice');
+    expect(nonces).toHaveLength(1);
+    expect([await phone.computers(), await mine.keychain.get(`new link ${site}`)]).toEqual([[], undefined]);
+  });
+
+  test('two runs at once with one owner: both show the same code and both end connected', async () => {
+    const { phone, mine, other, codeOf } = await twoRuns();
+    const codes: (string | undefined)[] = [];
+    /* One owner with one phone: both programs wait for the same next step of his. */
+    let last: Promise<unknown> = Promise.resolve();
+    const owner = () => {
+      last = last.then(() => phone.connectStep((code) => {
+        codes.push(codeOf(mine), codeOf(other));
+        return code === codeOf(mine) && code === codeOf(other);
+      }));
+      return last;
+    };
+    expect(await Promise.all([mine.run(['connect'], owner), other.run(['connect'], owner)])).toEqual([0, 0]);
+    expect(new Set(codes.filter((code) => code !== undefined)).size).toBe(1);
+    expect((await phone.computers()).filter(({ connectedAt }) => connectedAt > 0)).toHaveLength(1);
+  });
+
+  test('--cancel while another run has the link in its hands: nothing is kept', async () => {
+    const { phone, mine, other, clientId, hold, site } = await twoRuns();
+    const screen = await phone.openComputer(clientId);
+    await mine.run(['connect', '--no-wait']);
+    await screen.confirm();
+    const { reached, release } = hold('GET', `/clients/${clientId}`, 'after');
+    const late = other.run(['connect', '--no-wait']);
+    await reached;
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    release();
+    expect(await late).toBe(1);
+    expect(other.err.join()).toContain('dropped');
+    expect([await mine.keychain.get(`link ${site}`), await mine.keychain.get(`new link ${site}`), await phone.computers()]).toEqual([undefined, undefined, []]);
+  });
+
+  test('--cancel while another run sends its request: neither side keeps it', async () => {
+    const { phone, mine, other, hold, site } = await twoRuns();
+    await mine.run(['connect', '--cancel']);
+    const { reached, release } = hold('POST', '/clients', 'before');
+    const late = other.run(['connect', '--no-wait']);
+    await reached;
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    release();
+    expect(await late).toBe(1);
+    expect([await mine.keychain.get(`new link ${site}`), await phone.computers()]).toEqual([undefined, []]);
+  });
+
+  test('a run that was replaced by one with another name leaves the new one alone', async () => {
+    const { phone, mine, other, clientId, hold, site } = await twoRuns();
+    await phone.openComputer(clientId);
+    const { reached, release } = hold('GET', `/clients/${clientId}`, 'after');
+    const late = other.run(['connect', '--no-wait']);
+    await reached;
+    expect(await mine.run(['connect', '--name', 'Work', '--no-wait'])).toBe(4);
+    const kept = await mine.keychain.get(`new link ${site}`);
+    release();
+    expect(await late).toBe(1);
+    expect(await mine.keychain.get(`new link ${site}`)).toBe(kept ?? '');
+    expect((await phone.computers()).map(({ label }) => label)).toEqual(['Work']);
+  });
+
+  test('a password store that does not keep the meeting: the nonce stays here', async () => {
+    const { phone, computer } = await build();
+    const base = createMemoryKeychain();
+    const state = { isDeaf: false };
+    const mine = await computer('laptop', { ...base, set: async (name, value) => (state.isDeaf && name.startsWith('new link') ? undefined : base.set(name, value)) });
+    await mine.run(['connect', '--no-wait']);
+    const [{ clientId } = { clientId: '' }] = await phone.waitingComputers();
+    await phone.openComputer(clientId);
+    state.isDeaf = true;
+    expect(await mine.run(['connect', '--no-wait'])).toBe(1);
+    expect(mine.err.join()).toContain('did not keep');
+    expect((await phone.waitingComputers())[0]?.nonce).toBe('');
+  });
+
+  test('somebody with the sign-in completed the computer: after the wrong code --cancel leaves nothing', async () => {
+    const { phone, mine, clientId, confirming, site } = await between();
+    /* What a phone can do, a token holder can do with a key of his own. */
+    const theirs = await phone.openComputer(clientId);
+    await mine.run(['connect', '--no-wait']);
+    expect(await theirs.confirm()).toBe('connected');
+    expect(await mine.run(['connect'])).toBe(0);
+    expect(await mine.keychain.get(`link ${site}`)).toBeDefined();
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    expect([await mine.keychain.get(`link ${site}`), await mine.keychain.get(`new link ${site}`), await phone.computers()]).toEqual([undefined, undefined, []]);
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
+  });
+
   test('--cancel drops the connection on both sides, and says when the server could not be told', async () => {
     const { phone, computer, confirming, handler, site } = await build();
     const mine = await computer();
@@ -349,8 +481,10 @@ describe('connecting a computer (AP-1)', () => {
     expect(await mine.run(['connect', '--cancel'])).toBe(0);
     expect([await phone.computers(), await mine.keychain.get(`new link ${site}`)]).toEqual([[], undefined]);
     expect(await mine.run(['connect'], confirming(mine))).toBe(0);
-    expect(await mine.run(['connect', '--cancel'])).toBe(0);
     expect(await phone.computers()).toHaveLength(1);
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    expect(mine.out.join()).toContain('not connected any more');
+    expect([await phone.computers(), await mine.keychain.get(`link ${site}`)]).toEqual([[], undefined]);
     expect(await mine.run(['connect', '--cancel', '--no-wait'])).toBe(64);
   });
 
@@ -685,7 +819,9 @@ describe('what goes wrong', () => {
     await phone.grant();
     const stored = before + everythingStored();
     const encoded = (text: string) => [text, btoa(text).slice(0, 6)];
-    for (const word of ['mail', 'deploy key', 'to test the release', 'assistant', 'hunter2'].flatMap(encoded)) {
+    /* Alone: four letters turn up inside random base64 now and then. */
+    expect(stored).not.toMatch(/(?<![\w-])mail(?![\w-])/);
+    for (const word of [btoa('mail').slice(0, 6), ...['deploy key', 'to test the release', 'assistant', 'hunter2'].flatMap(encoded)]) {
       expect(stored).not.toContain(word);
     }
     expect(pushed).toHaveLength(2);
