@@ -32,14 +32,14 @@ private fun bubbleShape(density: Density): Shape = with(density) {
     val height = TAIL_HEIGHT.toPx()
     val half = TAIL_HALF.toPx()
     val corner = CORNER.toPx()
-    /* The tail goes a little into the bubble, or a thin line shows between them. */
+    /* The tail goes a little into the bubble and turns the same way round, or a line shows between them. */
     val root = height + 2.dp.toPx()
     GenericShape { size, _ ->
         val middle = size.width / 2
         addRoundRect(RoundRect(Rect(0f, height, size.width, size.height), CornerRadius(corner)))
-        moveTo(middle - half, root)
-        cubicTo(middle - half * 0.4f, height, middle - half * 0.2f, height * 0.4f, middle, 0f)
-        cubicTo(middle + half * 0.2f, height * 0.4f, middle + half * 0.4f, height, middle + half, root)
+        moveTo(middle + half, root)
+        cubicTo(middle + half * 0.4f, height, middle + half * 0.2f, height * 0.4f, middle, 0f)
+        cubicTo(middle - half * 0.2f, height * 0.4f, middle - half * 0.4f, height, middle - half, root)
         close()
     }
 }
