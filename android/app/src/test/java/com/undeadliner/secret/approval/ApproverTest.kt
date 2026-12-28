@@ -1,10 +1,9 @@
 package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.Vectors
-import com.undeadliner.secret.crypto.ConnectRequest
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.VaultKeyWiped
-import com.undeadliner.secret.crypto.connectProofOf
-import com.undeadliner.secret.crypto.toBase64url
+import com.undeadliner.secret.crypto.commitOf
 import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.EntryValue
 import com.undeadliner.secret.vault.MemorySeen
@@ -231,28 +230,38 @@ class ApproverTest {
         assertTrue(server.answers.isEmpty())
     }
 
+    private suspend fun meets(row: StoredClient): MetComputer {
+        val own = PhoneMeeting()
+        server.clients += row
+        server.meet(row.clientId, own.phoneKey, own.phoneNonce)
+        server.clients.replaceAll(computer::putsNonce)
+        return (meetingLook(Vectors.vaultId, row, own, server.clients()) as MeetingLook.Met).computer
+    }
+
     @Test
     fun `a new computer gets a link key and never the vault key`() = runTest {
-        server.clients += computer.stored(connectedAt = 0)
-        val shown = ConnectLink(computer.clientId, computer.link.secret.copyOf())
-        val linked = linkedComputer(shown, server.clients) as LinkedComputer.Proven
-        /* The link may be forgotten while the finger is awaited. */
-        whileAsking = { shown.wipe() }
-        assertEquals(AnswerOutcome.Done, approver.connect(linked.computer))
+        val met = meets(computer.stored(connectedAt = 0))
+        val row = server.clients.single()
+        assertEquals(AnswerOutcome.Done, approver.connect(met))
         assertEquals(listOf(Confirming.Connect), confirmed)
-        assertEquals(LinkedComputer.Gone, linkedComputer(computer.link, server.clients))
+        assertTrue(server.clients().clients.single().isConnected)
         /* Kept before it is sent: when the answer of the server is lost, the owner has still let it in here. */
         assertEquals(listOf(computer.clientId to 0), letIn)
-        val received = computer.receives(server.links[computer.clientId])
+        val received = computer.receives(server.links[computer.clientId], row)
         assertTrue(computer.holds(received))
         assertFalse(received?.sameAs(Vectors.vaultKey()) == true)
+        /* Bound to the code: with another meeting it does not open. */
+        assertNull(computer.receives(server.links[computer.clientId], row.copy(phoneNonce = PhoneMeeting().phoneNonce)))
     }
 
     @Test
     fun `a key off the curve connects nothing`() = runTest {
-        val proof = toBase64url(connectProofOf(computer.link.secret, ConnectRequest("client-1", "Bad", "AAAA")))
-        val proven = checkNotNull(ProvenComputer.of(computer.link, StoredClient("client-1", "Bad", "AAAA", NOW, 0, proof)))
-        assertEquals(AnswerOutcome.BadKey, approver.connect(proven))
+        val nonce = "A".repeat(43)
+        val claim = ConnectClaim("client-1", "Bad", "AAAA")
+        val own = PhoneMeeting()
+        val row = StoredClient("client-1", "Bad", "AAAA", NOW, 0, commitOf(claim, nonce), own.phoneKey, own.phoneNonce, nonce)
+        val met = meetingLook(Vectors.vaultId, row, own, Clients(NOW, listOf(row))) as MeetingLook.Met
+        assertEquals(AnswerOutcome.BadKey, approver.connect(met.computer))
         assertEquals(0, server.calls)
     }
 

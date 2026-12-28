@@ -25,7 +25,7 @@ enum class Notice {
     NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, NotForThisPhone, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
-    NotConfirmed, RequestEnded, BadComputerKey, NotALink, NotProven,
+    NotConfirmed, RequestEnded, BadComputerKey,
     NameInUse, TooManyComputers, NoRoom, Changed, NotYet,
 }
 

@@ -9,10 +9,10 @@ import java.io.IOException
 import kotlinx.serialization.Serializable
 
 @Serializable
-private data class ClientList(val clients: List<StoredClient>)
+private data class AskList(val asks: List<StoredAsk>)
 
 @Serializable
-private data class AskList(val asks: List<StoredAsk>)
+private data class Half(val phoneKey: String, val phoneNonce: String)
 
 @Serializable
 private data class Link(val wrapped: String)
@@ -33,7 +33,10 @@ private suspend fun naming(reasons: Map<Int, () -> IOException>, work: suspend (
 
 /** Specs: vault-approval design §4. */
 class HttpApprovalTransport(private val http: VaultHttp) : ApprovalTransport {
-    override suspend fun clients(): List<StoredClient> = http.read<ClientList>("/clients").clients
+    override suspend fun clients(): Clients = http.read<Clients>("/clients")
+
+    override suspend fun meet(clientId: String, phoneKey: String, phoneNonce: String): Boolean =
+        http.accepted("PUT", "/clients/$clientId/meeting", vaultJson.encodeToString(Half(phoneKey, phoneNonce)), GONE)
 
     override suspend fun link(clientId: String, wrapped: String): Boolean = naming(mapOf(NAME_IN_USE to ::NameInUse, NO_ROOM to ::TooManyComputers)) {
         http.accepted("PUT", "/clients/$clientId/link", vaultJson.encodeToString(Link(wrapped)), GONE)

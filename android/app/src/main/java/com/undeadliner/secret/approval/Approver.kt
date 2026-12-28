@@ -2,13 +2,12 @@ package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.crypto.AskPlace
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.LinkWrapping
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.fromBase64url
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
-import com.undeadliner.secret.crypto.wrapLinkKey
+import com.undeadliner.secret.crypto.wrapMetLink
 import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
@@ -103,11 +102,11 @@ class Approver(
         is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable)) }
     }
 
-    /** The secret of its link goes into the wrapping, so the computer knows that the key comes from this phone. */
-    suspend fun connect(computer: ProvenComputer): AnswerOutcome = confirmed(Confirming.Connect, shown(computer.client.label)) {
-        val client = computer.client
+    /** Wrapped with the pair and the transcript of the meeting: it opens only for the computer that shows the same code. */
+    suspend fun connect(computer: MetComputer): AnswerOutcome = confirmed(Confirming.Connect, shown(computer.claim.label)) {
+        val client = computer.claim
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))
-        val wrapped = fromBase64url(client.publicKey)?.let { wrapLinkKey(LinkWrapping(vaultId, client.clientId, computer.secret), it, linkKey) }
+        val wrapped = fromBase64url(client.publicKey)?.let { wrapMetLink(computer.link, computer.own.pair, it, linkKey) }
         linkKey.wipe()
         when (wrapped) {
             null -> AnswerOutcome.BadKey

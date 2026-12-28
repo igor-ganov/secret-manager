@@ -6,7 +6,7 @@ import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 
-/** What the library reports. The content of a message is never looked at: it only says that there is something to load. */
+/** What the library reports. A message is one word: what kind of thing waits. */
 class VaultPushService : PushService() {
     private val graph by lazy { (application as SecretApplication).graph }
 
@@ -14,7 +14,7 @@ class VaultPushService : PushService() {
         endpoint.pubKeySet?.let { keys -> graph.addressed(endpoint.url, keys.pubKey, keys.auth) }
     }
 
-    override fun onMessage(message: PushMessage, instance: String): Unit = graph.somethingArrived()
+    override fun onMessage(message: PushMessage, instance: String): Unit = graph.somethingArrived(askKindOf(message.content))
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String): Unit = graph.notifications.failed()
 

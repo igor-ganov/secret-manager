@@ -2,12 +2,13 @@ package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.SoftwarePair
 import com.undeadliner.secret.Vectors
-import com.undeadliner.secret.crypto.ConnectRequest
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.LinkWrapping
+import com.undeadliner.secret.crypto.MetLink
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.bindContext
-import com.undeadliner.secret.crypto.connectProofOf
+import com.undeadliner.secret.crypto.commitOf
+import com.undeadliner.secret.crypto.connectCodeOf
 import com.undeadliner.secret.crypto.decryptBytes
 import com.undeadliner.secret.crypto.encryptBytes
 import com.undeadliner.secret.crypto.fromBase64url
@@ -15,9 +16,11 @@ import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.oneTimePair
 import com.undeadliner.secret.crypto.pad
 import com.undeadliner.secret.crypto.pointOf
+import com.undeadliner.secret.crypto.randomBytes
 import com.undeadliner.secret.crypto.toBase64url
+import com.undeadliner.secret.crypto.transcriptOf
 import com.undeadliner.secret.crypto.unpad
-import com.undeadliner.secret.crypto.unwrapLinkKey
+import com.undeadliner.secret.crypto.unwrapMetLink
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
@@ -37,7 +40,21 @@ class MemoryApprovals : ApprovalTransport {
     var isLosingReplies: Boolean = false
     var refusal: IOException? = null
 
-    override suspend fun clients(): List<StoredClient> = clients
+    var now: Long = NOW
+
+    /** Every meeting the phone has tried to put, also when the server did not answer. */
+    val meetings: MutableList<Pair<String, String>> = mutableListOf()
+
+    override suspend fun clients(): Clients = refusal?.let { throw it } ?: Clients(now, clients.toList())
+
+    override suspend fun meet(clientId: String, phoneKey: String, phoneNonce: String): Boolean {
+        meetings += phoneKey to phoneNonce
+        refusal?.let { throw it }
+        val row = clients.find { it.clientId == clientId && !it.isConnected } ?: return false
+        val isSame = row.phoneKey == phoneKey && row.phoneNonce == phoneNonce
+        if (row.nonce.isEmpty()) clients.replaceAll { if (it == row) it.copy(phoneKey = phoneKey, phoneNonce = phoneNonce) else it }
+        return isSame || row.nonce.isEmpty()
+    }
 
     override suspend fun link(clientId: String, wrapped: String): Boolean = taken(clientId !in links) {
         links[clientId] = wrapped
@@ -65,13 +82,18 @@ class MemoryApprovals : ApprovalTransport {
 /** What the console does, for a computer the phone has let in. */
 class FakeComputer(val clientId: String = "client-1", val label: String = "Office laptop") {
     private val pair = oneTimePair().let { SoftwarePair(pointOf(it.public), it.private) }
-    val link = ConnectLink(clientId, ByteArray(32) { 3 })
-    private val at = LinkWrapping(Vectors.vaultId, clientId, link.secret)
+    private val nonce = toBase64url(randomBytes(32))
+    private val claim = ConnectClaim(clientId, label, toBase64url(pair.publicKey))
     private val linkKey = linkKeyOf(Vectors.vaultKey(), LinkPlace(Vectors.vaultId, clientId, label))
 
-    fun stored(connectedAt: Long = NOW): StoredClient = toBase64url(pair.publicKey).let { publicKey ->
-        StoredClient(clientId, label, publicKey, NOW, connectedAt, toBase64url(connectProofOf(link.secret, ConnectRequest(clientId, label, publicKey))))
-    }
+    fun stored(connectedAt: Long = NOW): StoredClient =
+        StoredClient(clientId, label, claim.publicKey, NOW, connectedAt, commit = commitOf(claim, nonce), seenAt = NOW)
+
+    fun putsNonce(row: StoredClient): StoredClient = if (row.phoneKey.isEmpty()) row else row.copy(nonce = nonce)
+
+    private fun transcriptOf(row: StoredClient) = transcriptOf(Vectors.vaultId, claim, row.phoneKey, row.phoneNonce, nonce)
+
+    fun codeFor(row: StoredClient): String = connectCodeOf(transcriptOf(row))
 
     fun asks(json: String, requestId: String = "ask-1"): StoredAsk {
         val context = bindContext("vault/ask/v1", Vectors.vaultId, clientId, requestId)
@@ -86,8 +108,8 @@ class FakeComputer(val clientId: String = "client-1", val label: String = "Offic
             ?.let { Json.parseToJsonElement(it.decodeToString()).jsonObject }
     }
 
-    fun receives(wrapped: String?): VaultKey? =
-        wrapped?.let(::fromBase64url)?.let { unwrapLinkKey(at, pair, it) }
+    fun receives(wrapped: String?, row: StoredClient): VaultKey? = wrapped?.let(::fromBase64url)
+        ?.let { unwrapMetLink(MetLink(Vectors.vaultId, clientId, transcriptOf(row)), pair, checkNotNull(fromBase64url(row.phoneKey)), it) }
 
     fun holds(key: VaultKey?): Boolean = key?.sameAs(linkKey) == true
 }

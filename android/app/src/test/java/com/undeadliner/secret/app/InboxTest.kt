@@ -1,5 +1,6 @@
 package com.undeadliner.secret.app
 
+import com.undeadliner.secret.approval.StoredClient
 import com.undeadliner.secret.approval.Waiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -7,7 +8,7 @@ import org.junit.Test
 
 class InboxTest {
     private val old = Waiting.Unreadable("a", "Old", 1, "c", "")
-    private val fresh = Waiting.NewComputer("b", "Fresh", 2)
+    private val fresh = Waiting.NewComputer(StoredClient("b", "Fresh", "", 2, 0))
 
     @Test
     fun `the newest comes first, a computer like a request`() {

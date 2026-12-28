@@ -150,7 +150,6 @@
     <string name="notice_not_saved">Not saved.</string>
 
     <string name="channel_requests">Requests of computers</string>
-    <string name="push_title">A computer is asking</string>
     <string name="push_text">Touch to answer.</string>
     <string name="confirm_grant">Give the entries to the computer</string>
     <string name="confirm_save">Save the entry from the computer</string>
@@ -181,7 +180,6 @@
     <string name="allow_save">Allow saving</string>
     <string name="refuse">Refuse</string>
     <string name="answering">Sending the answer</string>
-    <string name="computer_may">It will be able to ask for passwords.</string>
     <string name="connect_computer">Connect</string>
     <string name="answered_given">Given: %1$s</string>
     <string name="answered_refused">Not given: %1$s</string>
@@ -224,20 +222,10 @@
         <item quantity="other">%d entries</item>
     </plurals>
 
-    <string name="computer_waits">It waits to be connected. Open the link on its screen, or scan the code there: Settings, Connect a computer.</string>
-    <string name="computer_add">Connect a computer</string>
-    <string name="computer_checking">Checking the computer</string>
-    <string name="link_title">Link from the computer</string>
-    <string name="link_hint">The whole line under the QR code. It starts with https://</string>
-    <string name="link_field">Link</string>
-    <string name="link_waits">As soon as the vault opens here, the connection of the computer goes on.</string>
     <string name="request_unknown">The computer wants to save fields that this version cannot show: %1$s. It can only be refused. Update the application, or save without them.</string>
-    <string name="notice_not_a_link">This is not a link from “secret vault connect”.</string>
-    <string name="notice_not_proven">Refused: the name or the key of this computer was changed on the way. Do not connect it. Start again on the computer, and if this repeats, do not use the server.</string>
     <string name="notice_name_in_use">Another connected computer has this name already. Disconnect that one in the settings, or connect this one under another name.</string>
     <string name="notice_too_many_computers">Too many computers are connected. Disconnect one in the settings, then open the link again.</string>
     <string name="notice_no_room">The server has no room for this answer now. The request stays open: try again later, or give fewer entries.</string>
-    <string name="computer_only_yours">Confirm only a connection you have just started yourself.</string>
     <string name="computer_not_here">Not confirmed on this phone</string>
     <string name="confirm_grant_names">Give the names of all entries</string>
     <string name="request_will_give">Will give: %1$s</string>
@@ -267,7 +255,6 @@
     <string name="allow_all">Allow %1$d</string>
     <string name="answer_allowed">Allowed</string>
     <string name="answer_saved">Saved</string>
-    <string name="computer_waits_finger">Every password it asks for still waits for your finger.</string>
     <plurals name="asks_passwords">
         <item quantity="one">%1$s asks for %2$d password</item>
         <item quantity="other">%1$s asks for %2$d passwords</item>
@@ -279,4 +266,14 @@
     <string name="block_screenshots">Block screenshots</string>
     <string name="block_screenshots_text">The list of recent applications hides the vault in any case.</string>
     <string name="requests_looking">Looking for requests</string>
+    <string name="push_request">A computer asks for a password</string>
+    <string name="push_computer">A new computer wants to connect</string>
+    <string name="computer_waits">Compare the code and connect it.</string>
+    <string name="code_same">The computer shows the same code:</string>
+    <string name="code_coming">Waiting for the code of the computer</string>
+    <string name="code_away">The computer is not answering now. The code appears here as soon as it is back.</string>
+    <string name="code_broken">Somebody has changed this request on the way. Do not connect: refuse, and start again on the computer.</string>
+    <string name="code_taken">This request was already opened on another phone, or before the application was started anew. Refuse it, and start again on the computer.</string>
+    <string name="code_gone">The computer does not wait any more. Start again on it.</string>
+    <string name="computer_only_same">Connect only if the computer shows the same code.</string>
 </resources>

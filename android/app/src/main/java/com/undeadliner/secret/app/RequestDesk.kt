@@ -6,11 +6,10 @@ import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.ApprovingPhone
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.Confirming
-import com.undeadliner.secret.approval.ConnectLink
 import com.undeadliner.secret.approval.InboxReader
-import com.undeadliner.secret.approval.LinkedComputer
+import com.undeadliner.secret.approval.MeetingLook
 import com.undeadliner.secret.approval.Waiting
-import com.undeadliner.secret.approval.linkedComputer
+import com.undeadliner.secret.approval.meetingLooks
 import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
@@ -20,9 +19,11 @@ import com.undeadliner.secret.vault.UpdateOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -111,7 +112,7 @@ class RequestDesk(
 
     private suspend fun look(): Inbox {
         val history = history()
-        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
+        val opened = reader.read(graph.approvals.clients().clients, graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
         return Inbox(opened.waiting, opened.computers, history, isLoaded = true)
     }
 
@@ -124,9 +125,9 @@ class RequestDesk(
         return current.value.history
     }
 
-    /** The computer a link belongs to, with its proof checked. */
-    suspend fun linked(link: ConnectLink): Attempt<LinkedComputer> =
-        attempt { withContext(Dispatchers.Default) { linkedComputer(link, graph.approvals.clients()) } }
+    /** The way to the code that both screens show. Opened again, it is the same meeting. */
+    fun meeting(computer: Waiting.NewComputer): Flow<MeetingLook> =
+        meetingLooks(graph.approvals, vaultId, computer.client, graph.meetingWith(computer.id)).flowOn(Dispatchers.Default)
 
     /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +46,7 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: suspen
     if (decision.isOpen) decided.value = entries
     val asking = Asking(waiting, decided.value, decision, rememberEntrance(), onBack)
     when (waiting) {
-        is Waiting.NewComputer -> LaunchedEffect(Unit) { onBack() }
+        is Waiting.NewComputer -> Unit
         is Waiting.Unreadable -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unreadable_text), it) }
         is Waiting.Question -> when (val action = waiting.ask.action) {
             is Action.Read -> ReadRequest(asking, waiting, action.names)

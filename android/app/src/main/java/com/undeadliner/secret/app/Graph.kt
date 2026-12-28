@@ -5,29 +5,28 @@ import android.content.Context
 import android.os.SystemClock
 import com.undeadliner.secret.BuildConfig
 import com.undeadliner.secret.R
+import com.undeadliner.secret.approval.ApprovalTransport
+import com.undeadliner.secret.approval.HttpApprovalTransport
+import com.undeadliner.secret.approval.PhoneMeeting
 import com.undeadliner.secret.device.AppSettings
 import com.undeadliner.secret.device.FrontActivity
 import com.undeadliner.secret.device.PhoneFiles
 import com.undeadliner.secret.device.SecretClipboard
+import com.undeadliner.secret.push.AskKind
+import com.undeadliner.secret.push.AskNotice
+import com.undeadliner.secret.push.HttpPushServer
+import com.undeadliner.secret.push.Notifications
 import com.undeadliner.secret.signin.BrowserPage
 import com.undeadliner.secret.signin.SsoConfig
 import com.undeadliner.secret.signin.SsoSession
 import com.undeadliner.secret.signin.platformHttp
-import com.undeadliner.secret.approval.ApprovalTransport
-import com.undeadliner.secret.approval.ConnectLink
-import com.undeadliner.secret.approval.HttpApprovalTransport
-import com.undeadliner.secret.push.AskNotice
-import com.undeadliner.secret.push.HttpPushServer
-import com.undeadliner.secret.push.Notifications
 import com.undeadliner.secret.update.UpdateCheck
 import com.undeadliner.secret.vault.HttpVaultTransport
 import com.undeadliner.secret.vault.VaultHttp
 import com.undeadliner.secret.vault.VaultTransport
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
@@ -63,30 +62,18 @@ class Graph(application: Application) {
     private val scope = MainScope()
     private val arrived = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    private val followed = MutableStateFlow<ConnectLink?>(null)
+    private val meetings = ConcurrentHashMap<String, PhoneMeeting>()
 
-    /** The link of a computer the owner has opened. In memory only; it outlives the lock and the sign-in. */
-    val connectLink: StateFlow<ConnectLink?> = followed.asStateFlow()
-
-    fun follow(link: ConnectLink?) {
-        if (link != null) {
-            forgetLink()
-            followed.value = link
-        }
-    }
-
-    fun forgetLink() {
-        followed.value?.wipe()
-        followed.value = null
-    }
+    /** In memory only. It outlives the lock: the computer meets one half for one request, and a new one would have no code. */
+    fun meetingWith(clientId: String): PhoneMeeting = meetings.getOrPut(clientId) { PhoneMeeting() }
 
     /** The server says that something waits. */
     val arrivals: SharedFlow<Unit> = arrived.asSharedFlow()
 
     /** An open vault on the screen shows the request itself; otherwise there is the notification. */
-    fun somethingArrived() {
+    fun somethingArrived(kind: AskKind) {
         if (!(front.isOnScreen() && arrived.subscriptionCount.value > 0 && arrived.tryEmit(Unit))) {
-            notice.show()
+            notice.show(kind)
         }
     }
 

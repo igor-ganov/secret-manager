@@ -154,7 +154,6 @@
     <string name="notice_not_saved">Не сохранено.</string>
 
     <string name="channel_requests">Запросы компьютеров</string>
-    <string name="push_title">Компьютер ждёт ответа</string>
     <string name="push_text">Нажмите, чтобы ответить.</string>
     <string name="confirm_grant">Отдать записи компьютеру</string>
     <string name="confirm_save">Сохранить запись с компьютера</string>
@@ -185,7 +184,6 @@
     <string name="allow_save">Разрешить сохранить</string>
     <string name="refuse">Отклонить</string>
     <string name="answering">Отправка ответа</string>
-    <string name="computer_may">Он сможет отправлять запросы.</string>
     <string name="connect_computer">Подключить</string>
     <string name="answered_given">Отдано: %1$s</string>
     <string name="answered_refused">Не отдано: %1$s</string>
@@ -232,20 +230,10 @@
         <item quantity="other">%d записи</item>
     </plurals>
 
-    <string name="computer_waits">Ждёт подключения. Откройте ссылку с его экрана или отсканируйте код там же: «Настройки», «Подключить компьютер».</string>
-    <string name="computer_add">Подключить компьютер</string>
-    <string name="computer_checking">Проверка компьютера</string>
-    <string name="link_title">Ссылка с компьютера</string>
-    <string name="link_hint">Вся строка под QR-кодом. Она начинается с https://</string>
-    <string name="link_field">Ссылка</string>
-    <string name="link_waits">Как только хранилище откроется на телефоне, подключение компьютера продолжится.</string>
     <string name="request_unknown">Компьютер хочет сохранить поля, которые эта версия не умеет показать: %1$s. Запрос можно только отклонить. Обновите приложение или сохраните без них.</string>
-    <string name="notice_not_a_link">Это не ссылка от «secret vault connect».</string>
-    <string name="notice_not_proven">Отказ: имя или ключ этого компьютера изменили по дороге. Не подключайте его. Начните на компьютере заново, а если это повторится, не пользуйтесь сервером.</string>
     <string name="notice_name_in_use">Компьютер с таким именем уже подключён. Отключите его в настройках или подключите этот под другим именем.</string>
     <string name="notice_too_many_computers">Подключено слишком много компьютеров. Отключите один в настройках и откройте ссылку ещё раз.</string>
     <string name="notice_no_room">На сервере сейчас нет места для ответа. Запрос остаётся открытым: попробуйте позже или отдайте меньше записей.</string>
-    <string name="computer_only_yours">Подтверждайте, только если вы сами сейчас начали это подключение.</string>
     <string name="computer_not_here">Не подтверждён на этом телефоне</string>
     <string name="confirm_grant_names">Отдать названия всех записей</string>
     <string name="request_will_give">Будет отдано: %1$s</string>
@@ -275,7 +263,6 @@
     <string name="allow_all">Разрешить %1$d</string>
     <string name="answer_allowed">Разрешено</string>
     <string name="answer_saved">Сохранено</string>
-    <string name="computer_waits_finger">Каждый пароль по-прежнему отдаёте только вы, своим пальцем.</string>
     <plurals name="asks_passwords">
         <item quantity="one">%1$s просит %2$d пароль</item>
         <item quantity="few">%1$s просит %2$d пароля</item>
@@ -291,4 +278,14 @@
     <string name="block_screenshots">Запретить снимки экрана</string>
     <string name="block_screenshots_text">В списке недавних приложений хранилище скрыто в любом случае.</string>
     <string name="requests_looking">Загрузка запросов</string>
+    <string name="push_request">Компьютер просит пароль</string>
+    <string name="push_computer">Новый компьютер хочет подключиться</string>
+    <string name="computer_waits">Сверьте код и подключите.</string>
+    <string name="code_same">На компьютере тот же код:</string>
+    <string name="code_coming">Ждём код от компьютера</string>
+    <string name="code_away">Компьютер сейчас не отвечает. Код появится здесь, как только он вернётся.</string>
+    <string name="code_broken">Этот запрос изменили по дороге. Не подключайте: отклоните его и начните на компьютере заново.</string>
+    <string name="code_taken">Этот запрос уже открывали на другом телефоне или до перезапуска приложения. Отклоните его и начните на компьютере заново.</string>
+    <string name="code_gone">Компьютер больше не ждёт. Начните на нём заново.</string>
+    <string name="computer_only_same">Подключайте, только если на компьютере тот же код.</string>
 </resources>

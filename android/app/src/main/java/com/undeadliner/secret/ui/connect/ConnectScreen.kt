@@ -38,7 +38,6 @@ import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.crypto.parseRecoveryKey
 import com.undeadliner.secret.pairing.WayIn
 import com.undeadliner.secret.pairing.parsePairingCode
-import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.NoticeBanner
 import com.undeadliner.secret.ui.Page
@@ -49,14 +48,14 @@ private enum class Way { SignIn, Choosing, Scanning, Typing, Paper }
 private val BUTTON = Modifier.fillMaxWidth().heightIn(min = 56.dp)
 
 @Composable
-fun ConnectScreen(state: AppState.Connect, hasLink: Boolean, onSignIn: () -> Unit, onConnect: (WayIn) -> Unit, onCancel: () -> Unit) {
+fun ConnectScreen(state: AppState.Connect, onSignIn: () -> Unit, onConnect: (WayIn) -> Unit, onCancel: () -> Unit) {
     var way by remember { mutableStateOf(Way.SignIn) }
     val isBusy = state.step != ConnectStep.Choosing
     val back = { way = if (way == Way.Choosing) Way.SignIn else Way.Choosing }
     BackHandler(enabled = isBusy || way != Way.SignIn) { if (isBusy) onCancel() else back() }
     when {
         isBusy -> Waiting(state, onCancel)
-        way == Way.SignIn -> SignIn(state.notice, hasLink, onSignIn) { way = Way.Choosing }
+        way == Way.SignIn -> SignIn(state.notice, onSignIn) { way = Way.Choosing }
         way == Way.Scanning -> ScanScreen(
             parse = ::parsePairingCode,
             onCode = { way = Way.SignIn; onConnect(WayIn.Code(it)) },
@@ -80,13 +79,10 @@ fun ConnectScreen(state: AppState.Connect, hasLink: Boolean, onSignIn: () -> Uni
 }
 
 @Composable
-private fun SignIn(notice: Notice?, hasLink: Boolean, onSignIn: () -> Unit, onOther: () -> Unit) {
+private fun SignIn(notice: Notice?, onSignIn: () -> Unit, onOther: () -> Unit) {
     Page(stringResource(R.string.connect_title)) { inner ->
         ScrollingColumn(inner) {
             NoticeBanner(notice)
-            if (hasLink) {
-                Banner(stringResource(R.string.link_waits), container = MaterialTheme.colorScheme.secondaryContainer, icon = R.drawable.ic_computer)
-            }
             Box(
                 Modifier.padding(vertical = 24.dp).size(112.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape).align(Alignment.CenterHorizontally),
                 contentAlignment = Alignment.Center,

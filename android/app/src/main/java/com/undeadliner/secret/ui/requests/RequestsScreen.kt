@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -88,15 +87,10 @@ private fun NothingWaits(entrance: Entrance, hasHistory: Boolean) {
     }
 }
 
-/** The page of the request in small. A new computer has nothing to press: without its link nobody knows whose it is. */
+/** The page of the request in small; every one of them can be answered. */
 @Composable
 private fun WaitingRow(waiting: Waiting, entries: List<OpenedEntry>, shape: Shape, modifier: Modifier, onOpen: (String) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    if (waiting is Waiting.NewComputer) {
-        Surface(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = shape, color = colors.surfaceContainer) { WaitingWords(waiting, entries) }
-    } else {
-        Surface({ onOpen(waiting.id) }, modifier.fillMaxWidth(), shape = shape, color = colors.primaryContainer) { WaitingWords(waiting, entries) }
-    }
+    Surface({ onOpen(waiting.id) }, modifier.fillMaxWidth(), shape = shape, color = MaterialTheme.colorScheme.primaryContainer) { WaitingWords(waiting, entries) }
 }
 
 @Composable
@@ -108,7 +102,7 @@ private fun WaitingWords(waiting: Waiting, entries: List<OpenedEntry>) {
             Text(headlineOf(waiting, entries), style = MaterialTheme.typography.titleMedium)
             question?.let { Text(stringResource(R.string.quoted, shown(it.ask.reason)), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             if (waiting is Waiting.NewComputer) {
-                Text(stringResource(R.string.computer_waits), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.computer_waits), style = MaterialTheme.typography.bodyLarge)
             }
             Text(listOfNotNull(question?.ask?.program?.let(::shown)?.ifEmpty { null }, agoText(waiting.since)).joinToString(", "), style = MaterialTheme.typography.bodyMedium)
         }
