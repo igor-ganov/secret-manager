@@ -17,7 +17,9 @@ import com.undeadliner.secret.approval.with
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +42,12 @@ data class Inbox(
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
 /** The requests of one unlocked vault; it ends with the lock. */
-class RequestDesk(private val graph: Graph, private val session: OpenSession, private val saveEntries: SaveEntries) {
+class RequestDesk(
+    private val graph: Graph,
+    private val session: OpenSession,
+    private val scope: CoroutineScope,
+    private val saveEntries: SaveEntries,
+) {
     private val vaultId = session.device.vaultId
     private val reader = InboxReader(session.vaultKey, vaultId, System::currentTimeMillis)
     private val current = MutableStateFlow(Inbox())
@@ -52,12 +59,30 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
     val inbox: StateFlow<Inbox> = current.asStateFlow()
 
     private val phone = object : ApprovingPhone {
-        override suspend fun confirm(what: Confirming): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner(what) }
+        override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner(what, about) }
+
+        /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
+        override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {
+            oneAtATime.withLock {
+                session.vaultKey.use { }
+                history()
+                work()
+            }
+        }.await()
+
         override suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = saveEntries(plan)
+        override suspend fun recorded(id: String): Answered? = current.value.history.find { it.id == id }
+        override suspend fun forget(id: String): Unit = keep(current.value.history.filterNot { it.id == id })
         override suspend fun remember(answered: Answered) {
-            val history = current.value.history.with(answered)
+            keep(current.value.history.with(answered))
+            if (!answered.isUnsure) {
+                current.update { inbox -> inbox.copy(waiting = inbox.waiting.filterNot { it.id == answered.id }) }
+            }
+        }
+
+        private suspend fun keep(history: List<Answered>) {
             graph.files.saveHistory(sealHistory(session.vaultKey, vaultId, history))
-            current.update { inbox -> inbox.copy(history = history, waiting = inbox.waiting.filterNot { it.id == answered.id }) }
+            current.update { it.copy(history = history) }
         }
 
         override suspend fun rememberComputer(clientId: String): Unit = graph.files.saveComputers(graph.files.computers() + clientId)
@@ -77,7 +102,7 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
 
     private suspend fun look(): Inbox {
         val history = history()
-        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.map(Answered::id).toSet(), graph.files.computers())
+        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
         return Inbox(opened.waiting, opened.computers, history)
     }
 
@@ -94,19 +119,19 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
     suspend fun linked(link: ConnectLink): Attempt<LinkedComputer> =
         attempt { withContext(Dispatchers.Default) { linkedComputer(link, graph.approvals.clients()) } }
 
-    /** `null` when it is done. */
-    suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? = oneAtATime.withLock {
-        when (val done = attempt { withContext(Dispatchers.Default) { history(); approver.work() } }) {
+    /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
+    suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =
+        when (val done = attempt { approver.work() }) {
             is Attempt.Failed -> done.notice
             is Attempt.Done -> noticeOf(done.value)
         }
-    }
 }
 
 private fun noticeOf(outcome: AnswerOutcome): Notice? = when (outcome) {
     AnswerOutcome.Done -> null
     AnswerOutcome.OwnerRefused -> Notice.NotConfirmed
     AnswerOutcome.Ended -> Notice.RequestEnded
+    AnswerOutcome.Changed -> Notice.Changed
     AnswerOutcome.BadKey -> Notice.BadComputerKey
     is AnswerOutcome.NotSaved -> noticeOf(outcome.why) ?: Notice.NotSaved
 }

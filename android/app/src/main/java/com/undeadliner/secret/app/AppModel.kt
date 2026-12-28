@@ -20,6 +20,7 @@ import com.undeadliner.secret.vault.OpenedVault
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.RemoteVault
 import com.undeadliner.secret.vault.SignInNeeded
+import com.undeadliner.secret.vault.StoredKey
 import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.openRemoteVault
 import kotlinx.coroutines.Dispatchers
@@ -317,7 +318,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /** Looks for requests while the vault is open and on the screen; a notification makes it look at once. */
     private fun attend() {
         val session = opened ?: return
-        val desk = RequestDesk(graph, session) { update(session, it) }
+        val desk = RequestDesk(graph, session, viewModelScope) { update(session, it) }
         requests.value = desk
         attending?.cancel()
         attending = viewModelScope.launch {
@@ -334,14 +335,19 @@ class AppModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    /** `null` when it is done. Goes on when the screen that asked for it is gone. */
-    suspend fun answer(work: suspend Approver.() -> AnswerOutcome): Notice? =
-        requests.value?.let { desk ->
-            viewModelScope.async { desk.act(work) }.await().also { viewModelScope.launch { desk.load() } }
+    /** `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it. */
+    suspend fun answer(work: suspend Approver.() -> AnswerOutcome): Notice? {
+        val desk = requests.value ?: return Notice.NotYet
+        return desk.act(work).also { notice ->
+            viewModelScope.launch {
+                if (notice == Notice.Changed || notice == Notice.Gone) sync()
+                desk.load()
+            }
         }
+    }
 
     /** The same for a device that holds the vault key: the list of devices is loaded again after it. */
-    suspend fun removeDevice(keyId: String): Notice? = answer { removeKey(keyId) }.also { sync() }
+    suspend fun removeDevice(device: StoredKey): Notice? = answer { removeKey(device.keyId, device.label) }.also { viewModelScope.launch { sync() } }
 
     fun callToRequests() {
         wantsRequests.value = true

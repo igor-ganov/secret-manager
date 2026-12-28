@@ -27,6 +27,7 @@ sealed interface Waiting {
         val clientId: String,
         val sealed: String,
         val ask: Ask,
+        val isConfirmedHere: Boolean = false,
     ) : Waiting
 
     /** A request that does not open: altered on the way, too old, or from a renamed computer. It can only be refused. */
@@ -45,14 +46,15 @@ class OpenedInbox(val waiting: List<Waiting>, val computers: List<Computer>)
 class InboxReader(private val vaultKey: VaultKey, private val vaultId: String, private val now: () -> Long) {
     fun read(clients: List<StoredClient>, asks: List<StoredAsk>, answered: Set<String>, confirmed: Set<String> = emptySet()): OpenedInbox {
         val connected = clients.filter(StoredClient::isConnected).associateBy(StoredClient::clientId)
+        val fresh = clients.filterNot(StoredClient::isConnected).distinctBy(StoredClient::clientId)
         val computers = connected.values.map { Computer(it.clientId, it.label, it.connectedAt, it.clientId in confirmed) }.sortedBy { it.label.lowercase() }
-        val questions = asks.filterNot { it.requestId in answered }.mapNotNull { ask -> connected[ask.clientId]?.let { question(it, ask) } }
-        return OpenedInbox((clients.filterNot(StoredClient::isConnected).map(::newComputer) + questions).sortedBy(Waiting::since), computers)
+        val questions = asks.distinctBy(StoredAsk::requestId).filterNot { it.requestId in answered }.mapNotNull { ask -> connected[ask.clientId]?.let { question(it, ask, it.clientId in confirmed) } }
+        return OpenedInbox((fresh.map(::newComputer) + questions).sortedBy(Waiting::since), computers)
     }
 
     private fun newComputer(client: StoredClient): Waiting = Waiting.NewComputer(client.clientId, client.label, client.createdAt)
 
-    private fun question(client: StoredClient, stored: StoredAsk): Waiting {
+    private fun question(client: StoredClient, stored: StoredAsk, isConfirmedHere: Boolean): Waiting {
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))
         val ask = fromBase64url(stored.ask)
             ?.let { openAsk(linkKey, AskPlace(vaultId, client.clientId, stored.requestId), it) }
@@ -60,7 +62,7 @@ class InboxReader(private val vaultKey: VaultKey, private val vaultId: String, p
             ?.takeIf { it.isCurrent(now()) }
         return when (ask) {
             null -> Waiting.Unreadable(stored.requestId, client.label, stored.createdAt, client.clientId, stored.ask)
-            else -> Waiting.Question(stored.requestId, client.label, stored.createdAt, client.clientId, stored.ask, ask)
+            else -> Waiting.Question(stored.requestId, client.label, stored.createdAt, client.clientId, stored.ask, ask, isConfirmedHere)
         }
     }
 }

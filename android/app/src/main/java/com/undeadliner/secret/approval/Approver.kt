@@ -9,23 +9,35 @@ import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.wrapLinkKey
+import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
+import com.undeadliner.secret.vault.SignInNeeded
 import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.VaultEntry
+import com.undeadliner.secret.vault.VaultHttpError
+import java.io.IOException
 
 /** What the owner is asked to confirm; the words of the fingerprint question depend on it. */
-enum class Confirming { Grant, Save, Connect, Disconnect }
+enum class Confirming { Grant, GrantNames, Save, Connect, Disconnect }
 
 /** What answering needs from the phone and the vault. */
 interface ApprovingPhone {
-    /** A new fingerprint or screen lock every time, however short ago the last one was (AP-3.4). */
-    suspend fun confirm(what: Confirming): Boolean
+    /**
+     * A new fingerprint or screen lock every time, however short ago the last one was (AP-3.4). [about] is shown in the question:
+     * who gets what. It is asked in the coroutine of the screen, so leaving the screen takes the question away.
+     */
+    suspend fun confirm(what: Confirming, about: String): Boolean
+
+    /** What was confirmed, one after another. It goes on when the screen is gone. */
+    suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome
 
     /** The vault's own way of saving (VA-4). */
     suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome
 
     suspend fun remember(answered: Answered)
+    suspend fun recorded(id: String): Answered?
+    suspend fun forget(id: String)
 
     /** A computer the owner has let in on this phone. */
     suspend fun rememberComputer(clientId: String)
@@ -37,6 +49,9 @@ sealed interface AnswerOutcome {
 
     /** Answered already, taken back by the computer, or older than a day. */
     data object Ended : AnswerOutcome
+
+    /** An entry is not any more what the owner has seen. */
+    data object Changed : AnswerOutcome
 
     /** The computer's key is not a key. */
     data object BadKey : AnswerOutcome
@@ -51,20 +66,31 @@ class Approver(
     private val vaultId: String,
     private val now: () -> Long,
 ) {
-    suspend fun giveEntries(question: Waiting.Question, items: List<ReadItem>): AnswerOutcome = confirmed(Confirming.Grant) {
-        val answer = fitted(items)
-        val given = answer.items.filterIsInstance<ReadItem.Given>().map { it.entry.name }
+    suspend fun giveEntries(question: Waiting.Question, names: List<String>, choices: List<Choice>, seen: List<OpenedEntry>): AnswerOutcome =
+        confirmed(Confirming.Grant, aboutOf(question.label, namesOf(itemsOf(names, choices, seen)))) {
+            withFresh { entries -> if (choices.areSame(seen, entries)) giveItems(question, fitted(itemsOf(names, choices, entries))) else AnswerOutcome.Changed }
+        }
+
+    private suspend fun giveItems(question: Waiting.Question, answer: Answer.Read): AnswerOutcome {
+        val given = namesOf(answer.items)
         val withheld = answer.items.filterNot { it is ReadItem.Given }.map(ReadItem::asked)
-        send(question, answer, recordOf(question).copy(given = given, refused = withheld, isGranted = true))
+        return send(question, answer, recordOf(question).copy(given = given, refused = withheld, isGranted = true))
     }
 
-    suspend fun giveNames(question: Waiting.Question, entries: List<OpenedEntry>): AnswerOutcome = confirmed(Confirming.Grant) {
-        send(question, Answer.Names(entries), recordOf(question).copy(isGranted = true))
+    /** Another device may have changed an entry since the list was loaded: an old password would be given as the current one. */
+    private suspend fun withFresh(work: suspend (List<OpenedEntry>) -> AnswerOutcome): AnswerOutcome =
+        when (val loaded = phone.save { Plan.Change(emptyList()) }) {
+            is UpdateOutcome.Saved -> work(loaded.vault.entries)
+            else -> AnswerOutcome.NotSaved(loaded)
+        }
+
+    suspend fun giveNames(question: Waiting.Question): AnswerOutcome = confirmed(Confirming.GrantNames, shown(question.label)) {
+        withFresh { send(question, Answer.Names(it), recordOf(question).copy(isGranted = true)) }
     }
 
     /** Saved first and answered after. When the answer is lost, a second press saves nothing new and answers again. */
     suspend fun save(question: Waiting.Question, entryId: String, shown: VaultEntry?, wanted: VaultEntry): AnswerOutcome =
-        confirmed(Confirming.Save) {
+        confirmed(Confirming.Save, aboutOf(question.label, listOf(wanted.name))) {
             when (val outcome = phone.save(planAskedSave(entryId, shown, wanted))) {
                 is UpdateOutcome.Saved -> send(question, Answer.Saved(wanted.name), recordOf(question).copy(given = listOf(wanted.name), isGranted = true))
                 else -> AnswerOutcome.NotSaved(outcome)
@@ -73,12 +99,12 @@ class Approver(
 
     suspend fun refuse(waiting: Waiting): AnswerOutcome = when (waiting) {
         is Waiting.NewComputer -> turnAway(waiting.id, waiting.label)
-        is Waiting.Question -> send(waiting, Answer.Refused, recordOf(waiting).run { copy(refused = namesIn(waiting.ask)) })
-        is Waiting.Unreadable -> send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable))
+        is Waiting.Question -> phone.alone { send(waiting, Answer.Refused, recordOf(waiting).run { copy(refused = namesIn(waiting.ask)) }) }
+        is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable)) }
     }
 
     /** The secret of its link goes into the wrapping, so the computer knows that the key comes from this phone. */
-    suspend fun connect(computer: ProvenComputer): AnswerOutcome = confirmed(Confirming.Connect) {
+    suspend fun connect(computer: ProvenComputer): AnswerOutcome = confirmed(Confirming.Connect, shown(computer.client.label)) {
         val client = computer.client
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))
         val wrapped = fromBase64url(client.publicKey)?.let { wrapLinkKey(LinkWrapping(vaultId, client.clientId, computer.secret), it, linkKey) }
@@ -87,21 +113,21 @@ class Approver(
             null -> AnswerOutcome.BadKey
             else -> {
                 phone.rememberComputer(client.clientId)
-                done(transport.link(client.clientId, toBase64url(wrapped)), Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true))
+                done(Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true)) { transport.link(client.clientId, toBase64url(wrapped)) }
             }
         }
     }
 
     suspend fun turnAway(clientId: String, label: String): AnswerOutcome =
-        done(transport.disconnect(clientId), Answered(clientId, now(), label, Deed.Connect))
+        phone.alone { done(Answered(clientId, now(), label, Deed.Connect)) { transport.disconnect(clientId) } }
 
-    suspend fun disconnect(computer: Computer): AnswerOutcome = confirmed(Confirming.Disconnect) { ended(transport.disconnect(computer.clientId)) }
+    suspend fun disconnect(computer: Computer): AnswerOutcome = confirmed(Confirming.Disconnect, shown(computer.label)) { ended(transport.disconnect(computer.clientId)) }
 
     /** Another device's copy of the vault key. The caller offers neither this phone's own nor the recovery key. */
-    suspend fun removeKey(keyId: String): AnswerOutcome = confirmed(Confirming.Disconnect) { ended(transport.removeKey(keyId)) }
+    suspend fun removeKey(keyId: String, label: String): AnswerOutcome = confirmed(Confirming.Disconnect, shown(label)) { ended(transport.removeKey(keyId)) }
 
-    private suspend fun confirmed(what: Confirming, work: suspend () -> AnswerOutcome): AnswerOutcome =
-        if (phone.confirm(what)) work() else AnswerOutcome.OwnerRefused
+    private suspend fun confirmed(what: Confirming, about: String, work: suspend () -> AnswerOutcome): AnswerOutcome =
+        if (phone.confirm(what, about)) phone.alone(work) else AnswerOutcome.OwnerRefused
 
     private suspend fun send(question: Waiting.Question, answer: Answer, record: Answered): AnswerOutcome =
         send(question.id, question.clientId, question.label, question.sealed, answer, record)
@@ -111,12 +137,27 @@ class Approver(
         val asked = fromBase64url(sealed) ?: ByteArray(0)
         val body = sealAnswer(linkKey, AskPlace(vaultId, clientId, id), asked, encodeAnswer(answer))
         linkKey.wipe()
-        return done(transport.answer(id, toBase64url(body)), record)
+        return done(record) { transport.answer(id, toBase64url(body)) }
     }
 
-    /** Only what the server has taken goes into the history. */
-    private suspend fun done(isTaken: Boolean, record: Answered): AnswerOutcome =
-        ended(isTaken).also { if (isTaken) phone.remember(record) }
+    /**
+     * What may have left the phone is in the history before it is sent: the connection may break, or the application lock, before
+     * anybody knows whether it has arrived. It goes out of the history only when the server has said no.
+     */
+    private suspend fun done(record: Answered, deliver: suspend () -> Boolean): AnswerOutcome {
+        val before = phone.recorded(record.id)
+        if (record.isGranted) phone.remember(record.copy(isUnsure = true))
+        val isTaken = try {
+            deliver()
+        } catch (error: IOException) {
+            if (error.isRefusal()) restore(record.id, before)
+            throw error
+        }
+        if (isTaken) phone.remember(record) else restore(record.id, before)
+        return ended(isTaken)
+    }
+
+    private suspend fun restore(id: String, before: Answered?): Unit = if (before == null) phone.forget(id) else phone.remember(before)
 
     private fun ended(isTaken: Boolean): AnswerOutcome = if (isTaken) AnswerOutcome.Done else AnswerOutcome.Ended
 
@@ -124,15 +165,34 @@ class Approver(
         Answered(question.id, now(), question.label, deedOf(question.ask), question.ask.program, question.ask.reason)
 }
 
+/** The server, or this phone before it, has said no; after anything else the answer may have arrived. */
+private fun IOException.isRefusal(): Boolean = when (this) {
+    is SignInNeeded, is NotTheOwner, is NameInUse, is TooManyComputers, is NoRoomForAnswer -> true
+    is VaultHttpError -> status < SERVER_ERROR
+    else -> false
+}
+
+private const val SERVER_ERROR = 500
+
+private fun namesOf(items: List<ReadItem>): List<String> = items.filterIsInstance<ReadItem.Given>().map { it.entry.name }
+
+private fun aboutOf(label: String, names: List<String>): String = shown(label) + ": " + names.joinToString { shown(it) }
+
+/** The value may be newer, that is what the computer needs. Everything the owner could see has to be the same. */
+private fun List<Choice>.areSame(seen: List<OpenedEntry>, now: List<OpenedEntry>): Boolean = filterIsInstance<Choice.Give>().all { choice ->
+    val old = seen.find { it.entryId == choice.entryId }?.entry
+    old != null && now.find { it.entryId == choice.entryId }?.entry?.copy(value = old.value) == old
+}
+
 private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Read -> Deed.Read
     Action.ListNames -> Deed.ListNames
-    is Action.Save, is Action.SaveUnknown -> Deed.Save
+    is Action.Save, is Action.SaveUnfit -> Deed.Save
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.Read -> action.names
     Action.ListNames -> emptyList()
     is Action.Save -> listOf(action.entry.name)
-    is Action.SaveUnknown -> listOf(action.name)
+    is Action.SaveUnfit -> listOf(action.name)
 }

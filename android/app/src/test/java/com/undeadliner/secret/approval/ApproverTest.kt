@@ -15,7 +15,14 @@ import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.VaultClient
 import com.undeadliner.secret.vault.VaultEntry
+import com.undeadliner.secret.vault.entryOf
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,6 +33,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ApproverTest {
     private val server = MemoryApprovals()
     private val vaultServer = MemoryTransport(Vectors.remote)
@@ -35,19 +43,34 @@ class ApproverTest {
     private val confirmed = mutableListOf<Confirming>()
     private val history = mutableListOf<Answered>()
     private val letIn = mutableListOf<Pair<String, Int>>()
+    private val abouts = mutableListOf<String>()
+    private var isAlone = false
     private var ownerSays = true
-    private var whileAsking: () -> Unit = {}
+    private var whileAsking: suspend () -> Unit = {}
 
     private val phone = object : ApprovingPhone {
-        override suspend fun confirm(what: Confirming): Boolean {
+        override suspend fun confirm(what: Confirming, about: String): Boolean {
             confirmed += what
+            abouts += about
+            assertFalse("asked while others wait", isAlone)
             whileAsking()
             return ownerSays
         }
 
+        override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome {
+            isAlone = true
+            return try { work() } finally { isAlone = false }
+        }
+
         override suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = client.update(plan)
         override suspend fun remember(answered: Answered) {
+            history.removeAll { it.id == answered.id }
             history += answered
+        }
+
+        override suspend fun recorded(id: String): Answered? = history.find { it.id == id }
+        override suspend fun forget(id: String) {
+            history.removeAll { it.id == id }
         }
 
         override suspend fun rememberComputer(clientId: String) {
@@ -69,14 +92,18 @@ class ApproverTest {
     private fun asksFor(vararg names: String): Pair<Waiting.Question, StoredAsk> =
         question(""""action":"read","names":[${names.joinToString(",") { "\"$it\"" }}]""")
 
+    private suspend fun giveFirst(question: Waiting.Question): AnswerOutcome =
+        approver.giveEntries(question, listOf(first.entry.name), listOf(Choice.Give(first.entryId)), entries)
+
     private fun items(answer: JsonObject?): List<JsonObject> = (checkNotNull(answer)["items"] as JsonArray).map { it as JsonObject }
 
     @Test
     fun `gives what the owner chose, and only the asking computer opens it`() = runTest {
         val (question, stored) = asksFor(first.entry.name, "no such entry")
         val chosen = listOf(Choice.Give(first.entryId), Choice.Refuse)
-        assertEquals(AnswerOutcome.Done, approver.giveEntries(question, itemsOf(listOf(first.entry.name, "no such entry"), chosen, entries)))
+        assertEquals(AnswerOutcome.Done, approver.giveEntries(question, listOf(first.entry.name, "no such entry"), chosen, entries))
         assertEquals(listOf(Confirming.Grant), confirmed)
+        assertEquals(listOf("Office laptop: ${first.entry.name}"), abouts)
         val given = items(computer.opens(stored, server.answers["ask-1"]))
         assertEquals(listOf(setOf("asked", "entry"), setOf("asked", "refused")), given.map { it.keys })
         assertNull(FakeComputer("client-2").opens(stored, server.answers["ask-1"]))
@@ -88,8 +115,8 @@ class ApproverTest {
     fun `every grant asks the owner again, and a refused finger sends nothing`() = runTest {
         val (question, _) = asksFor(first.entry.name)
         ownerSays = false
-        repeat(2) { assertEquals(AnswerOutcome.OwnerRefused, approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry)))) }
-        assertEquals(AnswerOutcome.OwnerRefused, approver.giveNames(question, entries))
+        repeat(2) { assertEquals(AnswerOutcome.OwnerRefused, giveFirst(question)) }
+        assertEquals(AnswerOutcome.OwnerRefused, approver.giveNames(question))
         val wanted = first.entry.copy(name = "Never saved")
         assertEquals(AnswerOutcome.OwnerRefused, approver.save(question, "new", null, wanted))
         assertEquals(4, confirmed.size)
@@ -111,25 +138,71 @@ class ApproverTest {
     @Test
     fun `an application that locks while it asks gives nothing`() {
         val (question, _) = asksFor(first.entry.name)
-        whileAsking = vaultKey::wipe
+        whileAsking = { vaultKey.wipe() }
         assertThrows(VaultKeyWiped::class.java) {
-            runBlocking { approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry))) }
+            runBlocking { giveFirst(question) }
         }
         assertEquals(0, server.calls)
+    }
+
+    @Test
+    fun `a question that the owner leaves sends nothing`() = runTest {
+        val (question, _) = asksFor(first.entry.name)
+        whileAsking = { awaitCancellation() }
+        val asking = launch { giveFirst(question) }
+        runCurrent()
+        asking.cancelAndJoin()
+        assertEquals(listOf(Confirming.Grant), confirmed)
+        assertEquals(0, server.calls)
+    }
+
+    @Test
+    fun `gives the value of now, and nothing when the entry is another one`() = runTest {
+        val (question, stored) = asksFor(first.entry.name)
+        val seen = entries.map { if (it == first) it.copy(entry = it.entry.copy(value = EntryValue.of("older"))) else it }
+        val give = listOf(Choice.Give(first.entryId))
+        val renamed = entries.map { if (it == first) it.copy(entry = it.entry.copy(login = "another")) else it }
+        assertEquals(AnswerOutcome.Changed, approver.giveEntries(question, listOf(first.entry.name), give, renamed))
+        assertEquals(0, server.calls)
+        assertEquals(AnswerOutcome.Done, approver.giveEntries(question, listOf(first.entry.name), give, seen))
+        val given = items(computer.opens(stored, server.answers["ask-1"])).single()["entry"] as JsonObject
+        assertEquals(first.entry, entryOf(given))
+    }
+
+    @Test
+    fun `a grant whose arrival nobody knows is in the history`() = runTest {
+        val (question, _) = asksFor(first.entry.name)
+        server.isLosingReplies = true
+        assertThrows(IOException::class.java) { runBlocking { giveFirst(question) } }
+        assertEquals(listOf(true to true), history.map { it.isGranted to it.isUnsure })
+        server.isLosingReplies = false
+        assertEquals(AnswerOutcome.Ended, giveFirst(question))
+        assertEquals("still not known to have failed", listOf(true to true), history.map { it.isGranted to it.isUnsure })
+    }
+
+    @Test
+    fun `an answer the server has not taken is not in the history`() = runTest {
+        val (question, _) = asksFor(first.entry.name)
+        server.refusal = NoRoomForAnswer()
+        assertThrows(IOException::class.java) { runBlocking { giveFirst(question) } }
+        assertTrue(history.isEmpty())
+        server.refusal = null
+        assertEquals(AnswerOutcome.Done, giveFirst(question))
+        assertEquals(listOf(true to false), history.map { it.isGranted to it.isUnsure })
     }
 
     @Test
     fun `a request is answered once, and the second try is not in the history`() = runTest {
         val (question, _) = asksFor(first.entry.name)
         approver.refuse(question)
-        assertEquals(AnswerOutcome.Ended, approver.giveEntries(question, listOf(ReadItem.Given(first.entry.name, first.entry))))
-        assertEquals(1, history.size)
+        assertEquals(AnswerOutcome.Ended, giveFirst(question))
+        assertEquals(listOf(false), history.map(Answered::isGranted))
     }
 
     @Test
     fun `a list has names, groups and descriptions, and no value`() = runTest {
         val (question, stored) = question("\"action\":\"list\"")
-        approver.giveNames(question, entries)
+        approver.giveNames(question)
         val given = items(computer.opens(stored, server.answers["ask-1"]))
         assertEquals(entries.size, given.size)
         assertEquals(setOf(setOf("name", "group", "description", "kind")), given.map { it.keys }.toSet())
@@ -164,7 +237,7 @@ class ApproverTest {
         val shown = ConnectLink(computer.clientId, computer.link.secret.copyOf())
         val linked = linkedComputer(shown, server.clients) as LinkedComputer.Proven
         /* The link may be forgotten while the finger is awaited. */
-        whileAsking = shown::wipe
+        whileAsking = { shown.wipe() }
         assertEquals(AnswerOutcome.Done, approver.connect(linked.computer))
         assertEquals(listOf(Confirming.Connect), confirmed)
         assertEquals(LinkedComputer.Gone, linkedComputer(computer.link, server.clients))
@@ -189,10 +262,10 @@ class ApproverTest {
         val connected = Computer(computer.clientId, computer.label, NOW)
         assertEquals(AnswerOutcome.Done, approver.disconnect(connected))
         assertEquals(AnswerOutcome.Ended, approver.disconnect(connected))
-        assertEquals(AnswerOutcome.Done, approver.removeKey("other-device"))
+        assertEquals(AnswerOutcome.Done, approver.removeKey("other-device", "Tablet"))
         assertEquals(List(3) { Confirming.Disconnect }, confirmed)
         ownerSays = false
-        assertEquals(AnswerOutcome.OwnerRefused, approver.removeKey("third-device"))
+        assertEquals(AnswerOutcome.OwnerRefused, approver.removeKey("third-device", "Tablet"))
         assertEquals(listOf("other-device"), server.removedKeys)
     }
 

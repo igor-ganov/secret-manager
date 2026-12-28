@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChoicesTest {
@@ -57,6 +58,21 @@ class ChoicesTest {
         assertEquals(Plan.Change(listOf(EntryEdit.Put("Router", wanted))), planAskedSave("Router", router.entry, wanted)(entries))
         assertEquals(Plan.Change(emptyList()), planAskedSave("Router", router.entry, wanted)(entries + OpenedEntry("Router", 2, wanted)))
         assertEquals(Plan.Stop(StopReason.NameTaken), planAskedSave("new-id", null, wanted)(entries))
+    }
+
+    @Test
+    fun `an entry that is another one meanwhile is not saved over`() {
+        val wanted = router.entry.copy(login = "new")
+        val changed = entries.map { if (it == router) it.copy(entry = it.entry.copy(value = EntryValue.of("newer"))) else it }
+        assertEquals(Plan.Stop(StopReason.Changed), planAskedSave("Router", router.entry, wanted)(changed))
+        assertEquals(Plan.Stop(StopReason.Gone), planAskedSave("Router", router.entry, wanted)(entries - router))
+    }
+
+    @Test
+    fun `a new name that looks like an old one is noticed`() {
+        assertEquals(listOf("Router"), similarTo("router", entries))
+        assertEquals(listOf("Router"), similarTo("Rou\u200bter ", entries))
+        assertTrue(similarTo("Routers", entries).isEmpty())
     }
 
     @Test

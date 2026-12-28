@@ -40,6 +40,7 @@ private class PromptAnswer(private val waiting: CancellableContinuation<Answer>)
 @StringRes
 private fun titleOf(what: Confirming): Int = when (what) {
     Confirming.Grant -> R.string.confirm_grant
+    Confirming.GrantNames -> R.string.confirm_grant_names
     Confirming.Save -> R.string.confirm_save
     Confirming.Connect -> R.string.confirm_connect
     Confirming.Disconnect -> R.string.confirm_disconnect
@@ -69,12 +70,12 @@ class FrontActivity(private val context: Context) {
     suspend fun askOwner(): Boolean = ask(R.string.unlock_title, isDeliberate = false)
 
     /** Something is given away: a face that only happens to be in front of the phone must not be enough. */
-    suspend fun askOwner(what: Confirming): Boolean = ask(titleOf(what), isDeliberate = true)
+    suspend fun askOwner(what: Confirming, about: String): Boolean = ask(titleOf(what), isDeliberate = true, about)
 
     /** Waits until the application is on the screen, and asks again when it was not the owner who closed the question. */
-    private suspend fun ask(@StringRes title: Int, isDeliberate: Boolean): Boolean {
+    private suspend fun ask(@StringRes title: Int, isDeliberate: Boolean, about: String? = null): Boolean {
         repeat(PROMPTS) {
-            when (prompt(front.filterNotNull().first(), title, isDeliberate)) {
+            when (prompt(front.filterNotNull().first(), title, isDeliberate, about)) {
                 Answer.Owner -> return true
                 Answer.Refused -> return false
                 Answer.TakenBySystem -> delay(BETWEEN_PROMPTS_MS)
@@ -83,12 +84,13 @@ class FrontActivity(private val context: Context) {
         return false
     }
 
-    private suspend fun prompt(activity: Activity, @StringRes title: Int, isDeliberate: Boolean): Answer =
+    private suspend fun prompt(activity: Activity, @StringRes title: Int, isDeliberate: Boolean, about: String?): Answer =
         suspendCancellableCoroutine { waiting ->
             val cancel = CancellationSignal()
             waiting.invokeOnCancellation { cancel.cancel() }
             BiometricPrompt.Builder(activity)
                 .setTitle(activity.getString(title))
+                .apply { about?.let(::setDescription) }
                 .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
                 .setConfirmationRequired(isDeliberate)
                 .build()

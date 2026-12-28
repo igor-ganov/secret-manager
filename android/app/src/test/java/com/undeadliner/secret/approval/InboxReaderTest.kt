@@ -69,7 +69,7 @@ class InboxReaderTest {
     @Test
     fun `an entry with fields this version cannot show is not offered for saving`() {
         val entry = """{"name":"x","kind":"password","value":"dg","description":"","group":"","later":"?"}"""
-        assertEquals(Action.SaveUnknown("x", listOf("later")), decodeAsk(askJson("\"action\":\"save\",\"entry\":$entry").encodeToByteArray())?.action)
+        assertEquals(Action.SaveUnfit("x", listOf("later")), decodeAsk(askJson("\"action\":\"save\",\"entry\":$entry").encodeToByteArray())?.action)
     }
 
     @Test
@@ -77,6 +77,24 @@ class InboxReaderTest {
         val clients = listOf(computer.stored(), FakeComputer("client-2", "Stranger").stored())
         val computers = reader.read(clients, emptyList(), emptySet(), confirmed = setOf("client-1")).computers
         assertEquals(listOf("Office laptop" to true, "Stranger" to false), computers.map { it.label to it.isConfirmedHere })
+    }
+
+    @Test
+    fun `an entry without a value or with a name that hides something is not offered for saving`() {
+        fun action(name: String, value: String): Action? =
+            decodeAsk(askJson(""""action":"save","entry":{"name":"$name","kind":"password","value":"$value","description":"","group":""}""").encodeToByteArray())?.action
+        assertTrue(action("Bank", "dg") is Action.Save)
+        listOf("Bank" to "", "Bank\u200b" to "dg", " " to "dg", "Ba\u3164nk" to "dg").forEach { (name, value) ->
+            assertEquals(name, Action.SaveUnfit(name, emptyList()), action(name, value))
+        }
+    }
+
+    @Test
+    fun `a server that shows one row twice does not make two of it`() {
+        val ask = computer.asks(askJson(read))
+        val fresh = FakeComputer("client-2", "New one").stored(connectedAt = 0)
+        assertEquals(2, reader.read(listOf(computer.stored(), computer.stored(), fresh, fresh), listOf(ask, ask), emptySet()).waiting.size)
+        assertEquals(1, reader.read(listOf(computer.stored(), computer.stored()), emptyList(), emptySet()).computers.size)
     }
 
     @Test

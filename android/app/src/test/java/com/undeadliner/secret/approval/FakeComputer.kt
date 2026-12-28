@@ -18,6 +18,7 @@ import com.undeadliner.secret.crypto.pointOf
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.unpad
 import com.undeadliner.secret.crypto.unwrapLinkKey
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +34,8 @@ class MemoryApprovals : ApprovalTransport {
     val answers: MutableMap<String, String> = mutableMapOf()
     val removedKeys: MutableList<String> = mutableListOf()
     var calls: Int = 0
+    var isLosingReplies: Boolean = false
+    var refusal: IOException? = null
 
     override suspend fun clients(): List<StoredClient> = clients
 
@@ -52,7 +55,9 @@ class MemoryApprovals : ApprovalTransport {
 
     private fun taken(isTaken: Boolean, work: () -> Unit): Boolean {
         calls += 1
+        refusal?.let { throw it }
         if (isTaken) work()
+        if (isLosingReplies) throw IOException("The connection broke.")
         return isTaken
     }
 }

@@ -38,7 +38,7 @@ fun subjectOf(waiting: Waiting): String = when (waiting) {
         is Action.Read -> action.names.joinToString { shown(it) }
         Action.ListNames -> stringResource(R.string.wants_list)
         is Action.Save -> stringResource(R.string.wants_save, shown(action.entry.name))
-        is Action.SaveUnknown -> stringResource(R.string.wants_save, shown(action.name))
+        is Action.SaveUnfit -> stringResource(R.string.wants_save, shown(action.name))
     }
 }
 
@@ -56,7 +56,8 @@ fun outcomeOf(answered: Answered): String {
         }
     }
     val refused = answered.refused.joinToString { shown(it) }.ifEmpty { null }?.let { stringResource(R.string.answered_refused, it) }
-    return (parts + listOfNotNull(refused)).joinToString("\n")
+    val unsure = stringResource(R.string.answered_unsure).takeIf { answered.isUnsure }
+    return (parts + listOfNotNull(refused, unsure)).joinToString("\n")
 }
 
 @StringRes

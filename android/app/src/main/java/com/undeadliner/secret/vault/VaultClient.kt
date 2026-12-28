@@ -22,6 +22,9 @@ enum class StopReason {
     /** Another device has removed the entry. */
     Gone,
 
+    /** It is not any more what the owner has seen. */
+    Changed,
+
     /** The server does not take an entry of this size. */
     TooLarge,
 }

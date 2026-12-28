@@ -68,7 +68,7 @@ private fun Checking() {
 @Composable
 private fun Outcome(onDone: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onDone)
-    Page(stringResource(R.string.wants_connect), onDone) { inner -> ScrollingColumn(inner, content) }
+    Page(stringResource(R.string.wants_connect), onDone) { inner -> ScrollingColumn(inner, content = content) }
 }
 
 @Composable
@@ -81,19 +81,14 @@ private fun ProvenScreen(computer: ProvenComputer, decision: Decision, onDone: (
         bottom = {
             AnswerBar(
                 decision = decision,
-                allow = stringResource(R.string.connect_computer),
-                canAllow = true,
-                onAllow = { decision.make({ connect(computer) }, onDone) },
+                yes = Yes(stringResource(R.string.connect_computer), stringResource(R.string.computer_only_yours)) { decision.make({ connect(computer) }, onDone) },
                 onRefuse = { decision.make({ turnAway(client.clientId, client.label) }, onDone) },
             )
         },
     ) { inner ->
         ScrollingColumn(inner) {
-            NoticeBanner(decision.notice)
             Glyph(R.drawable.ic_computer, Modifier.size(56.dp))
             Text(shown(client.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.computer_only_yours), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.computer_checked))
             Text(stringResource(R.string.computer_may))
             Fact(R.string.field_time, timeOf(client.createdAt))
         }

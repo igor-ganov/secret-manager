@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.BuildConfig
@@ -35,7 +37,7 @@ import com.undeadliner.secret.vault.StoredKey
 import kotlinx.coroutines.launch
 
 /** Something the owner may disconnect. */
-private data class Removal(val label: String, @param:StringRes val text: Int, val work: suspend () -> Notice?)
+private data class Removal(val id: String, val label: String, @param:StringRes val text: Int, val work: suspend () -> Notice?)
 
 @Composable
 fun DevicesSection(
@@ -43,11 +45,12 @@ fun DevicesSection(
     devices: List<StoredKey>,
     onAdd: () -> Unit,
     onDisconnect: suspend (Computer) -> Notice?,
-    onRemove: suspend (String) -> Notice?,
+    onRemove: suspend (StoredKey) -> Notice?,
 ) {
     val scope = rememberCoroutineScope()
     var asked by remember { mutableStateOf<Removal?>(null) }
-    var notice by remember { mutableStateOf<Notice?>(null) }
+    /* Said next to the row it is about. */
+    var failed by remember { mutableStateOf<Pair<String, Notice>?>(null) }
     var isBusy by remember { mutableStateOf(false) }
     Section(R.string.computers)
     if (computers.isEmpty()) {
@@ -56,8 +59,9 @@ fun DevicesSection(
     computers.forEach { computer ->
         val warning = stringResource(R.string.computer_not_here).takeIf { !computer.isConfirmedHere }
         DeviceRow(shown(computer.label), timeOf(computer.connectedAt), isBusy, warning) {
-            asked = Removal(shown(computer.label), R.string.remove_computer_text) { onDisconnect(computer) }
+            asked = Removal(computer.clientId, shown(computer.label), R.string.remove_computer_text) { onDisconnect(computer) }
         }
+        NoticeBanner(failed?.takeIf { it.first == computer.clientId }?.second)
     }
     FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Glyph(R.drawable.ic_scan, Modifier.padding(end = 8.dp).size(20.dp))
@@ -66,9 +70,9 @@ fun DevicesSection(
     Section(R.string.devices)
     Text(stringResource(if (devices.isEmpty()) R.string.devices_none else R.string.devices_text))
     devices.forEach { device ->
-        DeviceRow(shown(device.label), null, isBusy) { asked = Removal(shown(device.label), R.string.remove_device_text) { onRemove(device.keyId) } }
+        DeviceRow(shown(device.label), null, isBusy) { asked = Removal(device.keyId, shown(device.label), R.string.remove_device_text) { onRemove(device) } }
+        NoticeBanner(failed?.takeIf { it.first == device.keyId }?.second)
     }
-    NoticeBanner(notice)
     asked?.let { removal ->
         ConfirmDialog(
             title = stringResource(R.string.remove_title, removal.label),
@@ -79,7 +83,8 @@ fun DevicesSection(
                 asked = null
                 isBusy = true
                 scope.launch {
-                    notice = removal.work()
+                    failed = null
+                    failed = removal.work()?.let { removal.id to it }
                     isBusy = false
                 }
             },
@@ -111,7 +116,7 @@ fun NotificationState(status: PushStatus) {
         PushStatus.Working -> R.string.notify_working
         PushStatus.On -> R.string.notify_on
     }
-    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

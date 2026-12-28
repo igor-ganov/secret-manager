@@ -18,8 +18,11 @@ sealed interface Action {
     data object ListNames : Action
     data class Save(val entry: VaultEntry) : Action
 
-    /** An entry with fields this version cannot show: the owner would confirm something unseen, so it can only be refused. */
-    data class SaveUnknown(val name: String, val fields: List<String>) : Action
+    /**
+     * An entry that can only be refused: with [fields] this version cannot show, or without a value, or with a name that does not
+     * look like what it is.
+     */
+    data class SaveUnfit(val name: String, val fields: List<String>) : Action
 }
 
 private const val MAX_PROGRAM = 100
@@ -33,13 +36,16 @@ private fun namesOf(value: JsonElement?): List<String>? = (value as? JsonArray)?
     list.mapNotNull(::textOf).filter { it.length in 1..MAX_NAME }.takeIf { it.size in 1..MAX_NAMES && it.size == list.size }
 }
 
-private fun saveOf(entry: VaultEntry): Action =
-    entry.extra.fields.keys.let { unknown -> if (unknown.isEmpty()) Action.Save(entry) else Action.SaveUnknown(entry.name, unknown.toList()) }
+private fun saveOf(entry: VaultEntry): Action {
+    val unknown = entry.extra.fields.keys.toList()
+    val isFit = unknown.isEmpty() && entry.value.size > 0 && entry.name == shown(entry.name)
+    return if (isFit) Action.Save(entry) else Action.SaveUnfit(entry.name, unknown)
+}
 
 private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
     "read" -> namesOf(ask["names"])?.let(Action::Read)
     "list" -> Action.ListNames
-    "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length in 1..MAX_NAME }?.let(::saveOf)
+    "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length <= MAX_NAME }?.let(::saveOf)
     else -> null
 }
 

@@ -167,18 +167,17 @@
     <string name="wants_save">Save “%1$s”</string>
     <string name="wants_unreadable">Request that does not open</string>
     <string name="field_computer">Computer</string>
-    <string name="field_program">Program</string>
-    <string name="field_reason">Why</string>
+    <string name="field_program">Program (the computer says)</string>
+    <string name="field_reason">Why (the computer says)</string>
     <string name="field_time">Asked</string>
     <string name="request_read_title">Asked entries</string>
     <string name="request_no_match">No entry has exactly this name.</string>
     <string name="request_choose">Choose an entry</string>
     <string name="request_choose_other">Choose another one</string>
-    <string name="request_instead">Will give “%1$s”</string>
     <string name="requests_one">Request</string>
     <string name="request_asked_name">The computer asks for</string>
     <string name="request_list_text">The computer will see the name, group and description of every entry. It will not see any value.</string>
-    <string name="request_unreadable_text">It is damaged, older than a day, or the server has changed the name of the computer. It can only be refused.</string>
+    <string name="request_unreadable_text">It is damaged or older than a day, the clock of the phone or the computer is wrong, or the server has changed the name of the computer. It can only be refused.</string>
     <string name="request_new_entry">A new entry will be added.</string>
     <string name="request_replaces">An existing entry will be changed. What is not listed here stays.</string>
     <string name="request_same">The vault already holds exactly this entry.</string>
@@ -235,7 +234,6 @@
 
     <string name="computer_waits">It waits to be connected. Open the link on its screen, or scan the code there: Settings, Connect a computer.</string>
     <string name="computer_add">Connect a computer</string>
-    <string name="computer_checked">The link proves that this is the computer you see it on.</string>
     <string name="computer_checking">Checking the computer</string>
     <string name="link_title">Link from the computer</string>
     <string name="link_hint">The whole line under the QR code. It starts with https://</string>
@@ -249,4 +247,15 @@
     <string name="notice_no_room">The server has no room for this answer now. The request stays open: try again later, or give fewer entries.</string>
     <string name="computer_only_yours">Confirm only a connection you have just started yourself.</string>
     <string name="computer_not_here">Not confirmed on this phone</string>
+    <string name="confirm_grant_names">Give the names of all entries</string>
+    <string name="request_will_give">Will give: %1$s</string>
+    <string name="request_nothing_chosen">Nothing is chosen.</string>
+    <string name="request_asked_for">Asked for: “%1$s”</string>
+    <string name="request_will_replace">Replaces the value of “%1$s”</string>
+    <string name="allow_replace">Replace</string>
+    <string name="request_similar">The vault already has a similar name: %1$s. It will not be changed.</string>
+    <string name="request_unfit">The entry has no value, or its name has invisible characters or extra spaces. It can only be refused.</string>
+    <string name="answered_unsure">The connection broke: it is not known whether the computer got it.</string>
+    <string name="notice_changed">An entry was changed on another device meanwhile. Nothing was sent. Look at the request again.</string>
+    <string name="notice_not_yet">The vault is still loading. Try again in a moment.</string>
 </resources>

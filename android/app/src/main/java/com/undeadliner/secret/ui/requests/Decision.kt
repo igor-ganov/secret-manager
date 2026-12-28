@@ -24,11 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Approver
+import com.undeadliner.secret.ui.NoticeBanner
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -64,11 +66,16 @@ fun rememberDecision(answer: suspend (Work) -> Notice?): Decision {
     return remember { Decision(answer, scope) }
 }
 
-/** The two answers, always on the screen. Below each other when the text is large. [allow] is `null` when there is only "no". */
+/**
+ * The two answers, always on the screen, with what went wrong and what the yes means. Below each other when the text is large.
+ * [yes] is `null` when there is only "no".
+ */
 @Composable
-fun AnswerBar(decision: Decision, allow: String?, canAllow: Boolean, onAllow: () -> Unit, onRefuse: () -> Unit) {
+internal fun AnswerBar(decision: Decision, yes: Yes?, onRefuse: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(SCREEN_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NoticeBanner(decision.notice)
+            yes?.let { Text(it.about, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             if (decision.isBusy) {
                 val label = stringResource(R.string.answering)
                 LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = label })
@@ -79,8 +86,8 @@ fun AnswerBar(decision: Decision, allow: String?, canAllow: Boolean, onAllow: ()
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(onClick = onRefuse, enabled = !decision.isBusy, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.refuse)) }
-                allow?.let { label ->
-                    Button(onClick = onAllow, enabled = canAllow && !decision.isBusy, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                yes?.let {
+                    Button(onClick = it.onPress, enabled = it.isReady && !decision.isBusy, modifier = Modifier.heightIn(min = 48.dp)) { Text(it.label) }
                 }
             }
         }

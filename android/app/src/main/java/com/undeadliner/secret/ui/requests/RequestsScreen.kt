@@ -26,19 +26,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Inbox
+import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.Answered
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.push.AskNotice
+import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.Glyph
-import com.undeadliner.secret.ui.NoticeBanner
 import com.undeadliner.secret.ui.Page
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.ui.Section
+import com.undeadliner.secret.ui.textOf
 
 /** What waits for an answer, and what has been answered. */
 @Composable
-fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
     val isAllowed = rememberIsAllowed(notice)
     Page(stringResource(R.string.requests), onBack) { inner ->
         LazyColumn(
@@ -49,16 +51,18 @@ fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, on
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (inbox.notice != null) {
-                item(key = "notice") { NoticeBanner(inbox.notice) }
+            inbox.notice?.let { why ->
+                item(key = "notice") {
+                    Banner(stringResource(textOf(why)), actionLabel = stringResource(R.string.sign_in).takeIf { why == Notice.SignInNeeded }, onAction = onSignIn)
+                }
             }
             if (!isAllowed) {
                 item(key = "allow") { NotificationOffer(notice) }
             }
-            if (inbox.waiting.isEmpty()) {
+            if (inbox.waiting.isEmpty() && inbox.notice == null) {
                 item(key = "none") { NothingWaits() }
             }
-            items(inbox.waiting, key = Waiting::id) { waiting ->
+            items(inbox.waiting.sortedBy { it is Waiting.NewComputer }, key = { "${it::class.simpleName} ${it.id}" }) { waiting ->
                 if (waiting is Waiting.NewComputer) ComputerNews(waiting) else WaitingCard(waiting) { onOpen(waiting.id) }
             }
             if (inbox.history.isNotEmpty()) {

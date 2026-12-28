@@ -26,7 +26,7 @@ enum class Notice {
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
     NotConfirmed, RequestEnded, BadComputerKey, NotALink, NotProven,
-    NameInUse, TooManyComputers, NoRoom,
+    NameInUse, TooManyComputers, NoRoom, Changed, NotYet,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */
@@ -43,6 +43,7 @@ fun noticeOf(why: StopReason): Notice = when (why) {
     StopReason.NameTaken -> Notice.NameTaken
     StopReason.Gone -> Notice.Gone
     StopReason.TooLarge -> Notice.TooLarge
+    StopReason.Changed -> Notice.Changed
 }
 
 /** `null` when the change is saved. */

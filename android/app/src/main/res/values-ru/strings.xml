@@ -171,18 +171,17 @@
     <string name="wants_save">Сохранить «%1$s»</string>
     <string name="wants_unreadable">Запрос не открывается</string>
     <string name="field_computer">Компьютер</string>
-    <string name="field_program">Программа</string>
-    <string name="field_reason">Зачем</string>
+    <string name="field_program">Программа (со слов компьютера)</string>
+    <string name="field_reason">Зачем (со слов компьютера)</string>
     <string name="field_time">Время запроса</string>
     <string name="request_read_title">Какие записи нужны</string>
     <string name="request_no_match">Записи с точно таким названием нет.</string>
     <string name="request_choose">Выбрать запись</string>
     <string name="request_choose_other">Выбрать другую</string>
-    <string name="request_instead">Будет отдана «%1$s»</string>
     <string name="requests_one">Запрос</string>
     <string name="request_asked_name">Компьютер просит</string>
     <string name="request_list_text">Компьютер увидит название, группу и описание каждой записи. Значений он не увидит.</string>
-    <string name="request_unreadable_text">Он повреждён, старше суток или сервер изменил имя компьютера. Его можно только отклонить.</string>
+    <string name="request_unreadable_text">Он повреждён или старше суток, часы телефона или компьютера идут неверно, или сервер изменил имя компьютера. Его можно только отклонить.</string>
     <string name="request_new_entry">Будет добавлена новая запись.</string>
     <string name="request_replaces">Будет изменена существующая запись. Чего нет в списке, останется как есть.</string>
     <string name="request_same">В хранилище уже есть точно такая запись.</string>
@@ -243,7 +242,6 @@
 
     <string name="computer_waits">Ждёт подключения. Откройте ссылку с его экрана или отсканируйте код там же: «Настройки», «Подключить компьютер».</string>
     <string name="computer_add">Подключить компьютер</string>
-    <string name="computer_checked">Ссылка подтверждает: это тот самый компьютер, на экране которого вы её видите.</string>
     <string name="computer_checking">Проверка компьютера</string>
     <string name="link_title">Ссылка с компьютера</string>
     <string name="link_hint">Вся строка под QR-кодом. Она начинается с https://</string>
@@ -257,4 +255,15 @@
     <string name="notice_no_room">На сервере сейчас нет места для ответа. Запрос остаётся открытым: попробуйте позже или отдайте меньше записей.</string>
     <string name="computer_only_yours">Подтверждайте, только если вы сами сейчас начали это подключение.</string>
     <string name="computer_not_here">Не подтверждён на этом телефоне</string>
+    <string name="confirm_grant_names">Отдать названия всех записей</string>
+    <string name="request_will_give">Будет отдано: %1$s</string>
+    <string name="request_nothing_chosen">Ничего не выбрано.</string>
+    <string name="request_asked_for">Запрошено: «%1$s»</string>
+    <string name="request_will_replace">Значение «%1$s» будет заменено</string>
+    <string name="allow_replace">Заменить</string>
+    <string name="request_similar">В хранилище уже есть похожее название: %1$s. Та запись не изменится.</string>
+    <string name="request_unfit">У записи нет значения, или в её названии есть невидимые символы либо лишние пробелы. Запрос можно только отклонить.</string>
+    <string name="answered_unsure">Связь оборвалась: неизвестно, получил ли компьютер ответ.</string>
+    <string name="notice_changed">Запись тем временем изменили на другом устройстве. Ничего не отправлено. Посмотрите запрос ещё раз.</string>
+    <string name="notice_not_yet">Хранилище ещё загружается. Попробуйте через минуту.</string>
 </resources>

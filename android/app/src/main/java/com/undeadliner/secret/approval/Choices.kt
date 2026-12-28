@@ -3,6 +3,7 @@ package com.undeadliner.secret.approval
 import com.undeadliner.secret.vault.EntryEdit
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
+import com.undeadliner.secret.vault.StopReason
 import com.undeadliner.secret.vault.VaultEntry
 import com.undeadliner.secret.vault.planSave
 
@@ -44,7 +45,18 @@ fun proposed(asked: VaultEntry, current: VaultEntry?): VaultEntry = if (current 
     extra = current.extra,
 )
 
+private fun looksOf(name: String): String = shown(name).filterNot(Char::isWhitespace).lowercase()
+
+/** Names that a person would take for this one, for a new entry that may be meant for an old one. */
+fun similarTo(name: String, entries: List<OpenedEntry>): List<String> =
+    entries.map { it.entry.name }.filter { looksOf(it) == looksOf(name) }
+
 /** [shown] is the entry the owner saw next to the new one, `null` for a new entry. Saving twice changes nothing more. */
 fun planAskedSave(entryId: String, shown: VaultEntry?, wanted: VaultEntry): (List<OpenedEntry>) -> Plan = { entries ->
-    if (entries.any { it.entry == wanted }) Plan.Change(emptyList<EntryEdit>()) else planSave(entryId, shown, wanted)(entries)
+    val current = entries.find { it.entryId == entryId }?.entry
+    when {
+        entries.any { it.entry == wanted } -> Plan.Change(emptyList<EntryEdit>())
+        current != null && current != shown -> Plan.Stop(StopReason.Changed)
+        else -> planSave(entryId, shown, wanted)(entries)
+    }
 }

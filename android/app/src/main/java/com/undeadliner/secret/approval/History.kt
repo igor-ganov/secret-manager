@@ -25,6 +25,8 @@ data class Answered(
     val given: List<String> = emptyList(),
     val refused: List<String> = emptyList(),
     val isGranted: Boolean = false,
+    /** It was sent, and nobody knows whether it has arrived. The request may still be open. */
+    val isUnsure: Boolean = false,
 )
 
 private const val SHOWN = 200

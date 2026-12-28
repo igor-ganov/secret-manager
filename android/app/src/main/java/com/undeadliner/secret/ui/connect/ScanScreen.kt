@@ -72,12 +72,12 @@ fun <T : Any> ScanScreen(parse: (String) -> T?, onCode: (T) -> Unit, onType: () 
             if (isRefused) {
                 Banner(stringResource(R.string.scan_no_camera))
             }
+            if (isOther) {
+                Banner(stringResource(R.string.scan_wrong))
+            }
             if (isAllowed) {
                 Text(stringResource(R.string.scan_hint), style = MaterialTheme.typography.bodyLarge)
                 CodeCamera(::use)
-            }
-            if (isOther) {
-                Banner(stringResource(R.string.scan_wrong))
             }
             FilledTonalButton(onClick = onType, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text(stringResource(R.string.connect_type))

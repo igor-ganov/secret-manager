@@ -26,7 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.shown
@@ -55,7 +58,7 @@ internal fun PickEntry(asked: String, entries: List<OpenedEntry>, onPick: (Strin
             }
             items(found, key = OpenedEntry::entryId) { PickRow(it.entry) { onPick(it.entryId) } }
             if (found.isEmpty()) {
-                item(key = "empty") { Text(stringResource(R.string.nothing_found), Modifier.padding(SCREEN_PADDING)) }
+                item(key = "empty") { Text(stringResource(R.string.nothing_found), Modifier.padding(SCREEN_PADDING).semantics { liveRegion = LiveRegionMode.Polite }) }
             }
         }
     }
