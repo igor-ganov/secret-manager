@@ -80,6 +80,9 @@ of a client holds here too. What computers ask the phone for: [a computer asks](
 - **VA-7.4** THE application SHALL ask for the permission for notifications where the requests are, and SHALL say in the
   settings when notifications do not work and why. Without them it looks for requests while it is open.
 
+- **VA-7.5** THE application SHALL say before the confirmation of a computer that only a connection the owner has just started
+  is to be confirmed, and SHALL mark in the list every connected computer that was not confirmed on this phone.
+
 ## VA-8 Newer version
 
 - **VA-8.1** WHEN a newer release `android-v*` exists THE application SHALL say so and open its page in the browser. It SHALL

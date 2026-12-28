@@ -54,7 +54,8 @@ fun DevicesSection(
         Text(stringResource(R.string.computers_none))
     }
     computers.forEach { computer ->
-        DeviceRow(shown(computer.label), timeOf(computer.connectedAt), isBusy) {
+        val warning = stringResource(R.string.computer_not_here).takeIf { !computer.isConfirmedHere }
+        DeviceRow(shown(computer.label), timeOf(computer.connectedAt), isBusy, warning) {
             asked = Removal(shown(computer.label), R.string.remove_computer_text) { onDisconnect(computer) }
         }
     }
@@ -88,12 +89,13 @@ fun DevicesSection(
 }
 
 @Composable
-private fun DeviceRow(label: String, detail: String?, isBusy: Boolean, onRemove: () -> Unit) {
+private fun DeviceRow(label: String, detail: String?, isBusy: Boolean, warning: String? = null, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(R.drawable.ic_computer, Modifier.size(24.dp))
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            warning?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         }
         IconAction(R.drawable.ic_delete, stringResource(R.string.remove_device, label), enabled = !isBusy, onClick = onRemove)
     }

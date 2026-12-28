@@ -26,6 +26,9 @@ interface ApprovingPhone {
     suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome
 
     suspend fun remember(answered: Answered)
+
+    /** A computer the owner has let in on this phone. */
+    suspend fun rememberComputer(clientId: String)
 }
 
 sealed interface AnswerOutcome {
@@ -82,7 +85,10 @@ class Approver(
         linkKey.wipe()
         when (wrapped) {
             null -> AnswerOutcome.BadKey
-            else -> done(transport.link(client.clientId, toBase64url(wrapped)), Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true))
+            else -> {
+                phone.rememberComputer(client.clientId)
+                done(transport.link(client.clientId, toBase64url(wrapped)), Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true))
+            }
         }
     }
 

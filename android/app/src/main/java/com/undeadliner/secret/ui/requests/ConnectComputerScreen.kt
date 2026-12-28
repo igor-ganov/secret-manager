@@ -92,6 +92,7 @@ private fun ProvenScreen(computer: ProvenComputer, decision: Decision, onDone: (
             NoticeBanner(decision.notice)
             Glyph(R.drawable.ic_computer, Modifier.size(56.dp))
             Text(shown(client.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.computer_only_yours), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.computer_checked))
             Text(stringResource(R.string.computer_may))
             Fact(R.string.field_time, timeOf(client.createdAt))

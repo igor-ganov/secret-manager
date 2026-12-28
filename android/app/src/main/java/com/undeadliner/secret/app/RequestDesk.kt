@@ -59,6 +59,8 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
             graph.files.saveHistory(sealHistory(session.vaultKey, vaultId, history))
             current.update { inbox -> inbox.copy(history = history, waiting = inbox.waiting.filterNot { it.id == answered.id }) }
         }
+
+        override suspend fun rememberComputer(clientId: String): Unit = graph.files.saveComputers(graph.files.computers() + clientId)
     }
 
     private val approver = Approver(graph.approvals, phone, session.vaultKey, vaultId, System::currentTimeMillis)
@@ -75,7 +77,7 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
 
     private suspend fun look(): Inbox {
         val history = history()
-        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.map(Answered::id).toSet())
+        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.map(Answered::id).toSet(), graph.files.computers())
         return Inbox(opened.waiting, opened.computers, history)
     }
 

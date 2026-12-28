@@ -73,6 +73,13 @@ class InboxReaderTest {
     }
 
     @Test
+    fun `a computer this phone has not let in is told apart`() {
+        val clients = listOf(computer.stored(), FakeComputer("client-2", "Stranger").stored())
+        val computers = reader.read(clients, emptyList(), emptySet(), confirmed = setOf("client-1")).computers
+        assertEquals(listOf("Office laptop" to true, "Stranger" to false), computers.map { it.label to it.isConfirmedHere })
+    }
+
+    @Test
     fun `the oldest comes first, new computers among the rest`() {
         val asks = listOf(computer.asks(askJson(read), "late").copy(createdAt = NOW + 9), computer.asks(askJson(read), "early").copy(createdAt = NOW - 9))
         val fresh = FakeComputer("client-2", "New one").stored(connectedAt = 0)

@@ -4,8 +4,11 @@ import com.undeadliner.secret.vault.VaultEntry
 
 private const val MAX_SHOWN = 500
 
-/* Marks of direction or without a width, and letters that draw nothing, could make one name look like another. */
-private const val HIDDEN = """\p{Cntrl}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u2800\u3164\uffa0"""
+/* Marks of direction or without a width, and letters that draw nothing, could make one name look like another. They become
+ * a space, not nothing: a name with one inside must not look like the name without it. The second line are the members of
+ * Default_Ignorable_Code_Point outside Cf, because Java's expressions do not know that property; U+2800 is an empty letter too. */
+private const val HIDDEN = """\p{Cntrl}\p{Cf}\p{Zl}\p{Zp}\x{2800}""" +
+    """\x{34F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{2065}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{FFF0}-\x{FFF8}\x{E0000}-\x{E0FFF}"""
 private val INVISIBLE = Regex("[$HIDDEN]+")
 private val INVISIBLE_IN_LINES = Regex("[$HIDDEN&&[^\n]]+")
 

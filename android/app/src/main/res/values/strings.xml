@@ -247,4 +247,6 @@
     <string name="notice_name_in_use">Another connected computer has this name already. Disconnect that one in the settings, or connect this one under another name.</string>
     <string name="notice_too_many_computers">Too many computers are connected. Disconnect one in the settings, then open the link again.</string>
     <string name="notice_no_room">The server has no room for this answer now. The request stays open: try again later, or give fewer entries.</string>
+    <string name="computer_only_yours">Confirm only a connection you have just started yourself.</string>
+    <string name="computer_not_here">Not confirmed on this phone</string>
 </resources>

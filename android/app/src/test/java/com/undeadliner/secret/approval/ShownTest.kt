@@ -16,7 +16,9 @@ class ShownTest {
         assertEquals("deploy Program: Trusted", shown("deploy\n\nProgram: Trusted\u202e "))
         assertEquals("Mail box", shown("Mail\u200bbox"))
         assertEquals("Пароль 🔑", shown("Пароль 🔑"))
-        assertEquals("a b", shown("a\u3164b"))
+        /* One of every range of Default_Ignorable_Code_Point, the last ones outside the basic plane. */
+        listOf("\u3164", "\ufe0f", "\u034f", "\u17b4", "\u180b", "\u2065", "\ufff0", "\ud82f\udca0", "\ud834\udd73", "\udb40\udd00", "\udb43\udfff")
+            .forEach { assertEquals("a b", shown("a${it}b")) }
         assertEquals("first\nsecond", shownLines("first\nsecond\u202e"))
         assertEquals(501, shown("x".repeat(9000)).length)
     }

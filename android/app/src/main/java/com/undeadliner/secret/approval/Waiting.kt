@@ -7,7 +7,8 @@ import com.undeadliner.secret.crypto.fromBase64url
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.openAsk
 
-data class Computer(val clientId: String, val label: String, val connectedAt: Long)
+/** [isConfirmedHere]: the owner has let it in on this phone. The server alone can call any row connected. */
+data class Computer(val clientId: String, val label: String, val connectedAt: Long, val isConfirmedHere: Boolean = false)
 
 /** Something that waits for the owner. */
 sealed interface Waiting {
@@ -42,14 +43,12 @@ fun Ask.isCurrent(now: Long): Boolean = askedAt in now - DAY_MS..now + AHEAD_MS
 class OpenedInbox(val waiting: List<Waiting>, val computers: List<Computer>)
 
 class InboxReader(private val vaultKey: VaultKey, private val vaultId: String, private val now: () -> Long) {
-    fun read(clients: List<StoredClient>, asks: List<StoredAsk>, answered: Set<String>): OpenedInbox {
+    fun read(clients: List<StoredClient>, asks: List<StoredAsk>, answered: Set<String>, confirmed: Set<String> = emptySet()): OpenedInbox {
         val connected = clients.filter(StoredClient::isConnected).associateBy(StoredClient::clientId)
-        val computers = connected.values.map(::computer).sortedBy { it.label.lowercase() }
+        val computers = connected.values.map { Computer(it.clientId, it.label, it.connectedAt, it.clientId in confirmed) }.sortedBy { it.label.lowercase() }
         val questions = asks.filterNot { it.requestId in answered }.mapNotNull { ask -> connected[ask.clientId]?.let { question(it, ask) } }
         return OpenedInbox((clients.filterNot(StoredClient::isConnected).map(::newComputer) + questions).sortedBy(Waiting::since), computers)
     }
-
-    private fun computer(client: StoredClient): Computer = Computer(client.clientId, client.label, client.connectedAt)
 
     private fun newComputer(client: StoredClient): Waiting = Waiting.NewComputer(client.clientId, client.label, client.createdAt)
 

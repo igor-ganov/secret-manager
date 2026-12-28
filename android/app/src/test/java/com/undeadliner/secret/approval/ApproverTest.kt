@@ -34,6 +34,7 @@ class ApproverTest {
     private val computer = FakeComputer()
     private val confirmed = mutableListOf<Confirming>()
     private val history = mutableListOf<Answered>()
+    private val letIn = mutableListOf<Pair<String, Int>>()
     private var ownerSays = true
     private var whileAsking: () -> Unit = {}
 
@@ -47,6 +48,10 @@ class ApproverTest {
         override suspend fun save(plan: (List<OpenedEntry>) -> Plan): UpdateOutcome = client.update(plan)
         override suspend fun remember(answered: Answered) {
             history += answered
+        }
+
+        override suspend fun rememberComputer(clientId: String) {
+            letIn += clientId to server.calls
         }
     }
 
@@ -163,6 +168,8 @@ class ApproverTest {
         assertEquals(AnswerOutcome.Done, approver.connect(linked.computer))
         assertEquals(listOf(Confirming.Connect), confirmed)
         assertEquals(LinkedComputer.Gone, linkedComputer(computer.link, server.clients))
+        /* Kept before it is sent: when the answer of the server is lost, the owner has still let it in here. */
+        assertEquals(listOf(computer.clientId to 0), letIn)
         val received = computer.receives(server.links[computer.clientId])
         assertTrue(computer.holds(received))
         assertFalse(received?.sameAs(Vectors.vaultKey()) == true)
