@@ -1,4 +1,4 @@
-import type { OwnerNotifier } from '../approval/approval-routes.ts';
+import type { News, OwnerNotifier } from '../approval/approval-routes.ts';
 import { encryptPush } from './encrypt-push.ts';
 import { isPushEndpoint } from './push-endpoint.ts';
 import type { PushAddress, PushStore } from './push-store.ts';
@@ -13,14 +13,12 @@ type Dependencies = {
   readonly now: () => number;
 };
 
-/* The same for every request: who asks for what is read after the unlock (AP-3.1). */
-export const PUSH_MESSAGE = 'vault';
 const TIMEOUT_MS = 10_000;
 /* The service does not know this address any more. */
 const GONE: ReadonlySet<number> = new Set([404, 410]);
 
 export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependencies): OwnerNotifier => {
-  const send = async (address: PushAddress): Promise<number> => {
+  const send = async (address: PushAddress, news: News): Promise<number> => {
     const response = await fetch(address.endpoint, {
       method: 'POST',
       redirect: 'manual',
@@ -32,15 +30,15 @@ export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependen
         ttl: '3600',
         urgency: 'high',
       },
-      body: await encryptPush(address, new TextEncoder().encode(PUSH_MESSAGE)),
+      body: await encryptPush(address, new TextEncoder().encode(news)),
     });
     return response.status;
   };
 
   /* One phone that cannot be reached must not keep the others silent. */
-  const tell = async (vaultId: string, address: PushAddress): Promise<void> => {
+  const tell = async (vaultId: string, address: PushAddress, news: News): Promise<void> => {
     try {
-      const status = isPushEndpoint(address.endpoint) ? await send(address) : 410;
+      const status = isPushEndpoint(address.endpoint) ? await send(address, news) : 410;
       if (GONE.has(status)) {
         await store.drop(vaultId, address);
       } else if (status >= 300) {
@@ -51,12 +49,20 @@ export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependen
     }
   };
 
-  const tellAll =
-    (mayTell: (vaultId: string) => Promise<boolean>) =>
-    async (vaultId: string): Promise<void> => {
-      const addresses = await mayTell(vaultId).then((may) => (may ? store.list(vaultId) : [])).catch(() => []);
-      await Promise.all(addresses.map((address) => tell(vaultId, address)));
-    };
+  /* Who asks for what is read after the unlock (AP-3.1). */
+  const tellAll = async (vaultId: string, isAllowed: Promise<boolean>, newsOf: () => Promise<News>): Promise<void> => {
+    try {
+      if (await isAllowed) {
+        const [addresses, news] = [await store.list(vaultId), await newsOf()];
+        await Promise.all(addresses.map((address) => tell(vaultId, address, news)));
+      }
+    } catch (error) {
+      console.error('Nobody was notified:', error instanceof Error ? error.name : 'unknown');
+    }
+  };
 
-  return { tell: tellAll(store.mayTell), tellLate: tellAll(store.mayTellLate) };
+  return {
+    tell: (vaultId, news) => tellAll(vaultId, store.mayTell(vaultId), async () => news),
+    tellLate: (vaultId, newsOf) => tellAll(vaultId, store.mayTellLate(vaultId), newsOf),
+  };
 };

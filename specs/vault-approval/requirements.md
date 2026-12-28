@@ -19,10 +19,11 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 
 ## AP-1 Connecting a computer
 
-- **AP-1.1** AFTER the sign-in `secret vault connect` SHALL send a request that carries the computer's public key and its
-  name, SHALL show a link and its QR code, and SHALL need nothing else from the owner on the computer.
-- **AP-1.2** THE phone SHALL accept only a computer whose link it was given, and SHALL show its name. Neither the server
-  nor somebody who only has the owner's sign-in SHALL be able to put another computer or another link key in between.
+- **AP-1.1** WHEN the user runs `secret vault connect` THE console SHALL register the computer as waiting, under its name,
+  and SHALL need nothing else from the owner on the computer than a look at its screen.
+- **AP-1.2** WHEN the owner opens the request on the phone THE phone and the computer SHALL show the same six-digit code, and
+  different codes if anybody put another computer, another phone or another key in between. Searching for values that
+  give the same code SHALL be impossible.
 - **AP-1.3** WHEN the owner confirms with a fingerprint or the screen lock THE phone SHALL give the computer a link key of
   its own. The computer SHALL never receive the vault key.
 - **AP-1.4** THE phone SHALL list the connected computers and other devices and SHALL disconnect one on request.

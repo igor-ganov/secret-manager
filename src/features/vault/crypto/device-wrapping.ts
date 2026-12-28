@@ -53,31 +53,16 @@ export const agreeAsReceiver = async (mine: CryptoKeyPair, sender: Bytes): Promi
   return theirs && agree(mine.privateKey, theirs, sender, await exportDevicePublicKey(mine));
 };
 
-/* From the agreed secret to the wrapped key, and back. */
-type Wrap = (agreed: Bytes) => Promise<Bytes>;
-type Unwrap = (agreed: Bytes, wrapped: Bytes) => Promise<CryptoKey | undefined>;
-
 /* Layout: the one-time public key of the wrapping side, then the wrapped key. */
-export const wrapForPublicKey = async (publicKey: Bytes, wrap: Wrap): Promise<Bytes | undefined> => {
-  const receiver = await importPublicKey(publicKey);
-  if (receiver === undefined) {
-    return undefined;
-  }
+export const wrapForDevice = async (vaultId: string, devicePublicKey: Bytes, vaultKey: CryptoKey): Promise<Bytes | undefined> => {
   const oneTime = await createDeviceKeyPair();
-  const sender = await exportDevicePublicKey(oneTime);
-  return Uint8Array.from([...sender, ...(await wrap(await agree(oneTime.privateKey, receiver, sender, publicKey)))]);
-};
-
-export const unwrapWithPair = async (pair: CryptoKeyPair, wrapped: Bytes, unwrap: Unwrap): Promise<CryptoKey | undefined> => {
-  const senderRaw = wrapped.slice(0, PUBLIC_KEY_BYTES);
-  const sender = await importPublicKey(senderRaw);
-  return sender === undefined
+  const secret = await agreeAsSender(oneTime, devicePublicKey);
+  return secret === undefined
     ? undefined
-    : unwrap(await agree(pair.privateKey, sender, senderRaw, await exportDevicePublicKey(pair)), wrapped.slice(PUBLIC_KEY_BYTES));
+    : Uint8Array.from([...(await exportDevicePublicKey(oneTime)), ...(await wrapVaultKey({ kind: 'device', vaultId, secret }, vaultKey))]);
 };
 
-export const wrapForDevice = (vaultId: string, devicePublicKey: Bytes, vaultKey: CryptoKey): Promise<Bytes | undefined> =>
-  wrapForPublicKey(devicePublicKey, (secret) => wrapVaultKey({ kind: 'device', vaultId, secret }, vaultKey));
-
-export const unwrapForDevice = (vaultId: string, device: CryptoKeyPair, wrapped: Bytes): Promise<CryptoKey | undefined> =>
-  unwrapWithPair(device, wrapped, (secret, rest) => unwrapVaultKey({ kind: 'device', vaultId, secret }, rest));
+export const unwrapForDevice = async (vaultId: string, device: CryptoKeyPair, wrapped: Bytes): Promise<CryptoKey | undefined> => {
+  const secret = await agreeAsReceiver(device, wrapped.slice(0, PUBLIC_KEY_BYTES));
+  return secret === undefined ? undefined : unwrapVaultKey({ kind: 'device', vaultId, secret }, wrapped.slice(PUBLIC_KEY_BYTES));
+};

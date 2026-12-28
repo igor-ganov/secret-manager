@@ -8,11 +8,11 @@
      POST /dev/approve/wrong   the same with a key that does not fit
      POST /dev/drop       the server forgets the requests, as after an hour
      POST /dev/change     another device adds an entry
-     POST /dev/connect    a computer asks to connect (?label=); answers with its link,
-                          with ?forged= one whose proof is wrong
+     POST /dev/connect    a computer asks to connect (?label=) and answers the phone;
+                          ?forged= with a wrong commitment, ?silent= not at all
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
-     GET  /dev/asked      the computers, and the answers as they read them
+     GET  /dev/asked      the computers with their codes, and the answers as they read them
      GET  /dev/releases   a newer version of the application
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';

@@ -4,15 +4,15 @@ import type { OwnerNotifier } from '../../src/features/vault/approval/approval-r
 import type { ApprovalStore } from '../../src/features/vault/approval/approval-store.ts';
 import { askHashOf, openAnswer, sealAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
 import { createDeviceKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
-import { formatConnectLink } from '../../src/features/vault/crypto/connect-link.ts';
-import { CONNECT_SECRET_BYTES, proveConnect } from '../../src/features/vault/crypto/connect-proof.ts';
-import { unwrapLinkKey } from '../../src/features/vault/crypto/link-wrapping.ts';
+import { commitTo, CONNECT_NONCE_BYTES, connectCodeOf, shownCode, transcriptOf } from '../../src/features/vault/crypto/connect-code.ts';
+import { unwrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
 type Dependencies = { readonly store: ApprovalStore; readonly notify: OwnerNotifier['tell']; readonly vaultId: string };
-type Computer = { readonly clientId: string; readonly label: string; readonly pair: CryptoKeyPair; readonly secret: Uint8Array<ArrayBuffer> };
+type Computer = { readonly clientId: string; readonly label: string; readonly pair: CryptoKeyPair; readonly nonce: string };
 type Asked = { readonly requestId: string; readonly computer: Computer; readonly action: string; readonly hash: string };
 
+const LOOK_MS = 3000;
 const HOUR = 60 * 60 * 1000;
 const NAMES = 'Home router,Example mail,Demo databse';
 
@@ -28,21 +28,44 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
   const computers: Computer[] = [];
   const asked: Asked[] = [];
 
-  const linkOf = async ({ clientId, pair, secret }: Computer): Promise<CryptoKey | undefined> => {
-    const wrapped = (await store.findLink(vaultId, clientId)) ?? '';
-    return wrapped === '' ? undefined : unwrapLinkKey({ vaultId, clientId, connectSecret: secret }, pair, fromBase64url(wrapped));
+  const transcripts = new Map<string, { readonly phoneKey: string; readonly transcript: Uint8Array<ArrayBuffer> }>();
+
+  const linkOf = async ({ clientId, pair }: Computer): Promise<CryptoKey | undefined> => {
+    const [state, met] = [await store.lookForLink(vaultId, clientId), transcripts.get(clientId)];
+    return state === undefined || state.wrapped === '' || met === undefined
+      ? undefined
+      : unwrapMetLink({ vaultId, clientId, transcript: met.transcript }, pair, fromBase64url(met.phoneKey), fromBase64url(state.wrapped));
   };
 
+  /* One look of a waiting computer; the first meeting counts. */
+  const look = async ({ clientId, label, pair, nonce }: Computer): Promise<void> => {
+    const state = await store.lookForLink(vaultId, clientId);
+    if (state === undefined || state.phoneKey === '' || transcripts.has(clientId)) {
+      return;
+    }
+    const { phoneKey, phoneNonce } = state;
+    const publicKey = toBase64url(await exportDevicePublicKey(pair));
+    const transcript = await transcriptOf({ vaultId, clientId, label, publicKey, phoneKey, phoneNonce, nonce });
+    transcripts.set(clientId, { phoneKey, transcript });
+    await store.reveal(vaultId, clientId, nonce);
+    console.log(`${label} shows the code ${shownCode(connectCodeOf(transcript))}`);
+  };
+
+  /* `forged`: the nonce does not fit the commitment, which the phone has to refuse.
+     `silent`: the computer is switched off after asking. */
   const connect = async (query: URLSearchParams): Promise<unknown> => {
-    const computer = { clientId: randomBase64url(12), label: query.get('label') ?? 'Test computer', pair: await createDeviceKeyPair(), secret: crypto.getRandomValues(new Uint8Array(CONNECT_SECRET_BYTES)) };
-    const { clientId, label, secret } = computer;
+    const computer = { clientId: randomBase64url(12), label: query.get('label') ?? 'Test computer', pair: await createDeviceKeyPair(), nonce: randomBase64url(CONNECT_NONCE_BYTES) };
+    const { clientId, label, nonce } = computer;
     const claim = { clientId, label, publicKey: toBase64url(await exportDevicePublicKey(computer.pair)) };
-    /* `forged`: a computer that does not know the secret of the link, which the phone has to refuse. */
-    const proof = await proveConnect(query.has('forged') ? new Uint8Array(CONNECT_SECRET_BYTES) : secret, claim);
-    const outcome = await store.addClient(vaultId, { ...claim, proof });
+    const commit = await commitTo(claim, query.has('forged') ? 'another' : nonce);
+    const outcome = await store.addClient(vaultId, { ...claim, commit });
     computers.push(computer);
-    await notify(vaultId);
-    return { outcome, clientId, link: formatConnectLink('https://secret.undeadliner.com', { clientId, secret }) };
+    if (!query.has('silent')) {
+      const timer = setInterval(() => void look(computer), LOOK_MS);
+      setTimeout(() => clearInterval(timer), HOUR);
+    }
+    await notify(vaultId, 'connect');
+    return { outcome, clientId };
   };
 
   const messageOf = (action: string, query: URLSearchParams): Ask => {
@@ -71,7 +94,7 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
     const sealed = await sealAsk(linkKey, place, encodeAsk(messageOf(action, query)));
     const outcome = await store.addAsk(vaultId, { requestId, clientId: computer.clientId, ask: toBase64url(sealed) });
     asked.push({ requestId, computer, action, hash: await askHashOf(sealed) });
-    await notify(vaultId);
+    await notify(vaultId, 'ask');
     return { outcome, requestId };
   };
 
@@ -90,9 +113,12 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
   const state = async (): Promise<unknown> => ({
     computers: await Promise.all(
       computers.map(async (computer) => {
-        const wrapped = await store.findLink(vaultId, computer.clientId);
-        const state = wrapped === undefined ? 'gone' : wrapped === '' ? 'waiting' : (await linkOf(computer)) === undefined ? 'DOES NOT OPEN' : 'connected';
-        return { label: computer.label, clientId: computer.clientId, state };
+        const { clientId, label } = computer;
+        const found = (await store.listClients(vaultId)).find((one) => one.clientId === clientId);
+        const met = transcripts.get(clientId);
+        const isWaiting = found?.connectedAt === 0;
+        const state = found === undefined ? 'gone' : isWaiting ? 'waiting' : (await linkOf(computer)) === undefined ? 'DOES NOT OPEN' : 'connected';
+        return { label, clientId, state, code: met && shownCode(connectCodeOf(met.transcript)) };
       }),
     ),
     asks: await Promise.all(asked.map(answerOf)),

@@ -15,7 +15,9 @@ const CALLBACK = 'https://secret.test/callback';
 const OWNER = { sub: 'owner' } as const;
 const VAULT = 'vault-00000000000001';
 const POINT = 'B'.repeat(87);
-const COMPUTER = { clientId: 'c1', label: 'laptop', publicKey: POINT, proof: 'P'.repeat(43) } as const;
+const COMPUTER = { clientId: 'c1', label: 'laptop', publicKey: POINT, commit: 'P'.repeat(43) } as const;
+const MEETING = { phoneKey: POINT, phoneNonce: 'N'.repeat(43) } as const;
+const NONCE = { nonce: 'C'.repeat(43) } as const;
 const ASK = { requestId: 'r1', clientId: 'c1', ask: 'c2VhbGVk' } as const;
 const ADDRESS = { pushId: 'p1', endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: POINT, auth: 'A'.repeat(22) } as const;
 
@@ -35,7 +37,8 @@ const build = async () => {
       store: createApprovalStore({ database, now }),
       push: createPushStore({ database, now }),
       pushKey: 'server-key',
-      notifier: { tell: async (vaultId) => void told.push(vaultId), tellLate: async (vaultId) => void late.push(vaultId) },
+      notifier: { tell: async (vaultId, news) => void told.push(`${vaultId} ${news}`), tellLate: async (vaultId, newsOf) => void late.push(`${vaultId} ${await newsOf()}`) },
+      now,
     }),
   });
   const headersOf = async (user: FakeUser): Promise<Record<string, string>> => {
@@ -64,15 +67,22 @@ const build = async () => {
   return { owner, stranger: as(await headersOf({ sub: 'member' })), nobody: as({}), told, late, work };
 };
 
+type Owner = Awaited<ReturnType<typeof build>>['owner'];
+const meet = async (owner: Owner, clientId: string) => {
+  await owner('PUT', `/clients/${clientId}/meeting`, MEETING);
+  await owner('PUT', `/clients/${clientId}/nonce`, NONCE);
+};
+
 const connected = async () => {
   const world = await build();
   await world.owner('POST', '/clients', COMPUTER);
+  await meet(world.owner, 'c1');
   await world.owner('PUT', '/clients/c1/link', { wrapped: 'bGluaw' });
   return world;
 };
 
 const EVERY_ROUTE: readonly (readonly [string, string, unknown?])[] = [
-  ['POST', '/clients', COMPUTER], ['GET', '/clients'], ['GET', '/clients/c1'], ['PUT', '/clients/c1/link', { wrapped: 'eA' }], ['DELETE', '/clients/c1'],
+  ['POST', '/clients', COMPUTER], ['GET', '/clients'], ['GET', '/clients/c1'], ['PUT', '/clients/c1/meeting', MEETING], ['PUT', '/clients/c1/nonce', NONCE], ['PUT', '/clients/c1/link', { wrapped: 'eA' }], ['DELETE', '/clients/c1'],
   ['POST', '/asks', { ...ASK, requestId: 'r2' }], ['GET', '/asks'], ['GET', '/asks/r1'], ['PUT', '/asks/r1/answer', { answer: 'eA' }], ['DELETE', '/asks/r1'],
   ['GET', '/push'], ['PUT', '/push', ADDRESS], ['DELETE', '/push/p1'],
 ];
@@ -91,17 +101,25 @@ describe('approval api', () => {
     expect(await (await owner('GET', '/asks/r1')).json()).toEqual({ state: 'waiting' });
   });
 
-  test('a computer connects: it waits, the phone gives the link once, the computer reads it', async () => {
+  test('a computer connects: it waits, meets the phone, gives its nonce, and reads the link', async () => {
     const { owner, told, work } = await build();
     const asked = await owner('POST', '/clients', COMPUTER);
     expect([asked.status, await asked.json()]).toEqual([201, { vaultId: VAULT }]);
     await Promise.all(work);
-    expect(told).toEqual([VAULT]);
-    expect(await (await owner('GET', '/clients')).json()).toEqual({ clients: [{ ...COMPUTER, createdAt: 1000, connectedAt: 0 }] });
-    expect(await (await owner('GET', '/clients/c1')).json()).toEqual({ vaultId: VAULT, wrapped: '' });
+    expect(told).toEqual([`${VAULT} connect`]);
+    const row = { ...COMPUTER, phoneKey: '', phoneNonce: '', nonce: '', createdAt: 1000, seenAt: 1000, connectedAt: 0 };
+    expect(await (await owner('GET', '/clients')).json()).toEqual({ now: 1000, clients: [row] });
+    expect(await (await owner('GET', '/clients/c1')).json()).toEqual({ vaultId: VAULT, phoneKey: '', phoneNonce: '', wrapped: '' });
+    expect((await owner('PUT', '/clients/c1/nonce', NONCE)).status).toBe(409);
+    expect((await owner('PUT', '/clients/c1/link', { wrapped: 'bGluaw' })).status).toBe(409);
+    expect((await owner('PUT', '/clients/c1/meeting', MEETING)).status).toBe(204);
+    expect(await (await owner('GET', '/clients/c1')).json()).toEqual({ vaultId: VAULT, ...MEETING, wrapped: '' });
+    expect((await owner('PUT', '/clients/c1/nonce', NONCE)).status).toBe(204);
+    expect((await owner('PUT', '/clients/c1/meeting', { ...MEETING, phoneNonce: 'M'.repeat(43) })).status).toBe(409);
+    expect(await (await owner('GET', '/clients')).json()).toEqual({ now: 1000, clients: [{ ...row, ...MEETING, ...NONCE }] });
     expect((await owner('PUT', '/clients/c1/link', { wrapped: 'bGluaw' })).status).toBe(204);
     expect((await owner('PUT', '/clients/c1/link', { wrapped: 'b3RoZXI' })).status).toBe(409);
-    expect(await (await owner('GET', '/clients/c1')).json()).toEqual({ vaultId: VAULT, wrapped: 'bGluaw' });
+    expect(await (await owner('GET', '/clients/c1')).json()).toEqual({ vaultId: VAULT, ...MEETING, wrapped: 'bGluaw' });
     expect((await owner('DELETE', '/clients/c1')).status).toBe(204);
     expect((await owner('DELETE', '/clients/c1')).status).toBe(404);
     expect((await owner('GET', '/clients/c1')).status).toBe(404);
@@ -113,7 +131,7 @@ describe('approval api', () => {
     expect((await owner('POST', '/asks', ASK)).status).toBe(204);
     expect((await owner('POST', '/asks', ASK)).status).toBe(409);
     await Promise.all(work);
-    expect(told).toEqual([VAULT]);
+    expect(told).toEqual([`${VAULT} ask`]);
     expect(await (await owner('GET', '/asks')).json()).toEqual({ asks: [{ ...ASK, createdAt: 1000 }] });
     expect((await owner('PUT', '/asks/r1/answer', { answer: 'eWVz' })).status).toBe(204);
     expect((await owner('PUT', '/asks/r1/answer', { answer: 'bm8' })).status).toBe(409);
@@ -125,21 +143,22 @@ describe('approval api', () => {
   });
 
   test('a computer that still waits makes up for a notification that was held back', async () => {
-    const { owner, late, work } = await build();
-    await owner('POST', '/clients', COMPUTER);
+    const { owner, late, work } = await connected();
+    const seen = async () => { await Promise.all(work); return late.splice(0); };
     await owner('GET', '/clients/c1');
-    await Promise.all(work);
-    expect(late).toHaveLength(1);
-    await owner('PUT', '/clients/c1/link', { wrapped: 'bGluaw' });
-    await owner('GET', '/clients/c1');
+    expect(await seen()).toEqual([]);
+    await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'other' });
+    await owner('GET', '/clients/c2');
+    expect(await seen()).toEqual([`${VAULT} connect`]);
     await owner('POST', '/asks', ASK);
+    await owner('GET', '/clients/c2');
     await owner('GET', '/asks/r1');
-    await Promise.all(work);
-    expect(late).toHaveLength(2);
+    expect(await seen()).toEqual([`${VAULT} ask`, `${VAULT} ask`]);
+    await owner('PUT', '/clients/c2/meeting', MEETING);
     await owner('DELETE', '/asks/r1');
+    await owner('GET', '/clients/c2');
     await owner('GET', '/asks/r1');
-    await Promise.all(work);
-    expect(late).toHaveLength(2);
+    expect(await seen()).toEqual([]);
   });
 
   test('a name in use, and one that would not be read as it is written', async () => {
@@ -148,7 +167,7 @@ describe('approval api', () => {
     for (const label of ['', ' laptop', 'laptop ', 'lap\u200btop', 'lap\ntop', 'lap\u202etop', 'a  b', 'lap\u3164top', 'laptop\ufe0f', 'x'.repeat(101)]) {
       expect([label, (await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label })).status]).toEqual([label, 400]);
     }
-    expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2', proof: 'short' })).status).toBe(400);
+    expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2', commit: 'short' })).status).toBe(400);
     expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2' })).status).toBe(201);
   });
 
@@ -161,6 +180,7 @@ describe('approval api', () => {
     }
     expect(waiting).toEqual([201, 201, 201, 201, 201, 429]);
     expect((await owner('POST', '/asks', { ...ASK, clientId: 'a' })).status).toBe(404);
+    await meet(owner, 'a');
     await owner('PUT', '/clients/a/link', { wrapped: 'bGluaw' });
     const asks = Array.from({ length: 21 }, (_, index) => ({ ...ASK, clientId: 'a', requestId: `r${index}` }));
     const statuses = await Promise.all(asks.map(async (ask) => (await owner('POST', '/asks', ask)).status));
@@ -183,6 +203,8 @@ describe('approval api', () => {
       ['POST', '/asks', { ...ASK, reason: 'hunter2' }],
       ['POST', '/clients', { ...COMPUTER, publicKey: 'hunter2' }],
       ['PUT', '/clients/c1/link', { wrapped: 'hunter2 !' }],
+      ['PUT', '/clients/c1/meeting', { ...MEETING, phoneNonce: 'hunter2' }],
+      ['PUT', '/clients/c1/nonce', { nonce: 'hunter2' }],
       ['PUT', '/asks/r1/answer', { answer: { value: 'hunter2' } }],
     ];
     for (const [method, path, body] of wrong) {
