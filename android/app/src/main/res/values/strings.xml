@@ -190,15 +190,8 @@
     <string name="allow_save">Allow saving</string>
     <string name="refuse">Refuse</string>
     <string name="answering">Sending the answer</string>
-    <string name="computer_code">Code of the computer</string>
-    <string name="computer_code_hint">Compare it with the code on the screen of the computer. If they differ, refuse.</string>
     <string name="computer_may">It will be able to ask. Every password it asks for still waits for your finger.</string>
     <string name="connect_computer">Connect</string>
-    <string name="connected_title">The computer is connected</string>
-    <string name="connected_code">Code of the connection</string>
-    <string name="connected_hint">The computer shows the same code now. If it shows another one, disconnect it.</string>
-    <string name="connected_same">The codes match</string>
-    <string name="connected_differs">The codes differ, disconnect</string>
     <string name="answered_given">Given: %1$s</string>
     <string name="answered_refused">Not given: %1$s</string>
     <string name="answered_list">Names of the entries given</string>
@@ -218,7 +211,6 @@
 
     <string name="computers">Connected computers</string>
     <string name="computers_none">None. Run “secret vault connect” on a computer.</string>
-    <string name="computers_code">Code of the connection: %1$s</string>
     <string name="devices">Other devices that open the vault</string>
     <string name="devices_text">Each of them holds the key of the whole vault.</string>
     <string name="devices_none">None.</string>
@@ -241,4 +233,16 @@
         <item quantity="one">%d entry</item>
         <item quantity="other">%d entries</item>
     </plurals>
+
+    <string name="computer_waits">It waits to be connected. Open the link on its screen, or scan the code there: Settings, Connect a computer.</string>
+    <string name="computer_add">Connect a computer</string>
+    <string name="computer_checked">The link proves that this is the computer you see it on.</string>
+    <string name="computer_checking">Checking the computer</string>
+    <string name="link_title">Link from the computer</string>
+    <string name="link_hint">The whole line under the QR code. It starts with https://</string>
+    <string name="link_field">Link</string>
+    <string name="link_waits">As soon as the vault opens here, the connection of the computer goes on.</string>
+    <string name="request_unknown">The computer wants to save fields that this version cannot show: %1$s. It can only be refused. Update the application, or save without them.</string>
+    <string name="notice_not_a_link">This is not a link from “secret vault connect”.</string>
+    <string name="notice_not_proven">Refused: the name or the key of this computer was changed on the way. Do not connect it. Start again on the computer, and if this repeats, do not use the server.</string>
 </resources>

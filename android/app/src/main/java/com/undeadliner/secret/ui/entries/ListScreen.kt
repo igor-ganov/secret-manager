@@ -48,6 +48,7 @@ import com.undeadliner.secret.R
 import com.undeadliner.secret.app.AppModel
 import com.undeadliner.secret.app.AppState
 import com.undeadliner.secret.app.Sync
+import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.ChoiceChip
 import com.undeadliner.secret.ui.Glyph
@@ -215,12 +216,12 @@ private fun EntryRow(opened: OpenedEntry, onCopy: (String) -> Unit, onOpen: () -
             Glyph(iconOf(entry.kind), Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            entry.login.orEmpty().ifEmpty { entry.description }.takeIf(String::isNotEmpty)?.let {
+            Text(shown(entry.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            entry.login.orEmpty().ifEmpty { entry.description }.let(::shown).takeIf(String::isNotEmpty)?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        text?.let { IconAction(R.drawable.ic_copy, stringResource(R.string.copy_value_of, entry.name)) { onCopy(it) } }
+        text?.let { IconAction(R.drawable.ic_copy, stringResource(R.string.copy_value_of, shown(entry.name))) { onCopy(it) } }
     }
 }
 

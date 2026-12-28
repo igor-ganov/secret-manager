@@ -22,28 +22,31 @@ import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.ui.Banner
 import kotlinx.coroutines.launch
 
-/** Asked for here, where the owner sees what it is for. A phone that no longer asks by itself opens its own settings. */
+/** Looks again on every return: the owner may have come from the settings of the phone. */
 @Composable
-fun NotificationOffer(notice: AskNotice) {
-    val context = LocalContext.current
+fun rememberIsAllowed(notice: AskNotice): Boolean {
     var isAllowed by remember { mutableStateOf(notice.isAllowed()) }
     LifecycleResumeEffect(Unit) {
         isAllowed = notice.isAllowed()
         onPauseOrDispose {}
     }
-    val asking = rememberLauncherForActivityResult(RequestPermission()) { isGiven ->
-        isAllowed = isGiven && notice.isAllowed()
-        if (!isAllowed) {
-            context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName))
-        }
-    }
+    return isAllowed
+}
+
+/** Asked for here, where the owner sees what it is for. A phone that no longer asks by itself opens its own settings. */
+@Composable
+fun NotificationOffer(notice: AskNotice) {
+    val context = LocalContext.current
+    val isAllowed = rememberIsAllowed(notice)
+    val openSettings = { context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName)) }
+    val asking = rememberLauncherForActivityResult(RequestPermission()) { isGiven -> if (!isGiven || !notice.isAllowed()) openSettings() }
     if (!isAllowed) {
         Banner(
             text = stringResource(R.string.notify_ask),
             container = MaterialTheme.colorScheme.secondaryContainer,
             icon = R.drawable.ic_bell,
             actionLabel = stringResource(R.string.notify_allow),
-            onAction = { if (SDK_INT >= TIRAMISU) asking.launch(POST_NOTIFICATIONS) else context.startActivity(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName)) },
+            onAction = { if (SDK_INT >= TIRAMISU) asking.launch(POST_NOTIFICATIONS) else openSettings() },
         )
     }
 }

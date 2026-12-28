@@ -14,6 +14,7 @@ import com.undeadliner.secret.signin.SsoConfig
 import com.undeadliner.secret.signin.SsoSession
 import com.undeadliner.secret.signin.platformHttp
 import com.undeadliner.secret.approval.ApprovalTransport
+import com.undeadliner.secret.approval.ConnectLink
 import com.undeadliner.secret.approval.HttpApprovalTransport
 import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.push.HttpPushServer
@@ -24,6 +25,9 @@ import com.undeadliner.secret.vault.VaultHttp
 import com.undeadliner.secret.vault.VaultTransport
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
@@ -58,6 +62,23 @@ class Graph(application: Application) {
     /** Work that no screen waits for. */
     private val scope = MainScope()
     private val arrived = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val followed = MutableStateFlow<ConnectLink?>(null)
+
+    /** The link of a computer the owner has opened. In memory only; it outlives the lock and the sign-in. */
+    val connectLink: StateFlow<ConnectLink?> = followed.asStateFlow()
+
+    fun follow(link: ConnectLink?) {
+        if (link != null) {
+            forgetLink()
+            followed.value = link
+        }
+    }
+
+    fun forgetLink() {
+        followed.value?.wipe()
+        followed.value = null
+    }
 
     /** The server says that something waits. */
     val arrivals: SharedFlow<Unit> = arrived.asSharedFlow()

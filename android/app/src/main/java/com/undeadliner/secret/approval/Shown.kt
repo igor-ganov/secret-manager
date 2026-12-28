@@ -4,11 +4,19 @@ import com.undeadliner.secret.vault.VaultEntry
 
 private const val MAX_SHOWN = 500
 
-/* Line ends could draw a second field, and marks of direction or without a width could make one name look like another. */
-private val INVISIBLE = Regex("""[\p{Cntrl}\p{Cf}\p{Zl}\p{Zp}]+""")
+/* Marks of direction or without a width, and letters that draw nothing, could make one name look like another. */
+private const val HIDDEN = """\p{Cntrl}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u2800\u3164\uffa0"""
+private val INVISIBLE = Regex("[$HIDDEN]+")
+private val INVISIBLE_IN_LINES = Regex("[$HIDDEN&&[^\n]]+")
 
-/** A text that a program on a computer wrote, for the owner to read before a decision. */
-fun shown(text: String): String = text.replace(INVISIBLE, " ").trim().let { if (it.length > MAX_SHOWN) it.take(MAX_SHOWN) + "…" else it }
+private fun cut(text: String): String =
+    if (text.length > MAX_SHOWN) text.take(MAX_SHOWN).dropLastWhile(Char::isHighSurrogate) + "…" else text
+
+/** A text that a computer may have written, for one line of the screen: a line end could draw a second field. */
+fun shown(text: String): String = cut(text.replace(INVISIBLE, " ").trim())
+
+/** The same where lines are expected and nothing below can be mistaken: the description on the page of an entry. */
+fun shownLines(text: String): String = text.replace(INVISIBLE_IN_LINES, " ").trim()
 
 enum class Field { Name, Kind, Value, Description, Group, Login, Address, Expires }
 

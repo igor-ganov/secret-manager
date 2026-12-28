@@ -3,6 +3,7 @@ package com.undeadliner.secret.pairing
 import com.undeadliner.secret.SoftwarePair
 import com.undeadliner.secret.Vectors
 import com.undeadliner.secret.bytes
+import com.undeadliner.secret.text
 import com.undeadliner.secret.crypto.DevicePair
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.wrapForDevice
@@ -18,7 +19,6 @@ import com.undeadliner.secret.vault.VaultHttpError
 import com.undeadliner.secret.vault.VaultTransport
 import com.undeadliner.secret.vectorPair
 import java.io.IOException
-import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -105,8 +105,9 @@ class RequestAccessTest {
     fun `shows the start of the key's hash`() = runTest {
         phone.onPoll = { approve() }
         ask()
-        val hash = MessageDigest.getInstance("SHA-256").digest(publicKey).joinToString("") { "%02X".format(it) }
-        assertEquals("${hash.take(4)} ${hash.substring(4, 8)}", phone.shown.first().first)
+        assertEquals(fingerprintOf(publicKey), phone.shown.first().first)
+        assertEquals("BA78 16BF 8F01 CFEA 4141", fingerprintOf("abc".encodeToByteArray()))
+        assertEquals(Vectors.device.text("fingerprint"), fingerprintOf(Vectors.device.bytes("publicKey")))
     }
 
     @Test

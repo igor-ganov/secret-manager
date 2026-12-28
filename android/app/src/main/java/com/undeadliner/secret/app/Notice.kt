@@ -22,7 +22,7 @@ enum class Notice {
     NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, NotForThisPhone, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
-    NotConfirmed, RequestEnded, BadComputerKey,
+    NotConfirmed, RequestEnded, BadComputerKey, NotALink, NotProven,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */

@@ -4,13 +4,10 @@ import com.undeadliner.secret.crypto.AskPlace
 import com.undeadliner.secret.crypto.LinkPlace
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.fromBase64url
-import com.undeadliner.secret.crypto.linkCheckOf
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.openAsk
-import com.undeadliner.secret.pairing.fingerprintOf
 
-/** A connected computer. [check] is the code its screen shows as well when both hold the same link key. */
-data class Computer(val clientId: String, val label: String, val connectedAt: Long, val check: String)
+data class Computer(val clientId: String, val label: String, val connectedAt: Long)
 
 /** Something that waits for the owner. */
 sealed interface Waiting {
@@ -18,15 +15,8 @@ sealed interface Waiting {
     val label: String
     val since: Long
 
-    /** A new computer. The key is the one on the screen, not one that is loaded again later. [check] is shown after the yes. */
-    data class NewComputer(
-        override val id: String,
-        override val label: String,
-        override val since: Long,
-        val publicKey: String,
-        val fingerprint: String,
-        val check: String,
-    ) : Waiting
+    /** A new computer. Only news: it is connected by the link on its own screen, which proves its name and key. */
+    data class NewComputer(override val id: String, override val label: String, override val since: Long) : Waiting
 
     /** [sealed] is what the server showed; the answer is bound to it. */
     data class Question(
@@ -56,17 +46,12 @@ class InboxReader(private val vaultKey: VaultKey, private val vaultId: String, p
         val connected = clients.filter(StoredClient::isConnected).associateBy(StoredClient::clientId)
         val computers = connected.values.map(::computer).sortedBy { it.label.lowercase() }
         val questions = asks.filterNot { it.requestId in answered }.mapNotNull { ask -> connected[ask.clientId]?.let { question(it, ask) } }
-        return OpenedInbox((clients.filterNot(StoredClient::isConnected).mapNotNull(::newComputer) + questions).sortedBy(Waiting::since), computers)
+        return OpenedInbox((clients.filterNot(StoredClient::isConnected).map(::newComputer) + questions).sortedBy(Waiting::since), computers)
     }
 
-    private fun checkOf(client: StoredClient): String =
-        LinkPlace(vaultId, client.clientId, client.label).let { linkCheckOf(linkKeyOf(vaultKey, it), it) }
+    private fun computer(client: StoredClient): Computer = Computer(client.clientId, client.label, client.connectedAt)
 
-    private fun computer(client: StoredClient): Computer = Computer(client.clientId, client.label, client.connectedAt, checkOf(client))
-
-    private fun newComputer(client: StoredClient): Waiting.NewComputer? = fromBase64url(client.publicKey)?.let {
-        Waiting.NewComputer(client.clientId, client.label, client.createdAt, client.publicKey, fingerprintOf(it), checkOf(client))
-    }
+    private fun newComputer(client: StoredClient): Waiting = Waiting.NewComputer(client.clientId, client.label, client.createdAt)
 
     private fun question(client: StoredClient, stored: StoredAsk): Waiting {
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))

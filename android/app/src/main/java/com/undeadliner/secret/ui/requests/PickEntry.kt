@@ -70,8 +70,8 @@ private fun PickRow(entry: VaultEntry, onPick: () -> Unit) {
     ) {
         Glyph(iconOf(entry.kind), Modifier.size(24.dp))
         Column {
-            Text(entry.name, style = MaterialTheme.typography.bodyLarge)
-            listOf(entry.login.orEmpty(), entry.description, groupName(entry.group)).filter(String::isNotEmpty).take(2).joinToString(" · ").let {
+            Text(shown(entry.name), style = MaterialTheme.typography.bodyLarge)
+            listOf(entry.login.orEmpty(), entry.description, groupName(entry.group)).filter(String::isNotEmpty).take(2).joinToString(" · ") { shown(it) }.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

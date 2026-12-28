@@ -2,10 +2,12 @@ package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.SoftwarePair
 import com.undeadliner.secret.Vectors
+import com.undeadliner.secret.crypto.ConnectRequest
 import com.undeadliner.secret.crypto.LinkPlace
+import com.undeadliner.secret.crypto.LinkWrapping
 import com.undeadliner.secret.crypto.VaultKey
-import com.undeadliner.secret.crypto.WrappingKind
 import com.undeadliner.secret.crypto.bindContext
+import com.undeadliner.secret.crypto.connectProofOf
 import com.undeadliner.secret.crypto.decryptBytes
 import com.undeadliner.secret.crypto.encryptBytes
 import com.undeadliner.secret.crypto.fromBase64url
@@ -15,7 +17,7 @@ import com.undeadliner.secret.crypto.pad
 import com.undeadliner.secret.crypto.pointOf
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.unpad
-import com.undeadliner.secret.crypto.unwrapForDevice
+import com.undeadliner.secret.crypto.unwrapLinkKey
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -58,9 +60,13 @@ class MemoryApprovals : ApprovalTransport {
 /** What the console does, for a computer the phone has let in. */
 class FakeComputer(val clientId: String = "client-1", val label: String = "Office laptop") {
     private val pair = oneTimePair().let { SoftwarePair(pointOf(it.public), it.private) }
+    val link = ConnectLink(clientId, ByteArray(32) { 3 })
+    private val at = LinkWrapping(Vectors.vaultId, clientId, link.secret)
     private val linkKey = linkKeyOf(Vectors.vaultKey(), LinkPlace(Vectors.vaultId, clientId, label))
 
-    fun stored(connectedAt: Long = NOW): StoredClient = StoredClient(clientId, label, toBase64url(pair.publicKey), NOW, connectedAt)
+    fun stored(connectedAt: Long = NOW): StoredClient = toBase64url(pair.publicKey).let { publicKey ->
+        StoredClient(clientId, label, publicKey, NOW, connectedAt, toBase64url(connectProofOf(link.secret, ConnectRequest(clientId, label, publicKey))))
+    }
 
     fun asks(json: String, requestId: String = "ask-1"): StoredAsk {
         val context = bindContext("vault/ask/v1", Vectors.vaultId, clientId, requestId)
@@ -76,7 +82,7 @@ class FakeComputer(val clientId: String = "client-1", val label: String = "Offic
     }
 
     fun receives(wrapped: String?): VaultKey? =
-        wrapped?.let(::fromBase64url)?.let { unwrapForDevice(Vectors.vaultId, pair, it, WrappingKind.Link) }
+        wrapped?.let(::fromBase64url)?.let { unwrapLinkKey(at, pair, it) }
 
     fun holds(key: VaultKey?): Boolean = key?.sameAs(linkKey) == true
 }

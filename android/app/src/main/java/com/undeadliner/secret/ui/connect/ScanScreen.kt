@@ -37,8 +37,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.undeadliner.secret.R
-import com.undeadliner.secret.pairing.PairingCode
-import com.undeadliner.secret.pairing.parsePairingCode
 import com.undeadliner.secret.scan.readQr
 import com.undeadliner.secret.ui.Banner
 import com.undeadliner.secret.ui.Page
@@ -47,8 +45,9 @@ import java.util.concurrent.Executors
 
 private val PICTURE = Size(1280, 720)
 
+/** Looks for a code that [parse] understands. */
 @Composable
-fun ScanScreen(onCode: (PairingCode) -> Unit, onType: () -> Unit, onBack: () -> Unit) {
+fun <T : Any> ScanScreen(parse: (String) -> T?, onCode: (T) -> Unit, onType: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var isAllowed by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -59,7 +58,7 @@ fun ScanScreen(onCode: (PairingCode) -> Unit, onType: () -> Unit, onBack: () -> 
 
     /* Pictures already on their way must not start a second connection. */
     fun use(text: String) {
-        val code = parsePairingCode(text)
+        val code = parse(text)
         isOther = code == null
         if (code != null && !isDone) {
             isDone = true

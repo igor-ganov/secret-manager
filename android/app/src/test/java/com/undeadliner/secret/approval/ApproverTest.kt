@@ -1,7 +1,10 @@
 package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.Vectors
+import com.undeadliner.secret.crypto.ConnectRequest
 import com.undeadliner.secret.crypto.VaultKeyWiped
+import com.undeadliner.secret.crypto.connectProofOf
+import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.EntryValue
 import com.undeadliner.secret.vault.MemorySeen
@@ -153,9 +156,13 @@ class ApproverTest {
     @Test
     fun `a new computer gets a link key and never the vault key`() = runTest {
         server.clients += computer.stored(connectedAt = 0)
-        val waiting = InboxReader(Vectors.vaultKey(), Vectors.vaultId) { NOW }.read(server.clients, emptyList(), emptySet()).waiting.single()
-        assertEquals(AnswerOutcome.Done, approver.connect(waiting as Waiting.NewComputer))
+        val shown = ConnectLink(computer.clientId, computer.link.secret.copyOf())
+        val linked = linkedComputer(shown, server.clients) as LinkedComputer.Proven
+        /* The link may be forgotten while the finger is awaited. */
+        whileAsking = shown::wipe
+        assertEquals(AnswerOutcome.Done, approver.connect(linked.computer))
         assertEquals(listOf(Confirming.Connect), confirmed)
+        assertEquals(LinkedComputer.Gone, linkedComputer(computer.link, server.clients))
         val received = computer.receives(server.links[computer.clientId])
         assertTrue(computer.holds(received))
         assertFalse(received?.sameAs(Vectors.vaultKey()) == true)
@@ -163,15 +170,16 @@ class ApproverTest {
 
     @Test
     fun `a key off the curve connects nothing`() = runTest {
-        val waiting = Waiting.NewComputer("client-1", "Bad", NOW, "AAAA", "0000 0000", "0000 0000")
-        assertEquals(AnswerOutcome.BadKey, approver.connect(waiting))
+        val proof = toBase64url(connectProofOf(computer.link.secret, ConnectRequest("client-1", "Bad", "AAAA")))
+        val proven = checkNotNull(ProvenComputer.of(computer.link, StoredClient("client-1", "Bad", "AAAA", NOW, 0, proof)))
+        assertEquals(AnswerOutcome.BadKey, approver.connect(proven))
         assertEquals(0, server.calls)
     }
 
     @Test
     fun `disconnecting asks the owner, turning away does not`() = runTest {
         server.clients += computer.stored()
-        val connected = Computer(computer.clientId, computer.label, NOW, "0000 0000")
+        val connected = Computer(computer.clientId, computer.label, NOW)
         assertEquals(AnswerOutcome.Done, approver.disconnect(connected))
         assertEquals(AnswerOutcome.Ended, approver.disconnect(connected))
         assertEquals(AnswerOutcome.Done, approver.removeKey("other-device"))

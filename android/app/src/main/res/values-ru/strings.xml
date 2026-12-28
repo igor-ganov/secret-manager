@@ -194,15 +194,8 @@
     <string name="allow_save">Разрешить сохранить</string>
     <string name="refuse">Отклонить</string>
     <string name="answering">Отправка ответа</string>
-    <string name="computer_code">Код компьютера</string>
-    <string name="computer_code_hint">Сравните с кодом на экране компьютера. Если коды разные, отклоните.</string>
     <string name="computer_may">Он сможет отправлять запросы. Каждый пароль по-прежнему отдаёте только вы.</string>
     <string name="connect_computer">Подключить</string>
-    <string name="connected_title">Компьютер подключён</string>
-    <string name="connected_code">Код подключения</string>
-    <string name="connected_hint">Сейчас компьютер показывает такой же код. Если код другой, отключите компьютер.</string>
-    <string name="connected_same">Коды совпадают</string>
-    <string name="connected_differs">Коды разные, отключить</string>
     <string name="answered_given">Отдано: %1$s</string>
     <string name="answered_refused">Не отдано: %1$s</string>
     <string name="answered_list">Отданы названия записей</string>
@@ -222,7 +215,6 @@
 
     <string name="computers">Подключённые компьютеры</string>
     <string name="computers_none">Нет. Запустите на компьютере «secret vault connect».</string>
-    <string name="computers_code">Код подключения: %1$s</string>
     <string name="devices">Другие устройства с ключом хранилища</string>
     <string name="devices_text">У каждого из них есть ключ от всего хранилища.</string>
     <string name="devices_none">Нет.</string>
@@ -249,4 +241,16 @@
         <item quantity="many">%d записей</item>
         <item quantity="other">%d записи</item>
     </plurals>
+
+    <string name="computer_waits">Ждёт подключения. Откройте ссылку с его экрана или отсканируйте код там же: «Настройки», «Подключить компьютер».</string>
+    <string name="computer_add">Подключить компьютер</string>
+    <string name="computer_checked">Ссылка подтверждает: это тот самый компьютер, на экране которого вы её видите.</string>
+    <string name="computer_checking">Проверка компьютера</string>
+    <string name="link_title">Ссылка с компьютера</string>
+    <string name="link_hint">Вся строка под QR-кодом. Она начинается с https://</string>
+    <string name="link_field">Ссылка</string>
+    <string name="link_waits">Как только хранилище откроется на телефоне, подключение компьютера продолжится.</string>
+    <string name="request_unknown">Компьютер хочет сохранить поля, которые эта версия не умеет показать: %1$s. Запрос можно только отклонить. Обновите приложение или сохраните без них.</string>
+    <string name="notice_not_a_link">Это не ссылка от «secret vault connect».</string>
+    <string name="notice_not_proven">Отказ: имя или ключ этого компьютера изменили по дороге. Не подключайте его. Начните на компьютере заново, а если это повторится, не пользуйтесь сервером.</string>
 </resources>

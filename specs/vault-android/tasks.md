@@ -17,6 +17,14 @@ Every task starts with a failing test.
 
 - [x] 16. Connecting by the sign-in alone — VA-2.0 — `pairing/RequestAccessTest.kt`, on an emulator
 
+## Version 0.2
+
+- [x] 17. Link key, asks, answers, the proof of a computer — AP-1, AP-4 — `approval/*Test.kt`, vectors both ways
+- [x] 18. Requests, choice per entry, saving, history — AP-3, VA-7 — `approval/ApproverTest.kt`, on an emulator
+- [x] 19. Disconnecting computers and devices — VA-2.6, AP-1.4 — on an emulator
+- [x] 20. Notifications through UnifiedPush — AP-3.1 — on an emulator with Play services
+- [x] 21. Newer version — VA-8 — `update/NewerReleaseTest.kt`
+
 ## Later
 
 - [ ] 9. Autofill service — V-7.3

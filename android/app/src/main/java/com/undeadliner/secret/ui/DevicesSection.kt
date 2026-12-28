@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.push.PushStatus
+import com.undeadliner.secret.ui.requests.timeOf
 import com.undeadliner.secret.update.pageOf
 import com.undeadliner.secret.vault.StoredKey
 import kotlinx.coroutines.launch
@@ -35,7 +38,13 @@ import kotlinx.coroutines.launch
 private data class Removal(val label: String, @param:StringRes val text: Int, val work: suspend () -> Notice?)
 
 @Composable
-fun DevicesSection(computers: List<Computer>, devices: List<StoredKey>, onDisconnect: suspend (Computer) -> Notice?, onRemove: suspend (String) -> Notice?) {
+fun DevicesSection(
+    computers: List<Computer>,
+    devices: List<StoredKey>,
+    onAdd: () -> Unit,
+    onDisconnect: suspend (Computer) -> Notice?,
+    onRemove: suspend (String) -> Notice?,
+) {
     val scope = rememberCoroutineScope()
     var asked by remember { mutableStateOf<Removal?>(null) }
     var notice by remember { mutableStateOf<Notice?>(null) }
@@ -45,9 +54,13 @@ fun DevicesSection(computers: List<Computer>, devices: List<StoredKey>, onDiscon
         Text(stringResource(R.string.computers_none))
     }
     computers.forEach { computer ->
-        DeviceRow(shown(computer.label), stringResource(R.string.computers_code, computer.check), isBusy) {
+        DeviceRow(shown(computer.label), timeOf(computer.connectedAt), isBusy) {
             asked = Removal(shown(computer.label), R.string.remove_computer_text) { onDisconnect(computer) }
         }
+    }
+    FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Glyph(R.drawable.ic_scan, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(stringResource(R.string.computer_add))
     }
     Section(R.string.devices)
     Text(stringResource(if (devices.isEmpty()) R.string.devices_none else R.string.devices_text))

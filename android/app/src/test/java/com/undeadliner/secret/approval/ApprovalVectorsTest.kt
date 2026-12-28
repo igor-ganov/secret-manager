@@ -6,13 +6,12 @@ import com.undeadliner.secret.Vectors
 import com.undeadliner.secret.bytes
 import com.undeadliner.secret.crypto.AskPlace
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.WrappingKind
-import com.undeadliner.secret.crypto.linkCheckOf
+import com.undeadliner.secret.crypto.LinkWrapping
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.openAsk
 import com.undeadliner.secret.crypto.unwrapForDevice
+import com.undeadliner.secret.crypto.unwrapLinkKey
 import com.undeadliner.secret.list
-import com.undeadliner.secret.pairing.fingerprintOf
 import com.undeadliner.secret.part
 import com.undeadliner.secret.text
 import com.undeadliner.secret.vault.OpenedEntry
@@ -38,17 +37,27 @@ class ApprovalVectorsTest {
     private fun placeOf(message: JsonElement) = AskPlace(Vectors.vaultId, place.clientId, message.jsonObject.text("requestId"))
 
     @Test
-    fun `the link key, its check code and the fingerprint are the same`() {
+    fun `the link key is the same`() {
         linkKey.use { assertArrayEquals(vectors.bytes("linkKey"), it) }
-        assertEquals(vectors.text("linkCheck"), linkCheckOf(linkKey, place))
-        assertEquals(vectors.text("fingerprint"), fingerprintOf(vectors.bytes("publicKey")))
     }
 
     @Test
-    fun `a wrapped link opens as a link only`() {
+    fun `the link of a computer is read and its proof is right`() {
+        val link = checkNotNull(parseConnectLink(vectors.text("connectLink")))
+        assertEquals(place.clientId, link.clientId)
+        assertArrayEquals(vectors.bytes("connectSecret"), link.secret)
+        val client = StoredClient(place.clientId, place.label, vectors.text("publicKey"), NOW, 0, vectors.text("proof"))
+        assertTrue(linkedComputer(link, listOf(client)) is LinkedComputer.Proven)
+    }
+
+    @Test
+    fun `a wrapped link opens with the secret of the link only`() {
         val pair = SoftwarePair(vectors.bytes("publicKey"), KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(vectors.bytes("privateKey"))))
         val wrapped = vectors.bytes("wrappedLink")
-        assertTrue(unwrapForDevice(Vectors.vaultId, pair, wrapped, WrappingKind.Link)?.sameAs(linkKey) == true)
+        val secret = vectors.bytes("connectSecret")
+        assertTrue(unwrapLinkKey(LinkWrapping(Vectors.vaultId, place.clientId, secret), pair, wrapped)?.sameAs(linkKey) == true)
+        assertNull(unwrapLinkKey(LinkWrapping(Vectors.vaultId, place.clientId, ByteArray(32)), pair, wrapped))
+        assertNull(unwrapLinkKey(LinkWrapping(Vectors.vaultId, "another", secret), pair, wrapped))
         assertNull(unwrapForDevice(Vectors.vaultId, pair, wrapped))
     }
 

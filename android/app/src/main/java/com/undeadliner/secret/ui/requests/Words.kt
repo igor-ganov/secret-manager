@@ -37,6 +37,7 @@ fun subjectOf(waiting: Waiting): String = when (waiting) {
         is Action.Read -> action.names.joinToString { shown(it) }
         Action.ListNames -> stringResource(R.string.wants_list)
         is Action.Save -> stringResource(R.string.wants_save, shown(action.entry.name))
+        is Action.SaveUnknown -> stringResource(R.string.wants_save, shown(action.name))
     }
 }
 
@@ -75,17 +76,5 @@ fun Fact(@StringRes label: Int, text: String) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-/** Digits to compare with another screen. */
-@Composable
-fun CodeToCompare(@StringRes label: Int, code: String, @StringRes hint: Int) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
-        Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
-            Text(code, style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Monospace))
-            Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium)
-        }
     }
 }

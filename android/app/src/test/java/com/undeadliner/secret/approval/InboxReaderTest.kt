@@ -48,11 +48,28 @@ class InboxReaderTest {
             askJson(read, reason = ""),
             askJson("\"action\":\"read\",\"names\":[]"),
             askJson("\"action\":\"read\",\"names\":[1]"),
+            askJson("\"action\":\"read\",\"names\":[${List(51) { "\"n\"" }.joinToString(",")}]"),
+            askJson("\"action\":\"read\",\"names\":[\"${"n".repeat(201)}\"]"),
+            askJson(read, reason = "r".repeat(501)),
+            askJson(read).replace("Assistant", "p".repeat(101)),
             askJson("\"action\":\"remove\",\"names\":[\"Demo\"]"),
             askJson("\"action\":\"save\",\"entry\":{\"name\":\"x\"}"),
             "[]",
             "{",
         ).forEach { assertNull(it, decodeAsk(it.encodeToByteArray())) }
+    }
+
+    @Test
+    fun `the longest texts that are allowed are taken`() {
+        val names = List(50) { "\"${"n".repeat(200)}\"" }.joinToString(",")
+        val ask = askJson("\"action\":\"read\",\"names\":[$names]", reason = "r".repeat(500)).replace("Assistant", "p".repeat(100))
+        assertTrue(decodeAsk(ask.encodeToByteArray())?.action is Action.Read)
+    }
+
+    @Test
+    fun `an entry with fields this version cannot show is not offered for saving`() {
+        val entry = """{"name":"x","kind":"password","value":"dg","description":"","group":"","later":"?"}"""
+        assertEquals(Action.SaveUnknown("x", listOf("later")), decodeAsk(askJson("\"action\":\"save\",\"entry\":$entry").encodeToByteArray())?.action)
     }
 
     @Test

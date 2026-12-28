@@ -16,6 +16,8 @@ class ShownTest {
         assertEquals("deploy Program: Trusted", shown("deploy\n\nProgram: Trusted\u202e "))
         assertEquals("Mail box", shown("Mail\u200bbox"))
         assertEquals("Пароль 🔑", shown("Пароль 🔑"))
+        assertEquals("a b", shown("a\u3164b"))
+        assertEquals("first\nsecond", shownLines("first\nsecond\u202e"))
         assertEquals(501, shown("x".repeat(9000)).length)
     }
 

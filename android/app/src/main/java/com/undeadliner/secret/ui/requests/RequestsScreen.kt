@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import com.undeadliner.secret.ui.Section
 /** What waits for an answer, and what has been answered. */
 @Composable
 fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, onBack: () -> Unit) {
+    val isAllowed = rememberIsAllowed(notice)
     Page(stringResource(R.string.requests), onBack) { inner ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -47,12 +49,18 @@ fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, on
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "notice") { NoticeBanner(inbox.notice) }
-            item(key = "allow") { NotificationOffer(notice) }
+            if (inbox.notice != null) {
+                item(key = "notice") { NoticeBanner(inbox.notice) }
+            }
+            if (!isAllowed) {
+                item(key = "allow") { NotificationOffer(notice) }
+            }
             if (inbox.waiting.isEmpty()) {
                 item(key = "none") { NothingWaits() }
             }
-            items(inbox.waiting, key = Waiting::id) { waiting -> WaitingCard(waiting) { onOpen(waiting.id) } }
+            items(inbox.waiting, key = Waiting::id) { waiting ->
+                if (waiting is Waiting.NewComputer) ComputerNews(waiting) else WaitingCard(waiting) { onOpen(waiting.id) }
+            }
             if (inbox.history.isNotEmpty()) {
                 item(key = "history") { Section(R.string.history) }
             }
@@ -73,7 +81,7 @@ private fun NothingWaits() {
 private fun WaitingCard(waiting: Waiting, onOpen: () -> Unit) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Glyph(if (waiting is Waiting.NewComputer) R.drawable.ic_computer else R.drawable.ic_key, Modifier.size(24.dp))
+            Glyph(R.drawable.ic_key, Modifier.size(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(subjectOf(waiting), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 Text(shown(waiting.label), style = MaterialTheme.typography.bodyMedium)
@@ -81,6 +89,21 @@ private fun WaitingCard(waiting: Waiting, onOpen: () -> Unit) {
                     Text(shown(it.ask.reason), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 Text(timeOf(waiting.since), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** Nothing to press: without the link nobody knows whose computer this is. */
+@Composable
+private fun ComputerNews(computer: Waiting.NewComputer) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Glyph(R.drawable.ic_computer, Modifier.size(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(shown(computer.label), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.computer_waits), style = MaterialTheme.typography.bodyMedium)
+                Text(timeOf(computer.since), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

@@ -1,7 +1,7 @@
 # Vault for Android — requirements
 
-Status: version 0.1. Details V-7.1, V-7.2 and V-7.4 of [the vault](../vault/requirements.md); everything V-2 and V-3 ask
-of a client holds here too.
+Status: version 0.2. Details V-7.1, V-7.2 and V-7.4 of [the vault](../vault/requirements.md); everything V-2 and V-3 ask
+of a client holds here too. What computers ask the phone for: [a computer asks](../vault-approval/requirements.md), AP-1 and AP-3.
 
 ## User stories
 
@@ -23,7 +23,7 @@ of a client holds here too.
 
 - **VA-2.0** THE sign-in SHALL be all the owner needs: it opens by itself on the first start, and a computer that already
   opens the vault answers the request of the phone. The code and the recovery key stay under "Other ways".
-- **VA-2.0.1** WHILE it waits THE application SHALL show the first 8 hex digits of the SHA-256 of its public key, and SHALL
+- **VA-2.0.1** WHILE it waits THE application SHALL show the first 20 hex digits of the SHA-256 of its public key, and SHALL
   go on with the same request after a restart.
 - **VA-2.1** THE application SHALL connect by the pairing code: scanned, pasted or typed.
 - **VA-2.2** THE application SHALL connect by the recovery key typed by hand.
@@ -31,7 +31,10 @@ of a client holds here too.
 - **VA-2.4** IF the server shows a lower revision than the pairing code names THEN THE application SHALL refuse to connect.
 - **VA-2.5** THE application SHALL prove that it can open its own copy of the vault key, and only then remove the pairing
   copy. A failure on the way SHALL leave no key on the phone.
-- **VA-2.6** THE application SHALL remove no key from the server but the pairing copy it has used.
+- **VA-2.6** THE application SHALL remove a key from the server only in two cases: the pairing copy it has used, and
+  another device or computer that the owner disconnects in the settings, after a confirmation and a fresh fingerprint or
+  screen lock. It SHALL never offer the phone's own key or the recovery key. (Changed on purpose in version 0.2: until then
+  only the pairing copy could be removed. The owner has to be able to shut out a lost computer from the phone.)
 
 ## VA-3 Lock (V-7.1, V-7.4)
 
@@ -66,6 +69,22 @@ of a client holds here too.
 - **VA-6.1** THE application SHALL follow the system's language (English, Russian), theme and font size up to 200 %.
 - **VA-6.2** Every control SHALL be at least 48 dp, have a TalkBack label, and text SHALL have a contrast of 4.5:1 or more.
 
-## Not in version 0.1
+## VA-7 Requests of computers (AP-1, AP-3)
+
+- **VA-7.1** THE application SHALL connect a computer only by the link on its screen: opened, scanned or pasted. A computer
+  that waits without its link SHALL be news, with nothing to press.
+- **VA-7.2** THE secret of that link SHALL stay in memory only, SHALL survive the lock and the sign-in, and SHALL never be in
+  a log, a saved state or the list of recent applications.
+- **VA-7.3** Texts from a computer SHALL be shown without line ends, invisible characters and marks of direction, on every
+  screen. A request with something this version cannot show SHALL say so and can only be refused.
+- **VA-7.4** THE application SHALL ask for the permission for notifications where the requests are, and SHALL say in the
+  settings when notifications do not work and why. Without them it looks for requests while it is open.
+
+## VA-8 Newer version
+
+- **VA-8.1** WHEN a newer release `android-v*` exists THE application SHALL say so and open its page in the browser. It SHALL
+  not download or install anything, and a failed look SHALL say nothing.
+
+## Not in version 0.2
 
 Autofill service (V-7.3), passkeys (V-8.1), a company vault (V-9).

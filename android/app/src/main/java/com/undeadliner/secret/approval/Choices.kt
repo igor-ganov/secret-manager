@@ -32,9 +32,10 @@ fun itemsOf(names: List<String>, choices: List<Choice>, entries: List<OpenedEntr
 
 /**
  * What the entry will be. The computer cannot see the entry it changes, so a field it left empty says nothing about it and
- * keeps what is there; so do the fields a newer client has added.
+ * keeps what is there. So does the kind, which the computer can only have guessed, and the fields a newer client has added.
  */
 fun proposed(asked: VaultEntry, current: VaultEntry?): VaultEntry = if (current == null) asked else asked.copy(
+    kind = current.kind,
     description = asked.description.ifEmpty { current.description },
     group = asked.group.ifEmpty { current.group },
     login = asked.login ?: current.login,

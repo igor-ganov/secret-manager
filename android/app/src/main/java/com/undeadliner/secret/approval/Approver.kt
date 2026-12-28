@@ -2,13 +2,13 @@ package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.crypto.AskPlace
 import com.undeadliner.secret.crypto.LinkPlace
+import com.undeadliner.secret.crypto.LinkWrapping
 import com.undeadliner.secret.crypto.VaultKey
-import com.undeadliner.secret.crypto.WrappingKind
 import com.undeadliner.secret.crypto.fromBase64url
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
-import com.undeadliner.secret.crypto.wrapForDevice
+import com.undeadliner.secret.crypto.wrapLinkKey
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
@@ -69,20 +69,25 @@ class Approver(
         }
 
     suspend fun refuse(waiting: Waiting): AnswerOutcome = when (waiting) {
-        is Waiting.NewComputer -> done(transport.disconnect(waiting.id), recordOf(waiting))
+        is Waiting.NewComputer -> turnAway(waiting.id, waiting.label)
         is Waiting.Question -> send(waiting, Answer.Refused, recordOf(waiting).run { copy(refused = namesIn(waiting.ask)) })
-        is Waiting.Unreadable -> send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, recordOf(waiting))
+        is Waiting.Unreadable -> send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable))
     }
 
-    suspend fun connect(computer: Waiting.NewComputer): AnswerOutcome = confirmed(Confirming.Connect) {
-        val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, computer.id, computer.label))
-        val wrapped = fromBase64url(computer.publicKey)?.let { wrapForDevice(vaultId, it, linkKey, WrappingKind.Link) }
+    /** The secret of its link goes into the wrapping, so the computer knows that the key comes from this phone. */
+    suspend fun connect(computer: ProvenComputer): AnswerOutcome = confirmed(Confirming.Connect) {
+        val client = computer.client
+        val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))
+        val wrapped = fromBase64url(client.publicKey)?.let { wrapLinkKey(LinkWrapping(vaultId, client.clientId, computer.secret), it, linkKey) }
         linkKey.wipe()
         when (wrapped) {
             null -> AnswerOutcome.BadKey
-            else -> done(transport.link(computer.id, toBase64url(wrapped)), recordOf(computer).copy(isGranted = true))
+            else -> done(transport.link(client.clientId, toBase64url(wrapped)), Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true))
         }
     }
+
+    suspend fun turnAway(clientId: String, label: String): AnswerOutcome =
+        done(transport.disconnect(clientId), Answered(clientId, now(), label, Deed.Connect))
 
     suspend fun disconnect(computer: Computer): AnswerOutcome = confirmed(Confirming.Disconnect) { ended(transport.disconnect(computer.clientId)) }
 
@@ -109,21 +114,19 @@ class Approver(
 
     private fun ended(isTaken: Boolean): AnswerOutcome = if (isTaken) AnswerOutcome.Done else AnswerOutcome.Ended
 
-    private fun recordOf(waiting: Waiting): Answered = when (waiting) {
-        is Waiting.NewComputer -> Answered(waiting.id, now(), waiting.label, Deed.Connect)
-        is Waiting.Unreadable -> Answered(waiting.id, now(), waiting.label, Deed.Unreadable)
-        is Waiting.Question -> Answered(waiting.id, now(), waiting.label, deedOf(waiting.ask), waiting.ask.program, waiting.ask.reason)
-    }
+    private fun recordOf(question: Waiting.Question): Answered =
+        Answered(question.id, now(), question.label, deedOf(question.ask), question.ask.program, question.ask.reason)
 }
 
 private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Read -> Deed.Read
     Action.ListNames -> Deed.ListNames
-    is Action.Save -> Deed.Save
+    is Action.Save, is Action.SaveUnknown -> Deed.Save
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.Read -> action.names
     Action.ListNames -> emptyList()
     is Action.Save -> listOf(action.entry.name)
+    is Action.SaveUnknown -> listOf(action.name)
 }

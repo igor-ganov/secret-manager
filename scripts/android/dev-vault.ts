@@ -12,6 +12,7 @@
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
      GET  /dev/asked      its check code, and the answers as it reads them
+     GET  /dev/releases   a newer version of the application
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';
 import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
@@ -145,6 +146,8 @@ const commands: Readonly<Record<string, () => Promise<Response>>> = {
     const outcome = await add([{ name: `From the computer ${new Date().toISOString()}`, kind: 'note', group: 'Projects', description: 'Added by another device', value: new TextEncoder().encode('text') }]);
     return Response.json(outcome);
   },
+  /* What the phone's check for a newer version gets instead of GitHub's answer. */
+  '/dev/releases': async () => Response.json([{ tag_name: 'v9.9.9' }, { tag_name: 'android-v0.3.0' }]),
   '/dev/state': async () => {
     const now = await computer.load();
     const view = await client.open();

@@ -10,6 +10,7 @@ data class StoredClient(
     val publicKey: String,
     val createdAt: Long,
     val connectedAt: Long,
+    val proof: String = "",
 ) {
     val isConnected: Boolean get() = connectedAt != 0L
 }

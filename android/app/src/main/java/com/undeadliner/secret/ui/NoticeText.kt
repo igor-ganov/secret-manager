@@ -37,4 +37,6 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.NotConfirmed -> R.string.notice_not_confirmed
     Notice.RequestEnded -> R.string.notice_request_ended
     Notice.BadComputerKey -> R.string.notice_bad_computer_key
+    Notice.NotALink -> R.string.notice_not_a_link
+    Notice.NotProven -> R.string.notice_not_proven
 }

@@ -6,6 +6,9 @@ import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.ApprovingPhone
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.Confirming
+import com.undeadliner.secret.approval.ConnectLink
+import com.undeadliner.secret.approval.LinkedComputer
+import com.undeadliner.secret.approval.linkedComputer
 import com.undeadliner.secret.approval.InboxReader
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.openHistory
@@ -81,6 +84,10 @@ class RequestDesk(private val graph: Graph, private val session: OpenSession, pr
         }
         return current.value.history
     }
+
+    /** The computer a link belongs to, with its proof checked. */
+    suspend fun linked(link: ConnectLink): Attempt<LinkedComputer> =
+        attempt { withContext(Dispatchers.Default) { linkedComputer(link, graph.approvals.clients()) } }
 
     /** `null` when it is done. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? = oneAtATime.withLock {

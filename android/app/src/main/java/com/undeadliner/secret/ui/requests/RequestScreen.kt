@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,12 +63,16 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: suspen
     val decision = rememberDecision(onAnswer)
     val refuse = { decision.make({ refuse(waiting) }, onBack) }
     when (waiting) {
-        is Waiting.NewComputer -> NewComputerScreen(waiting, decision, onAnswer, refuse, onBack)
+        is Waiting.NewComputer -> LaunchedEffect(Unit) { onBack() }
         is Waiting.Unreadable -> RequestPage(waiting, decision, null, false, {}, refuse, onBack) { Text(stringResource(R.string.request_unreadable_text)) }
         is Waiting.Question -> when (val action = waiting.ask.action) {
             is Action.Read -> ReadRequest(waiting, action.names, entries, decision, refuse, onBack)
             Action.ListNames -> ListRequest(waiting, entries, decision, refuse, onBack)
             is Action.Save -> SaveRequest(waiting, action.entry, entries, decision, refuse, onBack)
+            is Action.SaveUnknown -> RequestPage(waiting, decision, null, false, {}, refuse, onBack) {
+                Section(shown(action.name))
+                Text(stringResource(R.string.request_unknown, action.fields.joinToString { shown(it) }))
+            }
         }
     }
 }
@@ -84,7 +89,7 @@ internal fun RequestPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Page(
-        title = stringResource(if (waiting is Waiting.NewComputer) R.string.wants_connect else R.string.requests_one),
+        title = stringResource(R.string.requests_one),
         onBack = onBack,
         bottom = { AnswerBar(decision, allow, canAllow, onAllow, onRefuse) },
     ) { inner ->
@@ -178,9 +183,9 @@ private fun GiveSwitch(asked: String, entry: VaultEntry?, isEnabled: Boolean, on
         Checkbox(checked = entry != null, onCheckedChange = null, enabled = isEnabled)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(shown(asked), style = MaterialTheme.typography.titleMedium)
-            entry?.takeIf { it.name != asked }?.let { Text(stringResource(R.string.request_instead, it.name), style = MaterialTheme.typography.bodyMedium) }
+            entry?.takeIf { it.name != asked }?.let { Text(stringResource(R.string.request_instead, shown(it.name)), style = MaterialTheme.typography.bodyMedium) }
             entry?.let { given ->
-                listOf(given.login.orEmpty(), given.description, groupName(given.group)).filter(String::isNotEmpty).take(2).joinToString(" · ").let {
+                listOf(given.login.orEmpty(), given.description, groupName(given.group)).filter(String::isNotEmpty).take(2).joinToString(" · ") { shown(it) }.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -218,7 +223,7 @@ private fun ChangedField(change: FieldChange, kind: EntryKind, isNew: Boolean) {
     }
     val before = when (change.field) {
         Field.Kind -> EntryKind.entries.find { it.word == change.before }?.let { stringResource(wordOf(it)) }
-        else -> change.before
+        else -> change.before?.let(::shown)
     }
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         Fact(labelOf(change.field), after)
