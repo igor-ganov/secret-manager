@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.undeadliner.secret.R
-import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.Action
 import com.undeadliner.secret.approval.Choice
 import com.undeadliner.secret.approval.ReadItem
@@ -39,7 +38,7 @@ private const val ENTRY_ID_BYTES = 12
 
 /** One request. It stays the one that was opened: what the server shows later cannot take its place under the finger. */
 @Composable
-fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: suspend (Work) -> Notice?, onBack: () -> Unit) {
+fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: AnswerWork, onBack: () -> Unit) {
     val decision = rememberDecision(onAnswer)
     /* While the answer is on its way, and after it, the page goes on showing what the owner has decided about. */
     val decided = remember { mutableStateOf(entries) }
@@ -68,6 +67,7 @@ private fun RequestPage(asking: Asking, yes: Yes?, scroll: ScrollState = remembe
     val waiting = asking.waiting
     val question = waiting as? Waiting.Question
     val entrance = asking.entrance
+    SeeToTheEnd(asking.decision, scroll)
     val refuse = { asking.decision.refuse({ refuse(waiting) }, asking.onBack) }
     Page(
         title = stringResource(R.string.requests_one),

@@ -41,5 +41,6 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.TooManyComputers -> R.string.notice_too_many_computers
     Notice.NoRoom -> R.string.notice_no_room
     Notice.Changed -> R.string.notice_changed
+    Notice.Covered -> R.string.notice_covered
     Notice.NotYet -> R.string.notice_not_yet
 }

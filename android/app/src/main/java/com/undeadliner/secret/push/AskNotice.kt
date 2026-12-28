@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import androidx.annotation.StringRes
-import com.undeadliner.secret.MainActivity
 import com.undeadliner.secret.R
 
 private const val CHANNEL = "requests"
@@ -34,8 +33,7 @@ class AskNotice(private val context: Context) {
         }
         val name = context.getString(R.string.channel_requests)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH))
-        val open = Intent(context, MainActivity::class.java)
-            .setAction(SHOW_REQUESTS)
+        val open = Intent().setClassName(context, DOOR)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         manager.notify(
             ID,
@@ -57,6 +55,7 @@ class AskNotice(private val context: Context) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || context.checkSelfPermission(POST_NOTIFICATIONS) == PERMISSION_GRANTED
 
     companion object {
-        const val SHOW_REQUESTS: String = "com.undeadliner.secret.SHOW_REQUESTS"
+        /** Another name of the main window in the manifest, not exported. */
+        const val DOOR: String = "com.undeadliner.secret.FromNotification"
     }
 }

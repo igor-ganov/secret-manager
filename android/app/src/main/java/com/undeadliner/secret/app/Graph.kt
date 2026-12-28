@@ -7,7 +7,7 @@ import com.undeadliner.secret.BuildConfig
 import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.ApprovalTransport
 import com.undeadliner.secret.approval.HttpApprovalTransport
-import com.undeadliner.secret.approval.PhoneMeeting
+import com.undeadliner.secret.approval.Meetings
 import com.undeadliner.secret.device.AppSettings
 import com.undeadliner.secret.device.FrontActivity
 import com.undeadliner.secret.device.PhoneFiles
@@ -24,7 +24,6 @@ import com.undeadliner.secret.update.UpdateCheck
 import com.undeadliner.secret.vault.HttpVaultTransport
 import com.undeadliner.secret.vault.VaultHttp
 import com.undeadliner.secret.vault.VaultTransport
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -62,10 +61,7 @@ class Graph(application: Application) {
     private val scope = MainScope()
     private val arrived = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    private val meetings = ConcurrentHashMap<String, PhoneMeeting>()
-
-    /** In memory only. It outlives the lock: the computer meets one half for one request, and a new one would have no code. */
-    fun meetingWith(clientId: String): PhoneMeeting = meetings.getOrPut(clientId) { PhoneMeeting() }
+    val meetings: Meetings = Meetings()
 
     /** The server says that something waits. */
     val arrivals: SharedFlow<Unit> = arrived.asSharedFlow()

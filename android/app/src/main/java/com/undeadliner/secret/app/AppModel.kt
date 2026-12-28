@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.Confirming
+import com.undeadliner.secret.device.Cover
 import com.undeadliner.secret.device.DeviceKeystore
 import com.undeadliner.secret.pairing.ConnectOutcome
 import com.undeadliner.secret.pairing.ConnectedDevice
@@ -354,12 +355,17 @@ class AppModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    /** One finger, not two, for the first answer after an unlock on the way to it. Disconnecting is never such an answer. */
+    /** One finger, not two, for the first answer after an unlock on the way to it. */
     private suspend fun confirm(what: Confirming, about: String): Boolean =
-        (what != Confirming.Disconnect && pass.spend()) || graph.front.askOwner(what, about)
+        pass.spend(what) || graph.front.askOwner(what, about)
 
-    /** `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it. */
-    suspend fun answer(work: suspend Approver.() -> AnswerOutcome): Notice? {
+    /**
+     * `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it.
+     * [isSeen]: the whole request was on the screen, and nothing over it. Only then may the unlock stand for the finger.
+     */
+    suspend fun answer(isSeen: Boolean = false, work: suspend Approver.() -> AnswerOutcome): Notice? {
+        if (graph.front.cover == Cover.Pressed) return Notice.Covered
+        if (!isSeen || graph.front.cover != Cover.None) pass.drop()
         val desk = requests.value ?: return Notice.NotYet
         return desk.act(work).also { notice ->
             pass.drop()

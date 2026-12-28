@@ -3,6 +3,7 @@ package com.undeadliner.secret
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -59,11 +60,16 @@ class MainActivity : ComponentActivity() {
         followNotification(intent)
     }
 
-    /** It only chooses the first screen after the unlock, so it does not matter who has sent it. */
+    /** By the name that only this application can start: an unlock on this way may also stand for the finger of an answer (AP-3.4). */
     private fun followNotification(intent: Intent) {
-        if (intent.action == AskNotice.SHOW_REQUESTS) {
+        if (intent.component?.className == AskNotice.DOOR) {
             model.callToRequests()
         }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        graph.front.pressed(event)
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStart() {

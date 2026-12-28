@@ -231,11 +231,11 @@ class ApproverTest {
     }
 
     private suspend fun meets(row: StoredClient): MetComputer {
-        val own = PhoneMeeting()
+        val own = PhoneMeeting(row)
         server.clients += row
         server.meet(row.clientId, own.phoneKey, own.phoneNonce)
         server.clients.replaceAll(computer::putsNonce)
-        return (meetingLook(Vectors.vaultId, row, own, server.clients()) as MeetingLook.Met).computer
+        return (meetingLook(Vectors.vaultId, own, server.clients()) as MeetingLook.Met).computer
     }
 
     @Test
@@ -251,16 +251,17 @@ class ApproverTest {
         assertTrue(computer.holds(received))
         assertFalse(received?.sameAs(Vectors.vaultKey()) == true)
         /* Bound to the code: with another meeting it does not open. */
-        assertNull(computer.receives(server.links[computer.clientId], row.copy(phoneNonce = PhoneMeeting().phoneNonce)))
+        assertNull(computer.receives(server.links[computer.clientId], row.copy(phoneNonce = PhoneMeeting(row).phoneNonce)))
     }
 
     @Test
     fun `a key off the curve connects nothing`() = runTest {
         val nonce = "A".repeat(43)
         val claim = ConnectClaim("client-1", "Bad", "AAAA")
-        val own = PhoneMeeting()
-        val row = StoredClient("client-1", "Bad", "AAAA", NOW, 0, commitOf(claim, nonce), own.phoneKey, own.phoneNonce, nonce)
-        val met = meetingLook(Vectors.vaultId, row, own, Clients(NOW, listOf(row))) as MeetingLook.Met
+        val shown = StoredClient("client-1", "Bad", "AAAA", NOW, 0, commitOf(claim, nonce))
+        val own = PhoneMeeting(shown)
+        val row = shown.copy(phoneKey = own.phoneKey, phoneNonce = own.phoneNonce, nonce = nonce)
+        val met = meetingLook(Vectors.vaultId, own, Clients(NOW, listOf(row))) as MeetingLook.Met
         assertEquals(AnswerOutcome.BadKey, approver.connect(met.computer))
         assertEquals(0, server.calls)
     }

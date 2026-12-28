@@ -9,6 +9,7 @@ import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STR
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
+import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
@@ -49,9 +50,25 @@ private fun titleOf(what: Confirming): Int = when (what) {
 private const val PROMPTS = 3
 private const val BETWEEN_PROMPTS_MS = 500L
 
+/** What another application has put over this one at the last press. */
+enum class Cover { None, Beside, Pressed }
+
+private fun coverOf(press: MotionEvent): Cover = when {
+    press.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0 -> Cover.Pressed
+    press.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED != 0 -> Cover.Beside
+    else -> Cover.None
+}
+
 /** The window on the screen, for what only a window can ask: a fingerprint, the browser. */
 class FrontActivity(private val context: Context) {
     private val front = MutableStateFlow<Activity?>(null)
+
+    var cover: Cover = Cover.None
+        private set
+
+    fun pressed(press: MotionEvent) {
+        if (press.actionMasked == MotionEvent.ACTION_DOWN) cover = coverOf(press)
+    }
 
     /** Resumed and with the focus: right after the resume the system still refuses to ask for a fingerprint. */
     fun focused(activity: Activity) {

@@ -269,11 +269,13 @@
     <string name="push_request">A computer asks for a password</string>
     <string name="push_computer">A new computer wants to connect</string>
     <string name="computer_waits">Compare the code and connect it.</string>
-    <string name="code_same">The computer shows the same code:</string>
     <string name="code_coming">Waiting for the code of the computer</string>
     <string name="code_away">The computer is not answering now. The code appears here as soon as it is back.</string>
     <string name="code_broken">Somebody has changed this request on the way. Do not connect: refuse, and start again on the computer.</string>
     <string name="code_taken">This request was already opened on another phone, or before the application was started anew. Refuse it, and start again on the computer.</string>
     <string name="code_gone">The computer does not wait any more. Start again on it.</string>
     <string name="computer_only_same">Connect only if the computer shows the same code.</string>
+    <string name="code_silent">The computer has not answered three times. Refuse this request, and start again on the computer.</string>
+    <string name="notice_covered">Another window lies over this one. Close it and press again.</string>
+    <string name="code_same">Does the computer show the same code?</string>
 </resources>

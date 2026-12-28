@@ -26,7 +26,7 @@ enum class Notice {
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
     NotConfirmed, RequestEnded, BadComputerKey,
-    NameInUse, TooManyComputers, NoRoom, Changed, NotYet,
+    NameInUse, TooManyComputers, NoRoom, Changed, NotYet, Covered,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */

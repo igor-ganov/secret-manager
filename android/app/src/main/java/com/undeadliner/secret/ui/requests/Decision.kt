@@ -1,21 +1,28 @@
 package com.undeadliner.secret.ui.requests
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Notice
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Approver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 typealias Work = suspend Approver.() -> AnswerOutcome
+
+/** [isSeen]: the owner has had the whole request on the screen. */
+typealias AnswerWork = suspend (isSeen: Boolean, work: Work) -> Notice?
 
 /** Where a request stands on the screen; an answer stays for a moment before the page closes. */
 enum class Stage(@DrawableRes val icon: Int?, val restMs: Long) {
@@ -25,7 +32,7 @@ enum class Stage(@DrawableRes val icon: Int?, val restMs: Long) {
 }
 
 /** Sends one answer at a time and keeps what went wrong. */
-class Decision(private val answer: suspend (Work) -> Notice?, private val scope: CoroutineScope) {
+class Decision(private val answer: AnswerWork, private val scope: CoroutineScope) {
     var isBusy: Boolean by mutableStateOf(false)
         private set
     var notice: Notice? by mutableStateOf(null)
@@ -34,18 +41,21 @@ class Decision(private val answer: suspend (Work) -> Notice?, private val scope:
         private set
     val isOpen: Boolean get() = !isBusy && stage == Stage.Asking
 
-    fun grant(work: Work, onDone: () -> Unit): Unit = make(work, Stage.Granted, onDone)
+    /** Set by the page when its end has been on the screen. */
+    var isSeen: Boolean = false
 
-    fun refuse(work: Work, onDone: () -> Unit): Unit = make(work, Stage.Refused, onDone)
+    fun grant(work: Work, onDone: () -> Unit): Unit = make(Stage.Granted, onDone) { answer(isSeen, work) }
 
-    private fun make(work: Work, end: Stage, onDone: () -> Unit) {
+    fun refuse(work: Work, onDone: () -> Unit): Unit = make(Stage.Refused, onDone) { answer(false, work) }
+
+    private fun make(end: Stage, onDone: () -> Unit, ask: suspend () -> Notice?) {
         if (!isOpen) {
             return
         }
         isBusy = true
         notice = null
         scope.launch {
-            notice = answer(work)
+            notice = ask()
             isBusy = false
             if (notice == null) {
                 stage = end
@@ -57,8 +67,17 @@ class Decision(private val answer: suspend (Work) -> Notice?, private val scope:
 }
 
 @Composable
-fun rememberDecision(answer: suspend (Work) -> Notice?): Decision {
+fun rememberDecision(answer: AnswerWork): Decision {
     val scope = rememberCoroutineScope()
     return remember { Decision(answer, scope) }
 }
 
+
+/** Once the end of the page has been on the screen, the request is seen in full. */
+@Composable
+fun SeeToTheEnd(decision: Decision, scroll: ScrollState) {
+    LaunchedEffect(decision, scroll) {
+        snapshotFlow { scroll.maxValue != Int.MAX_VALUE && !scroll.canScrollForward }.first { it }
+        decision.isSeen = true
+    }
+}

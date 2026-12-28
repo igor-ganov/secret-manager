@@ -83,7 +83,9 @@ with a code or with the reason why there is none. The page keeps the row it has 
 another one later gives no code.
 
 The phone's half is made when the owner first opens the request and kept in memory for as long as the process lives, also
-through the lock. Opened again, the request goes on with the same half. The computer meets one half only, so a new one would
+through the lock. Opened again, the request goes on with the same half. The row the owner saw first stays with it: who has seen the
+half could otherwise look for a promise that leads to a wanted code. After three openings without an answer of the computer
+there is only "no". The computer meets one half only, so a new one would
 kill the request each time the owner presses "back"; and the same half gives a server that lies no further guess.
 
 ## 4. Keys on the phone
@@ -117,7 +119,8 @@ Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On
 - **Looking.** Every 5 seconds while the application is open and on the screen, and at once when a notification comes.
 - **A finger for every yes.** The prompt asks for an explicit confirmation and is a new one each time; the 15 seconds of the
   device key do not count. One finger, not two: an unlock on the way to the requests leaves a pass (`app/UnlockPass.kt`) for the
-  first answer, once, for 60 seconds. It is lost with leaving the screen, the lock and any answer. That unlock asks for an
+  first answer, under the conditions of AP-3.4. The notification starts the main window under a second name that is not
+  exported, so no other application can come in as the notification does. That unlock asks for an
   explicit confirmation too, so a face that only happens to be in front of the phone does not leave one, and the press on
   the button is needed in any case.
   It says who gets what, is asked before anything waits for the server, and goes away when its screen

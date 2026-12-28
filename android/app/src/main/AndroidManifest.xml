@@ -42,6 +42,12 @@
             </intent-filter>
         </activity>
 
+        <!-- The way from the notification. Not exported, so that no other application can come in as if it were one. -->
+        <activity-alias
+            android:name=".FromNotification"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <service
             android:name=".push.VaultPushService"
             android:exported="false">

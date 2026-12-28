@@ -22,6 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -42,6 +46,7 @@ import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.READABLE_WIDTH
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.ui.textOf
+import kotlinx.coroutines.delay
 
 /** The yes of a page. [spoken] says to TalkBack what will happen: the rows that show it may be off the screen. */
 class Yes(val label: String, val spoken: String = label, val isReady: Boolean = true, val done: Int = R.string.answer_allowed, val onPress: () -> Unit)
@@ -89,12 +94,28 @@ private fun FeelAnswer(stage: Stage) {
     }
 }
 
+private const val SETTLE_MS = 1_000L
+
+/** A press that was meant for what stood here a moment ago gives nothing away. */
+@Composable
+private fun isSettled(isReady: Boolean): Boolean {
+    var isSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(isReady) {
+        isSettled = false
+        if (isReady) {
+            delay(SETTLE_MS)
+            isSettled = true
+        }
+    }
+    return isReady && isSettled
+}
+
 @Composable
 private fun YesButton(yes: Yes, decision: Decision) {
     val spoken = if (decision.isBusy) stringResource(R.string.answering) else yes.spoken
     Button(
         onClick = yes.onPress,
-        enabled = yes.isReady && decision.isOpen,
+        enabled = isSettled(yes.isReady) && decision.isOpen,
         modifier = Modifier.fillMaxWidth().heightIn(min = BUTTON_HEIGHT).semantics { contentDescription = spoken },
     ) {
         if (decision.isBusy) {

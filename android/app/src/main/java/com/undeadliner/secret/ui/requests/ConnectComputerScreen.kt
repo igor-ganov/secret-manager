@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,7 +48,7 @@ import kotlinx.coroutines.flow.Flow
 
 /** The computer and the code its screen has to show as well. Everything the owner needs is here; there is nothing to scan or to paste. */
 @Composable
-fun ConnectComputerScreen(computer: Waiting.NewComputer, looks: Flow<MeetingLook>, onAnswer: suspend (Work) -> Notice?, onBack: () -> Unit) {
+fun ConnectComputerScreen(computer: Waiting.NewComputer, looks: Flow<MeetingLook>, onAnswer: AnswerWork, onBack: () -> Unit) {
     val decision = rememberDecision(onAnswer)
     val entrance = rememberEntrance()
     val latest by looks.collectAsStateWithLifecycle(MeetingLook.Waiting(isAway = false))
@@ -56,13 +57,15 @@ fun ConnectComputerScreen(computer: Waiting.NewComputer, looks: Flow<MeetingLook
     if (decision.isOpen) decided.value = latest
     val look = decided.value
     val isLarge = isTextLarge()
+    val scroll = rememberScrollState()
+    if (look is MeetingLook.Met) SeeToTheEnd(decision, scroll)
     val reminder = stringResource(R.string.computer_only_same).takeIf { look is MeetingLook.Met }
     Page(
         title = stringResource(R.string.wants_connect),
         onBack = onBack,
         bottom = { AnswerBar(decision, connectingYes(look, decision, onBack), { decision.refuse({ refuse(computer) }, onBack) }, reminder.takeUnless { isLarge }) },
     ) { inner ->
-        ScrollingColumn(inner) {
+        ScrollingColumn(inner, scroll) {
             PageHero(entrance, R.drawable.ic_add, decision.stage, isAlarming = look == MeetingLook.Broken)
             Column(Modifier.fillMaxWidth().entering(entrance, 1), horizontalAlignment = Alignment.CenterHorizontally) {
                 HeroWords(stringResource(R.string.asks_connect, shown(computer.label)), warning = null) { QuietLine(program = null, computer.since) }
@@ -114,6 +117,7 @@ private fun CodeWords(look: MeetingLook) {
         is MeetingLook.Trouble -> Wait(textOf(noticeOf(look.error) ?: Notice.Offline))
         MeetingLook.Broken -> Problem(R.string.code_broken)
         MeetingLook.Taken -> Problem(R.string.code_taken)
+        MeetingLook.Silent -> Problem(R.string.code_silent)
         MeetingLook.Gone -> Problem(R.string.code_gone)
     }
 }

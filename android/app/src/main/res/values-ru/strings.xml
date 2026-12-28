@@ -281,11 +281,13 @@
     <string name="push_request">Компьютер просит пароль</string>
     <string name="push_computer">Новый компьютер хочет подключиться</string>
     <string name="computer_waits">Сверьте код и подключите.</string>
-    <string name="code_same">На компьютере тот же код:</string>
     <string name="code_coming">Ждём код от компьютера</string>
     <string name="code_away">Компьютер сейчас не отвечает. Код появится здесь, как только он вернётся.</string>
     <string name="code_broken">Этот запрос изменили по дороге. Не подключайте: отклоните его и начните на компьютере заново.</string>
     <string name="code_taken">Этот запрос уже открывали на другом телефоне или до перезапуска приложения. Отклоните его и начните на компьютере заново.</string>
     <string name="code_gone">Компьютер больше не ждёт. Начните на нём заново.</string>
     <string name="computer_only_same">Подключайте, только если на компьютере тот же код.</string>
+    <string name="code_silent">Компьютер трижды не ответил. Отклоните запрос и начните на компьютере заново.</string>
+    <string name="notice_covered">Поверх приложения открыто другое окно. Закройте его и нажмите ещё раз.</string>
+    <string name="code_same">На компьютере тот же код?</string>
 </resources>

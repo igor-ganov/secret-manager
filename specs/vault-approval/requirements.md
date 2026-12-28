@@ -47,8 +47,15 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-3.2** THE application SHALL show a list of open requests; each with its computer, program, reason, time and entries.
 - **AP-3.3** THE owner SHALL be able to grant all entries of a request, some of them, or none.
 - **AP-3.4** EVERY grant SHALL need a press and a fingerprint or the screen lock of its own. One exception: an unlock on the
-  way to the requests (from the notification, or when the vault has locked there) SHALL count for the first answer after it,
-  once and for 60 seconds, unless the application has left the screen. Disconnecting always asks again.
+  way to the requests (from the application's own notification, or when the vault has locked at the requests) SHALL count as
+  the finger of the first answer after it, if all of this holds:
+  - it is a real finger or screen lock, given in this launch, at most 60 seconds ago by a clock that nobody can set;
+  - the answer gives entries or names, or connects a computer. Saving, disconnecting and removing a key always ask again;
+  - the whole request has been on the screen, and no other window lies over the application;
+  - there was no other answer, no lock, and the application has not left the screen since.
+
+  The exception is kept in memory only. The button SHALL take a press only a second after it could be pressed for the first
+  time, and never while another window covers it.
 - **AP-3.5** IF an asked name does not match an entry exactly THEN THE application SHALL say so and let the owner choose
   the entry; it SHALL NOT guess.
 - **AP-3.6** THE application SHALL keep a history of answered requests, without values.

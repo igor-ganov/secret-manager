@@ -38,7 +38,7 @@ fun sealedApproval(): JsonObject {
         JsonObject(message.jsonObject + ("answers" to JsonArray(answers)))
     }
     val claim = ConnectClaim(place.clientId, place.label, vectors.text("publicKey"))
-    val own = PhoneMeeting()
+    val own = PhoneMeeting(StoredClient(place.clientId, place.label, claim.publicKey, 0, 0))
     val transcript = transcriptOf(Vectors.vaultId, claim, own.phoneKey, own.phoneNonce, vectors.text("nonce"))
     val made = mapOf(
         "linkKey" to toBase64url(linkKey.use(ByteArray::copyOf)),

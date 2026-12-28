@@ -125,9 +125,9 @@ class RequestDesk(
         return current.value.history
     }
 
-    /** The way to the code that both screens show. Opened again, it is the same meeting. */
+    /** The way to the code that both screens show, for one opening of the page. Opened again, it is the same meeting. */
     fun meeting(computer: Waiting.NewComputer): Flow<MeetingLook> =
-        meetingLooks(graph.approvals, vaultId, computer.client, graph.meetingWith(computer.id)).flowOn(Dispatchers.Default)
+        meetingLooks(graph.approvals, vaultId, graph.meetings.open(computer.client)).flowOn(Dispatchers.Default)
 
     /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =
