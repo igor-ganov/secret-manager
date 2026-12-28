@@ -3,6 +3,7 @@ import { createMemoryTransport } from '../../features/vault/client/create-memory
 import { parseRecoveryKey } from '../../features/vault/crypto/recovery-key.ts';
 import { createMemoryKeychain } from './keychain.ts';
 import { runVaultCommand, type VaultCommandContext } from './run-vault-command.ts';
+import { holdingContext, withKeyFlag } from './test-context.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -14,7 +15,7 @@ const build = ({ terminal = true, retype = (shown: string) => shown } = {}) => {
     const err: string[] = [];
     const hidden: string[] = [];
     const context: VaultCommandContext = {
-      transport, site: 'https://secret.test', keychain: createMemoryKeychain(), deviceLabel: label, stdoutIsTerminal: terminal,
+      ...holdingContext, transport, site: 'https://secret.test', keychain: createMemoryKeychain(), deviceLabel: label, stdoutIsTerminal: terminal,
       print: (text) => void out.push(text),
       printError: (text) => void err.push(text),
       writeOut: async (value) => void out.push(new TextDecoder().decode(value)),
@@ -25,7 +26,7 @@ const build = ({ terminal = true, retype = (shown: string) => shown } = {}) => {
       writeNewFile: async (path, value) => (disk.has(path) ? false : (disk.set(path, value), true)),
       wait: async () => undefined,
     };
-    return { out, err, hidden, run: (...args: string[]) => runVaultCommand(context, args) };
+    return { out, err, hidden, run: (...args: string[]) => runVaultCommand(context, withKeyFlag(args)) };
   };
   return { transport, disk, device };
 };
@@ -131,6 +132,20 @@ describe('secret vault … (V-4)', () => {
     Object.assign(world.transport, { commit: () => Promise.reject(new Error('offline')) });
     expect(await mine.run('create', '--recovery-on-phone').catch(() => 'failed')).toBe('failed');
     Object.assign(world.transport, { commit });
+    expect(await mine.run('create', '--recovery-on-phone')).toBe(0);
+    await mine.run('get', 'Recovery key', '--out', 'paper.txt');
+    const other = world.device('new one');
+    other.hidden.push(new TextDecoder().decode(world.disk.get('paper.txt')));
+    expect(await other.run('recover')).toBe(0);
+  });
+
+  test('a creation whose confirmation got lost can be finished', async () => {
+    const world = build({ terminal: false });
+    const mine = world.device();
+    const { create } = world.transport;
+    Object.assign(world.transport, { create: async (made: Parameters<typeof create>[0]) => { await create(made); throw new Error('offline'); } });
+    expect(await mine.run('create', '--recovery-on-phone').catch(() => 'failed')).toBe('failed');
+    Object.assign(world.transport, { create });
     expect(await mine.run('create', '--recovery-on-phone')).toBe(0);
     await mine.run('get', 'Recovery key', '--out', 'paper.txt');
     const other = world.device('new one');
@@ -300,12 +315,12 @@ test('get into a pipe is refused without --stdout', async () => {
   const keychain = createMemoryKeychain();
   const lines: string[] = [];
   const context = (stdoutIsTerminal: boolean): VaultCommandContext => ({
-    transport, site: 's', keychain, deviceLabel: 'c', stdoutIsTerminal,
+    ...holdingContext, transport, site: 's', keychain, deviceLabel: 'c', stdoutIsTerminal,
     print: (text) => void lines.push(text), printError: () => undefined, writeOut: async (value) => void lines.push(new TextDecoder().decode(value)),
     ask: async () => lines.find((line) => parseRecoveryKey(line) !== undefined), askHidden: async () => 'v4lue',
     readStdin: async () => bytes(''), readFile: async () => undefined, writeNewFile: async () => true, wait: async () => undefined,
   });
-  await runVaultCommand(context(true), ['create']);
+  await runVaultCommand(context(true), withKeyFlag(['create']));
   await runVaultCommand(context(true), ['set', 'a']);
   expect(await runVaultCommand(context(false), ['get', 'a'])).not.toBe(0);
   expect(lines).not.toContain('v4lue');

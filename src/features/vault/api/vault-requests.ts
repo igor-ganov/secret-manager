@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { MAX_SEALED } from '../approval/approval-messages.ts';
 import { VAULT_KEY_KINDS } from '../store/vault-store.ts';
 
 /* 1 MiB written as base64url twice (inside the entry, then sealed) with room
    for its fields; a D1 row holds 2,000,000 bytes. */
-const MAX_BODY = 1_900_000;
+const MAX_BODY = MAX_SEALED;
 const MAX_CHANGES = 200;
 
-const sealed = (max: number) => z.string().min(1).max(max).regex(/^[\w-]+$/);
-const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
+export const sealed = (max: number) => z.string().min(1).max(max).regex(/^[\w-]+$/);
+export const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
 
 const key = z.strictObject({
   keyId: id,

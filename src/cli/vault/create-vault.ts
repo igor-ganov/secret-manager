@@ -5,7 +5,7 @@ import { createVaultKey } from '../../features/vault/crypto/create-vault-key.ts'
 import { wrapVaultKey } from '../../features/vault/crypto/key-wrapping.ts';
 import { createRecoveryKey, formatRecoveryKey, parseRecoveryKey } from '../../features/vault/crypto/recovery-key.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
-import { hasDevice, newKeyId, saveDevice, savePendingDevice } from './console-device.ts';
+import { hasDevice, loadDevice, newKeyId, saveDevice, savePendingDevice, unlockWith } from './console-device.ts';
 import { makeDevice } from './make-device.ts';
 import type { VaultCommandContext } from './run-vault-command.ts';
 
@@ -71,6 +71,18 @@ export const createVault = async (context: VaultCommandContext): Promise<Outcome
 
 const waitingOf = (site: string): string => `recovery ${site}`;
 
+export const hasWaitingRecovery = async (keychain: VaultCommandContext['keychain'], site: string): Promise<boolean> =>
+  (await keychain.get(waitingOf(site))) !== undefined;
+
+/* Also when the server made the vault and only its answer got lost. */
+const holdsThisVault = async ({ transport, keychain, site }: VaultCommandContext): Promise<boolean> => {
+  if (await hasDevice(keychain, site)) {
+    return true;
+  }
+  const [device, remote] = [await loadDevice(keychain, site), await transport.load()];
+  return device !== undefined && remote !== undefined && (await unlockWith(device, remote)) !== undefined;
+};
+
 /* The key is shown nowhere here: it waits as an entry, to be read on the phone
    and written on paper from there. Inside the vault it opens nothing that its
    reader has not opened already. `save` keeps the entry and reads it back; until
@@ -81,7 +93,7 @@ export const createVaultForPhone = async (
 ): Promise<Outcome> => {
   const { keychain, site, print } = context;
   const waiting = await keychain.get(waitingOf(site));
-  const half = waiting !== undefined && (await hasDevice(keychain, site));
+  const half = waiting !== undefined && (await holdsThisVault(context));
   const refusal = half ? undefined : await refusalToCreate(context);
   if (refusal !== undefined) {
     return refusal;

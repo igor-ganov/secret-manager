@@ -8,12 +8,15 @@ type Bytes = Uint8Array<ArrayBuffer>;
    (a passkey's PRF output, an ECDH result, the recovery key, a pairing code), never a password
    a person made up, since HKDF does not slow guessing down. */
 export type WrappingSecret = {
-  readonly kind: 'passkey' | 'device' | 'recovery' | 'pairing';
+  readonly kind: 'passkey' | 'device' | 'recovery' | 'pairing' | 'link';
   readonly vaultId: string;
+  /* The computer a link key is for; the other kinds have none. */
+  readonly clientId?: string;
   readonly secret: Bytes;
 };
 
-const contextOf = ({ kind, vaultId }: WrappingSecret): Bytes => bindContext(`vault/${kind}/v1`, vaultId);
+const contextOf = ({ kind, vaultId, clientId }: WrappingSecret): Bytes =>
+  bindContext(`vault/${kind}/v1`, vaultId, ...(clientId === undefined ? [] : [clientId]));
 
 const wrappingKeyOf = async (from: WrappingSecret): Promise<CryptoKey> => {
   const base = await crypto.subtle.importKey('raw', from.secret, 'HKDF', false, ['deriveKey']);

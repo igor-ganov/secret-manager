@@ -156,3 +156,67 @@ CREATE TABLE IF NOT EXISTS vault_entries (
 );
 
 CREATE INDEX IF NOT EXISTS vault_entries_superseded ON vault_entries (superseded_at);
+
+-- Replaced manifests: the list of entries as it was before a write. The sweep
+-- removes one 90 days after it was replaced, like the entry versions.
+CREATE TABLE IF NOT EXISTS vault_manifests (
+  vault_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  manifest TEXT NOT NULL,
+  superseded_at INTEGER NOT NULL,
+  PRIMARY KEY (vault_id, revision)
+);
+
+CREATE INDEX IF NOT EXISTS vault_manifests_superseded ON vault_manifests (superseded_at);
+
+-- Vault approval (specs/vault-approval): computers without the vault key and
+-- what they ask. Sealed like the rest; a time that has not come yet is 0.
+CREATE TABLE IF NOT EXISTS vault_clients (
+  vault_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  wrapped_link TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  connected_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (vault_id, client_id)
+);
+
+CREATE TABLE IF NOT EXISTS vault_asks (
+  vault_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  ask TEXT NOT NULL,
+  answer TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER NOT NULL DEFAULT 0,
+  closed_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (vault_id, request_id)
+);
+
+CREATE INDEX IF NOT EXISTS vault_asks_created ON vault_asks (created_at);
+
+-- Web Push subscriptions, one per phone.
+CREATE TABLE IF NOT EXISTS vault_push (
+  vault_id TEXT NOT NULL,
+  push_id TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (vault_id, push_id)
+);
+
+-- When the phones of a vault were told, for the last hour, and the vaults where
+-- something came that they could not be told about yet.
+CREATE TABLE IF NOT EXISTS vault_push_sent (
+  vault_id TEXT NOT NULL,
+  told_at INTEGER NOT NULL,
+  PRIMARY KEY (vault_id, told_at)
+);
+
+CREATE TABLE IF NOT EXISTS vault_push_held (
+  vault_id TEXT PRIMARY KEY
+);

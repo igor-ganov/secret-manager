@@ -2,23 +2,31 @@ import { randomBase64url } from '../../features/crypto/base64url.ts';
 import { createVaultClient, type EntryEdit, type UpdateOutcome } from '../../features/vault/client/create-vault-client.ts';
 import type { OpenedEntry, VaultRefusal } from '../../features/vault/client/open-remote-vault.ts';
 import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-entry.ts';
+import type { ApprovalTransport } from '../../features/vault/client/approval-transport.ts';
 import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
-import { loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
+import { cancelConnecting, connectComputer } from './connect-computer.ts';
+import { loadLink } from './computer-link.ts';
+import { holdsVaultKey, loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
+import { NOT_CONNECTED } from './ask-owner.ts';
 import { approveDevice, requestsOf } from './approve-device.ts';
 import { createVault, createVaultForPhone } from './create-vault.ts';
 import { encodeExport, openExport } from './export-vault.ts';
+import { giveUpKey } from './give-up-key.ts';
 import { importEntries, MAX_VALUE } from './import-entries.ts';
 import { parseImportPlan } from './import-plan.ts';
 import type { Keychain } from './keychain.ts';
 import { WRONG_PAPER, recoverVault } from './recover-vault.ts';
 import { pairDevice } from './pair-device.ts';
 import { parseVaultArgs, type VaultArgs } from './parse-vault-args.ts';
+import { collect, requestList, requestRead, requestSave, withdraw } from './request-actions.ts';
+import { tableRow } from './table-row.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
 export type VaultCommandContext = {
   readonly transport: VaultTransport;
+  readonly approvals: ApprovalTransport;
   readonly site: string;
   readonly keychain: Keychain;
   readonly deviceLabel: string;
@@ -33,7 +41,12 @@ export type VaultCommandContext = {
   readonly readFile: (path: string) => Promise<Bytes | undefined>;
   /* `false` when there is a file already; it is never overwritten. */
   readonly writeNewFile: (path: string, value: Bytes) => Promise<boolean>;
+  /* `false` when there is something else in its place. */
+  readonly makeFolder: (path: string) => Promise<boolean>;
+  /* A relative path means another file for a later run. */
+  readonly resolvePath: (path: string) => string;
   readonly wait: (ms: number) => Promise<void>;
+  readonly now: () => number;
 };
 
 type Client = ReturnType<typeof createVaultClient>;
@@ -41,25 +54,37 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 
 export const VAULT_USAGE = `Usage:
   vault login | logout
-  vault create [--recovery-on-phone]
-  vault recover
-  vault approve [<fingerprint>]
-  vault pair
+  vault connect [--no-wait | --cancel]
+  vault ask <name>... --why <text> [--as <program>] (--out <folder> | --stdout) [--no-wait]
+  vault ask --list --why <text> [--as <program>] [--no-wait]
+  vault save <name> --why <text> [--as <program>] [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}] [--no-wait]
+  vault answer [<request>] [--out <path> | --stdout] [--no-wait]
+  vault withdraw <request>
+  vault get <name> --why <text> [--out <file> | --stdout] [--no-wait]
+  vault list --why <text> [--group <group>] [--no-wait]
+  vault set <name> --why <text> ... (as save)
   vault devices
-  vault list [--group <group>]
-  vault get <name> [--out <file> | --stdout]
-  vault set <name> [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}]
+  vault open-export <file> [<name> --out <file> | <name> --stdout]
+The owner answers every request on the phone. Exit codes: 0 granted, 1 failed, 2 not signed in or not connected, 3 refused,
+4 still waiting, 5 granted in part, 6 ended without an answer, 64 wrong use.
+A value is never an argument: it is typed hidden, or read from a file or standard input.
+
+On a computer that holds the vault key itself, get, list and set need no --why, and there are also:
+  vault give-up-key [--no-wait]
   vault describe <name> [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>]
   vault rm <name>
   vault import <plan> --vault <vault named in the plan>
   vault export <file>
-  vault open-export <file> [<name> --out <file> | <name> --stdout]
-A value is never an argument: it is typed hidden, or read from a file or standard input.`;
+Only for the day no phone is left:
+  vault create [--recovery-on-phone] --holds-vault-key
+  vault recover --holds-vault-key
+  vault approve [<fingerprint>] --holds-vault-key
+  vault pair --holds-vault-key`;
 
 const usage = failed(VAULT_USAGE, EXIT.usage);
 
 const REFUSALS: Readonly<Record<VaultRefusal['kind'] | 'busy', string>> = {
-  'no-vault': 'There is no vault yet. Run: vault create',
+  'no-vault': 'There is no vault yet.',
   unreadable: 'The vault cannot be opened with the key of this computer.',
   'rolled-back': 'Refused: the server shows an older state than this computer has already seen.',
   tampered: 'Refused: the entries on the server do not match the sealed list.',
@@ -70,6 +95,11 @@ const outcomeOf = ({ kind }: UpdateOutcome): Outcome => (kind === 'ok' ? succeed
 
 type Unlocked = { readonly device: ConsoleDevice; readonly vaultKey: CryptoKey; readonly remote: RemoteVault; readonly client: Client };
 
+const ONLY_WITH_KEY = failed('This computer holds no vault key, so it cannot do this. Do it on the phone.', EXIT.rejected);
+
+/* A computer that can only ask; also one that has not given its old key up yet. */
+const isLinked = async ({ keychain, site }: VaultCommandContext): Promise<boolean> => (await loadLink(keychain, site)) !== undefined;
+
 const withVault = async (context: VaultCommandContext, use: (unlocked: Unlocked) => Promise<Outcome>): Promise<Outcome> => {
   const { transport, keychain, site } = context;
   const device = await loadDevice(keychain, site);
@@ -79,7 +109,7 @@ const withVault = async (context: VaultCommandContext, use: (unlocked: Unlocked)
   }
   const vaultKey = device === undefined ? undefined : await unlockWith(device, remote);
   if (device === undefined || vaultKey === undefined) {
-    return failed('This computer is not connected to the vault.', EXIT.auth);
+    return (await isLinked(context)) ? ONLY_WITH_KEY : NOT_CONNECTED;
   }
   const client = createVaultClient({ transport, vaultKey, vaultId: device.vaultId, seen: seenOf(keychain, site, device) });
   return use({ device, vaultKey, remote, client });
@@ -147,15 +177,16 @@ const readValue = async (context: VaultCommandContext, { options, flags }: Vault
   return typed === undefined || typed === '' ? undefined : new TextEncoder().encode(typed);
 };
 
-/* Text from elsewhere may hold control characters that steer the terminal. */
-const row = (cells: readonly string[]): string => cells.map((cell) => cell.replace(/\p{Cc}/gu, ' ')).join('\t');
-
 const rowOf = ({ entry }: OpenedEntry): string =>
-  row([entry.group === '' ? '-' : entry.group, entry.name, entry.kind, entry.login ?? '', entry.description]);
+  tableRow([entry.group === '' ? '-' : entry.group, entry.name, entry.kind, entry.login ?? '', entry.description]);
 
-const list: Action = (context, { names, options }) =>
-  names.length > 0
-    ? Promise.resolve(usage)
+const list: Action = async (context, args) => {
+  const { names, options } = args;
+  if (names.length > 0) {
+    return usage;
+  }
+  return (await isLinked(context))
+    ? requestList(context, args)
     : withEntries(context, async (entries) => {
         entries
           .filter(({ entry }) => options.group === undefined || entry.group === options.group)
@@ -164,6 +195,7 @@ const list: Action = (context, { names, options }) =>
           .forEach(context.print);
         return succeeded;
       });
+};
 
 type Target = { readonly out: string | undefined; readonly stdout: boolean };
 
@@ -194,9 +226,13 @@ const handOver = async (context: VaultCommandContext, entries: readonly OpenedEn
 const get: Action = async (context, args) => {
   const [name, ...more] = args.names;
   const target = targetOf(args);
-  return name === undefined || more.length > 0
-    ? usage
-    : (refusalOf(context, target) ?? withEntries(context, (entries) => handOver(context, entries, name, target)));
+  if (name === undefined || more.length > 0 || (target.out !== undefined && target.stdout)) {
+    return usage;
+  }
+  const refusal = refusalOf(context, target);
+  return (await isLinked(context)) && (refusal === undefined || args.flags.has('no-wait'))
+    ? requestRead(context, args, 'one')
+    : (refusal ?? withEntries(context, (entries) => handOver(context, entries, name, target)));
 };
 
 /* Fetched again and opened: only what comes back whole is called saved. */
@@ -208,13 +244,13 @@ const confirmSaved = (context: VaultCommandContext, name: string, value: Bytes):
       : failed('The server did not keep the value. It is NOT saved.', EXIT.rejected);
   });
 
-const set: Action = async (context, args) => {
-  const { names, options, flags } = args;
-  const [name] = names;
-  const kind = kindOf(options.kind);
-  if (name === undefined || names.length > 1 || (options.kind !== undefined && kind === undefined) || (options.file !== undefined && flags.has('stdin'))) {
-    return usage;
-  }
+type NewValue = { readonly name: string; readonly value: Bytes; readonly kind: VaultEntry['kind'] | undefined; readonly fresh: Omit<VaultEntry, 'value'> };
+
+const isWrongSet = ({ names, options, flags }: VaultArgs): boolean =>
+  names.length !== 1 || (options.kind !== undefined && kindOf(options.kind) === undefined) || (options.file !== undefined && flags.has('stdin'));
+
+const newValueOf = async (context: VaultCommandContext, args: VaultArgs): Promise<NewValue | Outcome> => {
+  const { names: [name = ''], options } = args;
   const value = await readValue(context, args);
   if (value === undefined || value.byteLength === 0) {
     return failed('There is no value to save.', EXIT.rejected);
@@ -223,6 +259,27 @@ const set: Action = async (context, args) => {
     return failed('A value may be at most 1 MiB.', EXIT.rejected);
   }
   const fresh = { name, kind: options.file === undefined ? 'password' : 'file', description: '', group: '' } as const;
+  return { name, value, kind: kindOf(options.kind), fresh };
+};
+
+/* A field that was not given stays empty; for an entry that is there already
+   the phone keeps what it has. */
+const save: Action = async (context, args) =>
+  isWrongSet(args)
+    ? usage
+    : requestSave(context, args, async () => {
+        const made = await newValueOf(context, args);
+        return 'value' in made
+          ? { ...made.fresh, ...detailsOf(args), ...(made.kind === undefined ? {} : { kind: made.kind }), value: made.value }
+          : made;
+      });
+
+const setHere = async (context: VaultCommandContext, args: VaultArgs): Promise<Outcome> => {
+  const made = await newValueOf(context, args);
+  if (!('value' in made)) {
+    return made;
+  }
+  const { name, value, kind, fresh } = made;
   const entryId = randomBase64url(12);
   const saved = await editNamed(context, name, (existing) => ({
     kind: 'put',
@@ -231,6 +288,38 @@ const set: Action = async (context, args) => {
   }));
   return saved.kind === 'ok' ? confirmSaved(context, name, value) : saved;
 };
+
+const set: Action = async (context, args) => {
+  if (isWrongSet(args)) {
+    return usage;
+  }
+  return (await isLinked(context)) ? save(context, args) : setHere(context, args);
+};
+
+const ask: Action = async (context, args) => {
+  const { names, options, flags } = args;
+  const isList = flags.has('list');
+  if (isList === names.length > 0 || (options.out !== undefined && (isList || flags.has('stdout')))) {
+    return usage;
+  }
+  return isList ? requestList(context, args) : requestRead(context, args, 'many');
+};
+
+const answer: Action = async (context, args) =>
+  args.names.length > 1 || (args.options.out !== undefined && args.flags.has('stdout')) ? usage : collect(context, args);
+
+const takeBack: Action = async (context, { names: [requestId, ...more] }) =>
+  requestId === undefined || more.length > 0 ? usage : withdraw(context, requestId);
+
+const connect: Action = async (context, { names, flags }) =>
+  names.length > 0 || (flags.has('cancel') && flags.has('no-wait'))
+    ? usage
+    : flags.has('cancel')
+      ? cancelConnecting(context)
+      : connectComputer(context, { noWait: flags.has('no-wait') });
+
+const giveUp: Action = async (context, { names, flags }) =>
+  names.length > 0 ? usage : giveUpKey(context, { noWait: flags.has('no-wait') });
 
 const RECOVERY_NAME = 'Recovery key';
 const RECOVERY_ABOUT = 'Opens the whole vault without any device. Write it on paper, keep it away from the phone and the computer, then delete this entry.';
@@ -299,10 +388,9 @@ const pair: Action = (context, { names }) =>
       });
 
 /* A device that signed in asks to be let in; without a fingerprint the waiting ones are listed. */
-const approve: Action = (context, { names: [wanted, ...more] }) =>
-  more.length > 0
-    ? Promise.resolve(usage)
-    : withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
+const approve: Action = (context, { names }) => {
+  const wanted = names.length === 0 ? undefined : names.join('');
+  return withVault(context, async ({ device: { vaultId }, vaultKey, remote, client }) => {
         const view = await client.open();
         if (view.kind !== 'ok') {
           return failed(REFUSALS[view.kind], EXIT.rejected);
@@ -310,17 +398,27 @@ const approve: Action = (context, { names: [wanted, ...more] }) =>
         if (wanted !== undefined) {
           return approveDevice(context, { vaultId, vaultKey, remote }, wanted);
         }
-        (await requestsOf(remote)).forEach(({ fingerprint, request }) => context.print(row([fingerprint, request.label])));
+        (await requestsOf(remote)).forEach(({ fingerprint, request }) => context.print(tableRow([fingerprint, request.label])));
         return succeeded;
       });
+};
 
-const devices: Action = (context, { names }) =>
-  names.length > 0
-    ? Promise.resolve(usage)
-    : withVault(context, async ({ remote: { keys } }) => {
-        keys.forEach(({ kind, label, keyId }) => context.print(row([kind, label, keyId])));
-        return succeeded;
-      });
+/* Everybody who can open the vault, then every computer that can only ask. */
+const devices: Action = async (context, { names }) => {
+  const { transport, approvals, print } = context;
+  if (names.length > 0) {
+    return usage;
+  }
+  const remote = await transport.load();
+  if (remote === undefined) {
+    return failed(REFUSALS['no-vault'], EXIT.rejected);
+  }
+  remote.keys.forEach(({ kind, label, keyId }) => print(tableRow([kind, label, keyId])));
+  (await approvals.listClients()).forEach(({ label, clientId, connectedAt }) =>
+    print(tableRow([connectedAt > 0 ? 'computer' : 'computer (waiting)', label, clientId])),
+  );
+  return succeeded;
+};
 
 const exportAll: Action = async (context, { names: [path, ...more] }) =>
   path === undefined || more.length > 0
@@ -364,6 +462,12 @@ const openExported: Action = async (context, args) => {
 };
 
 const ACTIONS = new Map<string, Action>([
+  ['connect', connect],
+  ['ask', ask],
+  ['answer', answer],
+  ['save', save],
+  ['withdraw', takeBack],
+  ['give-up-key', giveUp],
   ['create', create],
   ['recover', (context) => recoverVault(context)],
   ['approve', approve],
@@ -379,11 +483,25 @@ const ACTIONS = new Map<string, Action>([
   ['open-export', openExported],
 ]);
 
+/* They give this computer the vault key, or hand it on (AP-5.1). */
+const HOLDING: ReadonlySet<string> = new Set(['create', 'recover', 'approve', 'pair']);
+const NOT_HERE = failed(
+  'This makes a computer hold the key of the whole vault, or uses such a key. To connect this computer: secret vault connect. If no phone is left, repeat with --holds-vault-key.',
+  EXIT.usage,
+);
+const HOLDS_KEY = 'This computer holds the key of the whole vault: every program on it can read everything. To change that: secret vault give-up-key';
+
+const perform = (name: string, action: Action, context: VaultCommandContext, args: VaultArgs): Promise<Outcome> =>
+  HOLDING.has(name) && !args.flags.has('holds-vault-key') ? Promise.resolve(NOT_HERE) : action(context, args);
+
 export const runVaultCommand = async (context: VaultCommandContext, words: readonly string[]): Promise<number> => {
   const [name = '', ...rest] = words;
   const action = ACTIONS.get(name);
   const args = parseVaultArgs(rest);
-  const outcome = action === undefined || args === undefined ? usage : await action(context, args);
+  if (await holdsVaultKey(context.keychain, context.site)) {
+    context.printError(HOLDS_KEY);
+  }
+  const outcome = action === undefined || args === undefined ? usage : await perform(name, action, context, args);
   if (outcome.kind === 'ok') {
     return EXIT.ok;
   }

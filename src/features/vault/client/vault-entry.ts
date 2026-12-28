@@ -18,7 +18,7 @@ export type VaultEntry = {
 };
 
 /* Loose: a field of a newer client survives a change made by this one. */
-const stored = z.looseObject({
+export const entryFields = z.looseObject({
   name: z.string(),
   kind: z.enum(ENTRY_KINDS),
   value: z.string(),
@@ -29,13 +29,17 @@ const stored = z.looseObject({
   expires: z.string().optional(),
 });
 
-export const encodeEntry = (entry: VaultEntry): Bytes =>
-  new TextEncoder().encode(JSON.stringify({ ...entry, value: toBase64url(entry.value) }));
+export const fieldsOf = (entry: VaultEntry): z.infer<typeof entryFields> => ({ ...entry, value: toBase64url(entry.value) });
+
+/* Throws on a value that is not base64url. */
+export const entryOf = (fields: z.infer<typeof entryFields>): VaultEntry => ({ ...fields, value: fromBase64url(fields.value) });
+
+export const encodeEntry = (entry: VaultEntry): Bytes => new TextEncoder().encode(JSON.stringify(fieldsOf(entry)));
 
 export const decodeEntry = (body: Bytes): VaultEntry | undefined => {
   try {
-    const parsed = stored.safeParse(JSON.parse(new TextDecoder().decode(body)));
-    return parsed.success ? { ...parsed.data, value: fromBase64url(parsed.data.value) } : undefined;
+    const parsed = entryFields.safeParse(JSON.parse(new TextDecoder().decode(body)));
+    return parsed.success ? entryOf(parsed.data) : undefined;
   } catch {
     return undefined;
   }

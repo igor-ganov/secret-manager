@@ -1,0 +1,225 @@
+import type { D1Database, D1PreparedStatement } from '../../cloudflare/d1-types.ts';
+import { OPEN_MS } from './approval-messages.ts';
+import { nameKeyOf } from './name-key.ts';
+import type { ApprovalStore, AskState, StoredAsk, StoredClient } from './approval-store.ts';
+
+/* AP-4.2. */
+export const ANSWER_MS = 10 * 60 * 1000;
+/* The id of an ask outlives the phone's own limit for its age, so a copy of an
+   old ask finds its id taken for as long as the phone would look at it. */
+export const ASK_ID_MS = 2 * OPEN_MS;
+export const MAX_WAITING_CLIENTS = 5;
+export const MAX_CONNECTED = 20;
+/* For each computer, so that one cannot keep the others from asking. */
+export const MAX_ASKS = 20;
+/* Characters of asks and answers of one computer, and of what the phone loads in one answer. */
+export const MAX_TEXT = 8_000_000;
+
+type Dependencies = { readonly database: D1Database; readonly now: () => number };
+
+type AskRow = { readonly answer: string; readonly createdAt: number; readonly answeredAt: number; readonly closedAt: number };
+
+const IS_CONNECTED = 'EXISTS (SELECT 1 FROM vault_clients WHERE vault_id = ?1 AND client_id = ?2 AND connected_at > 0)';
+const IS_OPEN = 'answered_at = 0 AND closed_at = 0';
+const nameInUse = (nameKey: string): string =>
+  `EXISTS (SELECT 1 FROM vault_clients AS other WHERE other.vault_id = ?1 AND other.connected_at > 0 AND other.name_key = ${nameKey})`;
+
+export const createApprovalStore = ({ database, now }: Dependencies): ApprovalStore => {
+  const change = async (...statements: readonly D1PreparedStatement[]): Promise<boolean> =>
+    (await database.batch(statements)).at(-1)?.meta.changes === 1;
+
+  const exists = async (statement: D1PreparedStatement): Promise<boolean> => (await statement.first()) !== null;
+
+  const isConnected = (vaultId: string, clientId: string): Promise<boolean> =>
+    exists(database.prepare(`SELECT 1 WHERE ${IS_CONNECTED}`).bind(vaultId, clientId));
+
+  const stateOf = ({ answer, createdAt, answeredAt, closedAt }: AskRow): AskState => {
+    if (closedAt > 0) {
+      return { state: 'ended' };
+    }
+    if (answeredAt > 0) {
+      return answeredAt > now() - ANSWER_MS && answer !== '' ? { state: 'answered', answer } : { state: 'ended' };
+    }
+    return { state: createdAt > now() - OPEN_MS ? 'waiting' : 'ended' };
+  };
+
+  return {
+    addClient: async (vaultId, { clientId, label, publicKey, proof }) => {
+      const added = await change(
+        database
+          .prepare(
+            `INSERT INTO vault_clients (vault_id, client_id, label, public_key, created_at, proof, name_key)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?8, ?9
+             WHERE NOT ${nameInUse('?9')}
+             AND (SELECT COUNT(*) FROM vault_clients WHERE vault_id = ?1 AND connected_at = 0 AND created_at > ?6) < ?7
+             ON CONFLICT DO NOTHING`,
+          )
+          .bind(vaultId, clientId, label, publicKey, now(), now() - OPEN_MS, MAX_WAITING_CLIENTS, proof, nameKeyOf(label)),
+      );
+      if (added) {
+        return 'ok';
+      }
+      /* The id first: an attempt whose answer got lost is repeated. */
+      const known = database.prepare('SELECT 1 FROM vault_clients WHERE vault_id = ?1 AND client_id = ?2').bind(vaultId, clientId);
+      if (await exists(known)) {
+        return 'taken';
+      }
+      return (await exists(database.prepare(`SELECT 1 WHERE ${nameInUse('?2')}`).bind(vaultId, nameKeyOf(label)))) ? 'named' : 'full';
+    },
+
+    listClients: async (vaultId) =>
+      (
+        await database
+          .prepare(
+            `SELECT client_id AS clientId, label, public_key AS publicKey, proof, created_at AS createdAt, connected_at AS connectedAt
+             FROM vault_clients WHERE vault_id = ?1 AND (connected_at > 0 OR created_at > ?2) ORDER BY created_at, client_id`,
+          )
+          .bind(vaultId, now() - OPEN_MS)
+          .all<StoredClient>()
+      ).results,
+
+    findLink: async (vaultId, clientId) =>
+      (
+        await database
+          .prepare(
+            `SELECT wrapped_link AS wrapped FROM vault_clients
+             WHERE vault_id = ?1 AND client_id = ?2 AND (connected_at > 0 OR created_at > ?3)`,
+          )
+          .bind(vaultId, clientId, now() - OPEN_MS)
+          .first<{ readonly wrapped: string }>()
+      )?.wrapped,
+
+    connect: async (vaultId, clientId, wrapped) => {
+      const connected = await change(
+        database
+          .prepare(
+            `UPDATE vault_clients SET wrapped_link = ?3, connected_at = ?4
+             WHERE vault_id = ?1 AND client_id = ?2 AND connected_at = 0 AND created_at > ?5
+             AND NOT ${nameInUse('vault_clients.name_key')}
+             AND (SELECT COUNT(*) FROM vault_clients WHERE vault_id = ?1 AND connected_at > 0) < ?6`,
+          )
+          .bind(vaultId, clientId, wrapped, now(), now() - OPEN_MS, MAX_CONNECTED),
+      );
+      if (connected) {
+        return 'ok';
+      }
+      const waiting = await database
+        .prepare(
+          `SELECT ${nameInUse('vault_clients.name_key')} AS named FROM vault_clients
+           WHERE vault_id = ?1 AND client_id = ?2 AND connected_at = 0 AND created_at > ?3`,
+        )
+        .bind(vaultId, clientId, now() - OPEN_MS)
+        .first<{ readonly named: number }>();
+      return waiting === null ? 'not-waiting' : waiting.named > 0 ? 'named' : 'full';
+    },
+
+    removeClient: (vaultId, clientId) =>
+      change(
+        database.prepare('DELETE FROM vault_asks WHERE vault_id = ?1 AND client_id = ?2').bind(vaultId, clientId),
+        database.prepare('DELETE FROM vault_clients WHERE vault_id = ?1 AND client_id = ?2').bind(vaultId, clientId),
+      ),
+
+    /* A closed ask counts for a while longer, or one computer could write
+       without an end by asking and taking back. */
+    addAsk: async (vaultId, { requestId, clientId, ask }) => {
+      const added = await change(
+        database
+          .prepare(
+            `INSERT INTO vault_asks (vault_id, client_id, request_id, ask, created_at)
+             SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${IS_CONNECTED}
+             AND (SELECT COALESCE(SUM(closed_at = 0 OR closed_at > ?6), 0) < ?7
+                         AND COALESCE(SUM(LENGTH(ask) + LENGTH(answer)), 0) + LENGTH(?4) <= ?8
+                  FROM vault_asks WHERE vault_id = ?1 AND client_id = ?2)
+             ON CONFLICT DO NOTHING`,
+          )
+          .bind(vaultId, clientId, requestId, ask, now(), now() - ANSWER_MS, MAX_ASKS, MAX_TEXT),
+      );
+      if (added) {
+        return 'ok';
+      }
+      if (!(await isConnected(vaultId, clientId))) {
+        return 'not-connected';
+      }
+      const known = database.prepare('SELECT 1 FROM vault_asks WHERE vault_id = ?1 AND request_id = ?2').bind(vaultId, requestId);
+      return (await exists(known)) ? 'taken' : 'full';
+    },
+
+    listOpenAsks: async (vaultId) =>
+      (
+        await database
+          .prepare(
+            `SELECT requestId, clientId, ask, createdAt FROM (
+               SELECT request_id AS requestId, client_id AS clientId, ask, created_at AS createdAt,
+                      SUM(LENGTH(ask)) OVER (ORDER BY LENGTH(ask), created_at, request_id) AS size
+               FROM vault_asks WHERE vault_id = ?1 AND ${IS_OPEN} AND created_at > ?2)
+             WHERE size <= ?3 ORDER BY createdAt, requestId`,
+          )
+          .bind(vaultId, now() - OPEN_MS, MAX_TEXT)
+          .all<StoredAsk>()
+      ).results,
+
+    vaultsWithOpenAsks: async () =>
+      (
+        await database
+          .prepare(`SELECT DISTINCT vault_id AS vaultId FROM vault_asks WHERE ${IS_OPEN} AND created_at > ?1`)
+          .bind(now() - OPEN_MS)
+          .all<{ readonly vaultId: string }>()
+      ).results.map(({ vaultId }) => vaultId),
+
+    findAsk: async (vaultId, requestId) => {
+      const row = await database
+        .prepare(
+          `SELECT answer, created_at AS createdAt, answered_at AS answeredAt, closed_at AS closedAt FROM vault_asks
+           WHERE vault_id = ?1 AND request_id = ?2`,
+        )
+        .bind(vaultId, requestId)
+        .first<AskRow>();
+      return row === null ? undefined : stateOf(row);
+    },
+
+    /* The ask itself is not needed any more: the computer kept its hash. */
+    answer: async (vaultId, requestId, answer) => {
+      const answered = await change(
+        database
+          .prepare(
+            `UPDATE vault_asks SET answer = ?3, answered_at = ?4, ask = ''
+             WHERE vault_id = ?1 AND request_id = ?2 AND ${IS_OPEN} AND created_at > ?5
+             AND (SELECT SUM(LENGTH(other.ask) + LENGTH(other.answer)) FROM vault_asks AS other
+                  WHERE other.vault_id = ?1 AND other.client_id = vault_asks.client_id) - LENGTH(ask) + LENGTH(?3) <= ?6`,
+          )
+          .bind(vaultId, requestId, answer, now(), now() - OPEN_MS, MAX_TEXT),
+      );
+      if (answered) {
+        return 'ok';
+      }
+      const open = database
+        .prepare(`SELECT 1 FROM vault_asks WHERE vault_id = ?1 AND request_id = ?2 AND ${IS_OPEN} AND created_at > ?3`)
+        .bind(vaultId, requestId, now() - OPEN_MS);
+      return (await exists(open)) ? 'full' : 'not-open';
+    },
+
+    closeAsk: async (vaultId, requestId) => {
+      await change(
+        database
+          .prepare(
+            `UPDATE vault_asks SET ask = '', answer = '', closed_at = ?3
+             WHERE vault_id = ?1 AND request_id = ?2 AND closed_at = 0`,
+          )
+          .bind(vaultId, requestId, now()),
+      );
+    },
+
+    sweep: async () => {
+      await database.batch([
+        database
+          .prepare(
+            `UPDATE vault_asks SET ask = '', answer = '', closed_at = ?1
+             WHERE closed_at = 0 AND (created_at <= ?2 AND answered_at = 0 OR answered_at > 0 AND answered_at <= ?3)`,
+          )
+          .bind(now(), now() - OPEN_MS, now() - ANSWER_MS),
+        database.prepare('DELETE FROM vault_asks WHERE created_at <= ?1').bind(now() - ASK_ID_MS),
+        database.prepare('DELETE FROM vault_clients WHERE connected_at = 0 AND created_at <= ?1').bind(now() - OPEN_MS),
+      ]);
+    },
+  };
+};

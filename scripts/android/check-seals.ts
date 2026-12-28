@@ -8,8 +8,10 @@ import { openRemoteVault } from '../../src/features/vault/client/open-remote-vau
 import type { RemoteVault } from '../../src/features/vault/client/vault-transport.ts';
 import { VAULT_KEY_ALGORITHM } from '../../src/features/vault/crypto/create-vault-key.ts';
 import { importDeviceKeyPair, unwrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
+import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
 import { unwrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { parseRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
+import { approvalVectors, checkApproval } from './check-approval.ts';
 import { unwrapForPairing } from './wrap-for-pairing.ts';
 
 const VECTORS = new URL('../../android/app/src/test/resources/vectors.json', import.meta.url);
@@ -26,8 +28,10 @@ const sealed = z.object({
   vaultId: z.string(),
   vaultKey: z.string(),
   recovery: wrapped.extend({ typed: z.string() }),
-  device: wrapped.extend({ publicKey: z.string(), privateKey: z.string() }),
+  device: wrapped.extend({ publicKey: z.string(), privateKey: z.string(), fingerprint: z.string().optional() }),
   pairing: wrapped.extend({ secret: z.string() }),
+  /* Not yet in what an older version of the phone's tests writes. */
+  approval: approvalVectors.optional(),
   remote: answer,
   entries: z.array(z.record(z.string(), z.string())),
 });
@@ -48,7 +52,7 @@ const entriesOf = async (vaultKey: CryptoKey, answered: z.infer<typeof answer>, 
 };
 
 const check = async (path: string | URL): Promise<readonly string[]> => {
-  const { vaultId, vaultKey, recovery, device, pairing, remote, entries } = sealed.parse(await Bun.file(path).json());
+  const { vaultId, vaultKey, recovery, device, pairing, approval, remote, entries } = sealed.parse(await Bun.file(path).json());
   const pair = await importDeviceKeyPair(Uint8Array.from([...fromBase64url(device.publicKey), ...fromBase64url(device.privateKey)]));
   const secret = parseRecoveryKey(recovery.typed) ?? new Uint8Array(32);
   const byPairing = await unwrapForPairing(vaultId, fromBase64url(pairing.secret), fromBase64url(pairing.wrapped));
@@ -56,8 +60,11 @@ const check = async (path: string | URL): Promise<readonly string[]> => {
   const results = {
     recovery: (await rawOf(await unwrapVaultKey({ kind: 'recovery', vaultId, secret }, fromBase64url(recovery.wrapped)))) === vaultKey,
     device: (await rawOf(await unwrapForDevice(vaultId, pair, fromBase64url(device.wrapped)))) === vaultKey,
+    /* Older versions of the phone's tests do not write it. */
+    fingerprint: (device.fingerprint === undefined && path !== VECTORS) || (await fingerprintOf(fromBase64url(device.publicKey))) === device.fingerprint,
     pairing: byPairing !== undefined && toBase64url(byPairing) === vaultKey,
     entries: JSON.stringify(await entriesOf(key, remote, vaultId)) === JSON.stringify(entries.map(sorted).sort()),
+    ...(approval === undefined ? { approval: path !== VECTORS } : await checkApproval(vaultId, fromBase64url(vaultKey), approval)),
   };
   return Object.entries(results).flatMap(([name, right]) => (right ? [] : [name]));
 };

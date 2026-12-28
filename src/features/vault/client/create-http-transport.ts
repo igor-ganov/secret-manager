@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { VAULT_KEY_KINDS } from '../store/vault-store.ts';
+import { createHttpCaller, VaultHttpError, type HttpCallerOptions } from './create-http-caller.ts';
 import type { VaultTransport } from './vault-transport.ts';
 
 const storedKey = z.object({ keyId: z.string(), kind: z.enum(VAULT_KEY_KINDS), label: z.string(), wrapped: z.string() });
@@ -14,35 +15,10 @@ export const remoteVault = z.object({
   entries: z.array(z.object({ entryId: z.string(), version: z.int().positive(), body: z.string() })),
 });
 
-type Dependencies = {
-  readonly url: string;
-  readonly accessToken: () => Promise<string>;
-  readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
-};
+export { VaultHttpError };
 
-export class VaultHttpError extends Error {
-  readonly status: number;
-  constructor(status: number) {
-    super(`The vault server answered ${status}.`);
-    this.name = 'VaultHttpError';
-    this.status = status;
-  }
-}
-
-/* The statuses a caller handles are answers; any other one is an error. */
-export const createHttpTransport = ({ url, accessToken, fetch }: Dependencies): VaultTransport => {
-  const call = async (method: string, path: string, expected: readonly number[], body?: unknown): Promise<Response> => {
-    const response = await fetch(`${url}${path}`, {
-      method,
-      headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (!expected.includes(response.status)) {
-      throw new VaultHttpError(response.status);
-    }
-    return response;
-  };
-
+export const createHttpTransport = (options: HttpCallerOptions): VaultTransport => {
+  const call = createHttpCaller(options);
   return {
     load: async () => {
       const response = await call('GET', '', [200, 404]);

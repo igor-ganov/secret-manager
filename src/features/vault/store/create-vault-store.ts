@@ -42,30 +42,30 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
       )
       .bind(vaultId, key.keyId, key.kind, key.label, key.wrapped, subject, now());
 
-  const supersede = (vaultId: string, base: number, entryId: string): D1PreparedStatement =>
+  const supersede = (vaultId: string, base: number, time: number, entryId: string): D1PreparedStatement =>
     database
       .prepare(
         `UPDATE vault_entries SET superseded_at = ?4
          WHERE vault_id = ?1 AND entry_id = ?3 AND superseded_at = 0 AND ${AT_BASE}`,
       )
-      .bind(vaultId, base, entryId, now());
+      .bind(vaultId, base, entryId, time);
 
-  const insertVersion = (vaultId: string, base: number, entry: StoredEntry): D1PreparedStatement =>
+  const insertVersion = (vaultId: string, base: number, time: number, entry: StoredEntry): D1PreparedStatement =>
     database
       .prepare(
         `INSERT INTO vault_entries (vault_id, entry_id, version, body, created_at)
          SELECT ?1, ?3, ?4, ?5, ?6 WHERE ${AT_BASE}`,
       )
-      .bind(vaultId, base, entry.entryId, entry.version, entry.body, now());
+      .bind(vaultId, base, entry.entryId, entry.version, entry.body, time);
 
   const statementsOf =
-    (vaultId: string, base: number) =>
+    (vaultId: string, base: number, time: number) =>
     (change: EntryChange): readonly D1PreparedStatement[] => {
       switch (change.kind) {
         case 'put':
-          return [supersede(vaultId, base, change.entryId), insertVersion(vaultId, base, change)];
+          return [supersede(vaultId, base, time, change.entryId), insertVersion(vaultId, base, time, change)];
         case 'remove':
-          return [supersede(vaultId, base, change.entryId)];
+          return [supersede(vaultId, base, time, change.entryId)];
       }
     };
 
@@ -87,9 +87,19 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
         .first<StoredVault>()) ?? undefined,
 
     commit: async (vaultId, { base, manifest, changes }) => {
+      /* One time for the whole write, so that it can be found and taken back as one. */
+      const time = now();
       const results = await database
         .batch([
-        ...changes.flatMap(statementsOf(vaultId, base)),
+        ...changes.flatMap(statementsOf(vaultId, base, time)),
+        /* A revision comes again after a repair by hand (documentation/operations/vault-repair.md). */
+        database
+          .prepare(
+            `INSERT INTO vault_manifests (vault_id, revision, manifest, superseded_at)
+             SELECT vault_id, revision, manifest, ?3 FROM vaults WHERE vault_id = ?1 AND revision = ?2
+             ON CONFLICT (vault_id, revision) DO UPDATE SET manifest = excluded.manifest, superseded_at = excluded.superseded_at`,
+          )
+          .bind(vaultId, base, time),
         database
           .prepare('UPDATE vaults SET revision = revision + 1, manifest = ?3 WHERE vault_id = ?1 AND revision = ?2')
           .bind(vaultId, base, manifest),
@@ -157,6 +167,7 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
     sweep: async () => {
       await database.batch([
         database.prepare('DELETE FROM vault_entries WHERE superseded_at > 0 AND superseded_at < ?1').bind(now() - HISTORY_MS),
+        database.prepare('DELETE FROM vault_manifests WHERE superseded_at < ?1').bind(now() - HISTORY_MS),
         database.prepare('DELETE FROM vault_key_copies WHERE removed_at > 0 AND removed_at < ?1').bind(now() - HISTORY_MS),
         database.prepare("DELETE FROM vault_key_copies WHERE kind = 'pairing' AND created_at <= ?1").bind(now() - PAIRING_MS),
         database.prepare("DELETE FROM vault_key_copies WHERE kind = 'request' AND created_at <= ?1").bind(now() - REQUEST_MS),

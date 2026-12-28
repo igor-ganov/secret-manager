@@ -151,24 +151,104 @@ also work at run time.
 The vault keeps passwords, keys and files encrypted on your devices; the server never sees a readable part of them.
 It opens only for its owner, after signing in through the personal SSO.
 
+A computer does not get the key of the vault. It asks, the phone shows which computer and program asks, for what and why,
+and you confirm with your finger. Only the computer that asked can open the answer.
+
+### Connecting a computer
+
+```text
+> secret vault login
+> secret vault connect
+https://secret.undeadliner.com/connect#v1.…
+Open this link on the phone, or scan it with the application there. …
+This computer is connected: it can ask, and the owner answers on the phone.
+```
+
+In a terminal window the link is also shown as a QR code. The phone shows the name of the computer, and you confirm with your
+finger. There is nothing to compare: the link carries a secret that the server never gets, so nobody can put another
+computer in its place. An assistant may send you the link; do not give it to anybody else. It works once and for a day.
+
+**Confirm only a connection that you have just started yourself**, or that you have just asked for: whoever knows the link
+and has your sign-in could take the place of the computer unnoticed. Scanning the code inside the application is safest. If
+the link opens in a browser instead, do not confirm: run `secret vault connect --cancel` and start again.
+
+`connect` can be stopped and run again at any time, it goes on with the same link; `--no-wait` prints it and ends at once.
+If it says that somebody else tried to connect this computer, nothing was kept, but somebody has your sign-in or the server
+is not to be trusted: look at the connected computers on the phone. A computer whose name is in use already is refused;
+disconnect the old one first.
+
+### Asking
+
 | Command | What it does |
 | --- | --- |
+| `secret vault ask <name>… --why <text> --out <folder>` | asks for one or several entries; each value becomes a file in the folder |
+| `secret vault ask --list --why <text>` | names, groups and descriptions, never values |
+| `secret vault save <name> --why <text> [--file <file> \| --stdin] [--about <text>] [--group <group>] …` | asks to save a new entry, or a new value of an old one |
+| `secret vault answer <request> [--out <path> \| --stdout]` | collects an answer later; without a request it lists those that wait |
+| `secret vault withdraw <request>` | takes a request back |
+| `secret vault get <name> --why <text> [--out <file> \| --stdout]` | one value |
+| `secret vault list --why <text> [--group <group>]`, `set <name> --why <text> …` | the same as `ask --list` and `save` |
+| `secret vault devices` | who can open the vault, and which computers can ask |
 | `secret vault login`, `logout` | sign in through the browser, or forget the sign-in |
-| `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
-| `secret vault create --recovery-on-phone` | the same without showing the key: it waits in the vault, to be read on the phone and written on paper |
-| `secret vault recover` | connect a computer with the recovery key from the paper |
-| `secret vault approve [<fingerprint>]` | let in a phone that signed in and waits; it shows the same fingerprint |
-| `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
-| `secret vault devices` | who can open the vault |
-| `secret vault list [--group <group>]` | names, groups and descriptions, never values |
-| `secret vault get <name> [--out <file> \| --stdout]` | one value |
-| `secret vault set <name> [--file <file> \| --stdin] [--about <text>] [--group <group>]` | save a value, typed hidden by default |
+
+- `--why` takes up to 500 characters, `--as` 100; one request names at most 50 entries.
+- One computer can have 20 requests at a time; one that is closed counts for 10 minutes more.
+- `--as <program>` says who asks, for example the name of an assistant. It is shown on the phone as it is given.
+- `--no-wait` prints the id of the request and ends at once with exit code 4; `answer <request>` collects the answer.
+  Without it the command waits, through a broken connection and a sleeping computer too. The id is printed on the error
+  output, and a stopped command can be continued with `answer`.
+- A request ends after 24 hours without an answer. **An answer waits for 10 minutes only**; then ask again.
+- `ask` prints one line for each name, separated by tabs: `granted`, the name asked for, the name of the entry, the login,
+  the file; or `refused` or `too-large` with the name. A `too-large` entry has to be asked for alone.
+- A value is never shown unasked. The folder is made for you only (0700), every file too (0600). An existing file is never
+  replaced: the new one gets a number, as in `mail (2)`; `get --out` fails instead.
+- `save` changes only what you name. A new value for an existing entry keeps its description, group, login and kind.
+- `--stdin` drops one line break at the end, as `echo` adds one; `--file` keeps every byte.
+
+Exit codes of the vault:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | done, everything was granted |
+| 1 | failed: no connection, a file that exists already, an answer that does not open |
+| 2 | not signed in, or this computer is not connected (any more) |
+| 3 | the owner refused |
+| 4 | the owner has not answered yet |
+| 5 | granted in part |
+| 6 | the request ended without an answer that could be collected |
+| 64 | wrong use, also a request without a reason or without a place for the values |
+
+On Linux the links are kept by the Secret Service (GNOME Keyring, KWallet), which must be running and unlocked. The
+utility waits for it for two minutes and then says so.
+
+### A computer that holds the key of the vault
+
+A computer connected with an earlier version holds the vault key, so every program on it can read everything. It says so
+each time it is used. `secret vault give-up-key` connects it the new way and, once that works, removes the key. Until then
+its commands work without a request:
+
+| Command | What it does |
+| --- | --- |
+| `secret vault give-up-key [--no-wait]` | from now on this computer only asks |
 | `secret vault describe <name> …`, `rm <name>` | change the details, or delete |
 | `secret vault import <plan> --vault <vault>` | save many files by a plan without values |
 | `secret vault export <file>` | a sealed copy of everything; asks for the recovery key and proves that the copy opens with it, without the server or the SSO |
-| `secret vault open-export <file> [<name> --out <file>]` | list such a copy, or take one value out of it |
 
-`--stdin` drops one line break at the end, as `echo` adds one; `--file` keeps every byte.
+`give-up-key` deletes the key of this computer here and on the server. It does not change the key of the vault: a copy that a
+program, a backup or a person took from this computer earlier stays valid and still opens the vault. If you have reason to
+think so, replace the passwords themselves.
+
 `import` names each line it left out, also those meant for another vault, and fails unless the rest is saved.
+`secret vault open-export <file> [<name> --out <file>]` lists such a copy, or takes one value out of it, on any computer.
+
+For the day no phone is left, these still work, but only with `--holds-vault-key`:
+
+| Command | What it does |
+| --- | --- |
+| `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
+| `secret vault create --recovery-on-phone` | the same without showing the key: it waits in the vault, to be read on the phone and written on paper |
+| `secret vault recover` | connect a computer with the recovery key from the paper |
+| `secret vault approve [<fingerprint>]` | let in a phone that signed in and waits; it shows the same fingerprint, five groups of four characters |
+| `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
 
 `create` and `pair` work only in a terminal window: what they show opens the vault, so no program may record it.
