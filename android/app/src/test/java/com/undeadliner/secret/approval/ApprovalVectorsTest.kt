@@ -5,12 +5,15 @@ import com.undeadliner.secret.SoftwarePair
 import com.undeadliner.secret.Vectors
 import com.undeadliner.secret.bytes
 import com.undeadliner.secret.crypto.AskPlace
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.LinkWrapping
+import com.undeadliner.secret.crypto.MetLink
+import com.undeadliner.secret.crypto.commitOf
+import com.undeadliner.secret.crypto.connectCodeOf
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.openAsk
-import com.undeadliner.secret.crypto.unwrapForDevice
-import com.undeadliner.secret.crypto.unwrapLinkKey
+import com.undeadliner.secret.crypto.transcriptOf
+import com.undeadliner.secret.crypto.unwrapMetLink
 import com.undeadliner.secret.list
 import com.undeadliner.secret.part
 import com.undeadliner.secret.text
@@ -41,24 +44,29 @@ class ApprovalVectorsTest {
         linkKey.use { assertArrayEquals(vectors.bytes("linkKey"), it) }
     }
 
+    private val claim = ConnectClaim(place.clientId, place.label, vectors.text("publicKey"))
+    private val transcript = transcriptOf(Vectors.vaultId, claim, vectors.text("phoneKey"), vectors.text("phoneNonce"), vectors.text("nonce"))
+
     @Test
-    fun `the link of a computer is read and its proof is right`() {
-        val link = checkNotNull(parseConnectLink(vectors.text("connectLink")))
-        assertEquals(place.clientId, link.clientId)
-        assertArrayEquals(vectors.bytes("connectSecret"), link.secret)
-        val client = StoredClient(place.clientId, place.label, vectors.text("publicKey"), NOW, 0, vectors.text("proof"))
-        assertTrue(linkedComputer(link, listOf(client)) is LinkedComputer.Proven)
+    fun `the promise, the transcript and the code are the same`() {
+        assertEquals(vectors.text("commit"), commitOf(claim, vectors.text("nonce")))
+        assertArrayEquals(vectors.bytes("transcript"), transcript)
+        assertEquals(vectors.text("code"), connectCodeOf(transcript))
+        assertEquals("000007", connectCodeOf(byteArrayOf(0, 0, 0, 0, 0, 7, 9)))
+        /* Six bytes of 255: 281474976710655. */
+        assertEquals("710655", connectCodeOf(ByteArray(32) { -1 }))
     }
 
     @Test
-    fun `a wrapped link opens with the secret of the link only`() {
+    fun `a wrapped link opens with the transcript of the meeting only`() {
         val pair = SoftwarePair(vectors.bytes("publicKey"), KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(vectors.bytes("privateKey"))))
         val wrapped = vectors.bytes("wrappedLink")
-        val secret = vectors.bytes("connectSecret")
-        assertTrue(unwrapLinkKey(LinkWrapping(Vectors.vaultId, place.clientId, secret), pair, wrapped)?.sameAs(linkKey) == true)
-        assertNull(unwrapLinkKey(LinkWrapping(Vectors.vaultId, place.clientId, ByteArray(32)), pair, wrapped))
-        assertNull(unwrapLinkKey(LinkWrapping(Vectors.vaultId, "another", secret), pair, wrapped))
-        assertNull(unwrapForDevice(Vectors.vaultId, pair, wrapped))
+        val phoneKey = vectors.bytes("phoneKey")
+        val met = MetLink(Vectors.vaultId, place.clientId, transcript)
+        assertTrue(unwrapMetLink(met, pair, phoneKey, wrapped)?.sameAs(linkKey) == true)
+        assertNull(unwrapMetLink(MetLink(Vectors.vaultId, place.clientId, ByteArray(32)), pair, phoneKey, wrapped))
+        assertNull(unwrapMetLink(MetLink(Vectors.vaultId, "another", transcript), pair, phoneKey, wrapped))
+        assertNull(unwrapMetLink(met, pair, pair.publicKey, wrapped))
     }
 
     @Test

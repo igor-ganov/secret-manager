@@ -1,15 +1,24 @@
-export type StoredClient = {
+export type NewClient = {
   readonly clientId: string;
   readonly label: string;
   readonly publicKey: string;
-  /* Made with the secret of the computer's link, which the server never sees. */
-  readonly proof: string;
-  readonly createdAt: number;
-  /* 0 while it waits for the owner. */
-  readonly connectedAt: number;
+  /* Fixes the computer's nonce before the phone has said anything. */
+  readonly commit: string;
 };
 
-export type NewClient = Pick<StoredClient, 'clientId' | 'label' | 'publicKey' | 'proof'>;
+export type PhoneMeeting = { readonly phoneKey: string; readonly phoneNonce: string };
+
+/* `''` and 0 for what has not come yet. */
+export type StoredClient = NewClient &
+  PhoneMeeting & {
+    readonly nonce: string;
+    readonly createdAt: number;
+    /* When the computer looked last, while it waits. */
+    readonly seenAt: number;
+    readonly connectedAt: number;
+  };
+
+export type LinkState = PhoneMeeting & { readonly wrapped: string };
 
 export type NewAsk = { readonly requestId: string; readonly clientId: string; readonly ask: string };
 
@@ -26,14 +35,19 @@ export type ApprovalStore = {
   /* `named`: a connected computer has this name. */
   readonly addClient: (vaultId: string, client: NewClient) => Promise<'ok' | 'taken' | 'named' | 'full'>;
   readonly listClients: (vaultId: string) => Promise<readonly StoredClient[]>;
-  /* The wrapped link key, `''` while the computer waits. */
-  readonly findLink: (vaultId: string, clientId: string) => Promise<string | undefined>;
-  /* Once: afterwards the computer does not wait any more. */
+  /* For the computer itself: this is its look. */
+  readonly lookForLink: (vaultId: string, clientId: string) => Promise<LinkState | undefined>;
+  /* `false` once the nonce is there, unless it is the same meeting again. */
+  readonly meet: (vaultId: string, clientId: string, meeting: PhoneMeeting) => Promise<boolean>;
+  /* Once, and only after a meeting; `true` also for the same nonce again. */
+  readonly reveal: (vaultId: string, clientId: string, nonce: string) => Promise<boolean>;
+  /* Once, and only after the nonce: afterwards the computer does not wait any more. */
   readonly connect: (vaultId: string, clientId: string, wrapped: string) => Promise<'ok' | 'not-waiting' | 'named' | 'full'>;
   readonly removeClient: (vaultId: string, clientId: string) => Promise<boolean>;
   readonly addAsk: (vaultId: string, ask: NewAsk) => Promise<'ok' | 'not-connected' | 'taken' | 'full'>;
   /* Oldest first. The largest are left out while all together are too large for one answer. */
   readonly listOpenAsks: (vaultId: string) => Promise<readonly StoredAsk[]>;
+  readonly hasOpenAsks: (vaultId: string) => Promise<boolean>;
   readonly vaultsWithOpenAsks: () => Promise<readonly string[]>;
   readonly findAsk: (vaultId: string, requestId: string) => Promise<AskState | undefined>;
   /* Once: afterwards the ask is not open any more. */

@@ -6,23 +6,26 @@ import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.ApprovingPhone
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.Confirming
-import com.undeadliner.secret.approval.ConnectLink
 import com.undeadliner.secret.approval.InboxReader
-import com.undeadliner.secret.approval.LinkedComputer
+import com.undeadliner.secret.approval.MeetingLook
 import com.undeadliner.secret.approval.Waiting
-import com.undeadliner.secret.approval.linkedComputer
+import com.undeadliner.secret.approval.confirmationOf
+import com.undeadliner.secret.approval.meetingLooks
 import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,10 +37,18 @@ data class Inbox(
     val computers: List<Computer> = emptyList(),
     val history: List<Answered> = emptyList(),
     val notice: Notice? = null,
+    /** The server has answered at least once since the unlock. */
+    val isLoaded: Boolean = false,
 ) {
-    /** A computer without its link is news: there is nothing to answer. */
-    val toAnswer: Int get() = waiting.count { it !is Waiting.NewComputer }
+    val toAnswer: Int get() = waiting.size
+    val newestFirst: List<Waiting> get() = waiting.sortedByDescending(Waiting::since)
+
+    /** The one thing that waits: it is opened without a stop at the list. */
+    val only: Waiting? get() = waiting.singleOrNull()
 }
+
+/** Asks the owner; an unlock a moment ago may be the answer. */
+typealias AskOwner = suspend (what: Confirming, about: String) -> Boolean
 
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
@@ -46,6 +57,7 @@ class RequestDesk(
     private val graph: Graph,
     private val session: OpenSession,
     private val scope: CoroutineScope,
+    private val askOwner: AskOwner,
     private val saveEntries: SaveEntries,
 ) {
     private val vaultId = session.device.vaultId
@@ -59,7 +71,7 @@ class RequestDesk(
     val inbox: StateFlow<Inbox> = current.asStateFlow()
 
     private val phone = object : ApprovingPhone {
-        override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { graph.front.askOwner(what, about) }
+        override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { askOwner(what, about) }
 
         /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {
@@ -85,7 +97,7 @@ class RequestDesk(
             current.update { it.copy(history = history) }
         }
 
-        override suspend fun rememberComputer(clientId: String): Unit = graph.files.saveComputers(graph.files.computers() + clientId)
+        override suspend fun rememberComputer(computer: ConnectClaim): Unit = graph.files.saveComputers(graph.files.computers() + confirmationOf(computer))
     }
 
     private val approver = Approver(graph.approvals, phone, session.vaultKey, vaultId, System::currentTimeMillis)
@@ -102,8 +114,8 @@ class RequestDesk(
 
     private suspend fun look(): Inbox {
         val history = history()
-        val opened = reader.read(graph.approvals.clients(), graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
-        return Inbox(opened.waiting, opened.computers, history)
+        val opened = reader.read(graph.approvals.clients().clients, graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
+        return Inbox(opened.waiting, opened.computers, history, isLoaded = true)
     }
 
     private suspend fun history(): List<Answered> {
@@ -115,9 +127,9 @@ class RequestDesk(
         return current.value.history
     }
 
-    /** The computer a link belongs to, with its proof checked. */
-    suspend fun linked(link: ConnectLink): Attempt<LinkedComputer> =
-        attempt { withContext(Dispatchers.Default) { linkedComputer(link, graph.approvals.clients()) } }
+    /** The way to the code that both screens show, for one opening of the page. */
+    fun meeting(computer: Waiting.NewComputer): Flow<MeetingLook> =
+        meetingLooks(graph.approvals, vaultId, { approver.refuse(computer) }) { graph.meetings.open(computer.client) }.flowOn(Dispatchers.Default)
 
     /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =

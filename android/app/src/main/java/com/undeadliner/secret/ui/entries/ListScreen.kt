@@ -1,10 +1,8 @@
 package com.undeadliner.secret.ui.entries
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +51,7 @@ import com.undeadliner.secret.ui.ChoiceChip
 import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.IconAction
 import com.undeadliner.secret.ui.Page
+import com.undeadliner.secret.ui.RoundIcon
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.grouped
@@ -212,9 +210,7 @@ private fun EntryRow(opened: OpenedEntry, onCopy: (String) -> Unit, onOpen: () -
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(iconOf(entry.kind), Modifier.size(24.dp))
-        }
+        RoundIcon(iconOf(entry.kind))
         Column(Modifier.weight(1f)) {
             Text(shown(entry.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             entry.login.orEmpty().ifEmpty { entry.description }.let(::shown).takeIf(String::isNotEmpty)?.let {

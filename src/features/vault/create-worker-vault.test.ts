@@ -47,7 +47,9 @@ describe('vault of the Worker', () => {
     const [approvals, push] = [createApprovalStore({ database: DB, now }), createPushStore({ database: DB, now })];
     const p256dh = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
     await push.save('v1', { pushId: 'p', endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh, auth: randomBase64url(16) });
-    await approvals.addClient('v1', { clientId: 'c1', label: 'laptop', publicKey: 'cHVi', proof: 'cHJvb2Y' });
+    await approvals.addClient('v1', { clientId: 'c1', label: 'laptop', publicKey: 'cHVi', commit: 'Y29tbWl0' });
+    await approvals.meet('v1', 'c1', { phoneKey: 'cGhvbmU', phoneNonce: 'bnA' });
+    await approvals.reveal('v1', 'c1', 'bmM');
     await approvals.connect('v1', 'c1', 'link');
     await approvals.addAsk('v1', { requestId: 'r1', clientId: 'c1', ask: 'sealed' });
     expect([await push.mayTell('v1'), await push.mayTell('v1')]).toEqual([true, false]);

@@ -25,6 +25,13 @@ Every task starts with a failing test.
 - [x] 20. Notifications through UnifiedPush — AP-3.1 — on an emulator with Play services
 - [x] 21. Newer version — VA-8 — `update/NewerReleaseTest.kt`
 
+## Version 0.2.1
+
+- [x] 22. Requests in the look of the vault — VA-7.6, VA-7.7 — `approval/TellingTest.kt`, on an emulator
+- [x] 23. From the notification to the request, one finger — VA-7.1, AP-3.4 — `app/UnlockPassTest.kt`, `app/InboxTest.kt`
+- [x] 24. Connecting by a code on both screens — VA-7.2 — `approval/MeetingTest.kt`, vectors both ways
+- [x] 25. Screenshots allowed, a switch against them — VA-3.3 — on an emulator
+
 ## Later
 
 - [ ] 9. Autofill service — V-7.3

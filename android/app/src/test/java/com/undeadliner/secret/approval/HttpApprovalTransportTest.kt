@@ -32,8 +32,12 @@ class HttpApprovalTransportTest {
 
     @Test
     fun `reads computers and requests`() = runTest {
-        val clients = """{"clients":[{"clientId":"c","label":"PC","publicKey":"BA","createdAt":5,"connectedAt":0},{"clientId":"d","label":"PC 2","publicKey":"BA","createdAt":5,"connectedAt":6}]}"""
-        assertEquals(listOf(false, true), HttpApprovalTransport(answering(200, clients)).clients().map(StoredClient::isConnected))
+        val more = """"commit":"CC","phoneKey":"","phoneNonce":"","nonce":"NN","createdAt":5,"seenAt":8"""
+        val clients = """{"now":9,"clients":[{"clientId":"c","label":"PC","publicKey":"BA",$more,"connectedAt":0},{"clientId":"d","label":"PC 2","publicKey":"BA",$more,"connectedAt":6}]}"""
+        val read = HttpApprovalTransport(answering(200, clients)).clients()
+        assertEquals(9L, read.now)
+        assertEquals(StoredClient("c", "PC", "BA", 5, 0, commit = "CC", nonce = "NN", seenAt = 8), read.clients.first())
+        assertEquals(listOf(false, true), read.clients.map(StoredClient::isConnected))
         assertEquals("GET /clients ", last())
         assertEquals(listOf(StoredAsk("r", "c", "AA", 7)), HttpApprovalTransport(answering(200, """{"asks":[{"requestId":"r","clientId":"c","ask":"AA","createdAt":7}]}""")).asks())
         assertEquals("GET /asks ", last())
@@ -45,6 +49,8 @@ class HttpApprovalTransportTest {
         val server = HttpApprovalTransport(answering(204))
         assertTrue(server.link("c", "AA"))
         assertEquals("""PUT /clients/c/link {"wrapped":"AA"}""", last())
+        assertTrue(server.meet("c", "KK", "NN"))
+        assertEquals("""PUT /clients/c/meeting {"phoneKey":"KK","phoneNonce":"NN"}""", last())
         assertTrue(server.answer("r", "AA"))
         assertEquals("""PUT /asks/r/answer {"answer":"AA"}""", last())
         assertTrue(server.disconnect("c"))

@@ -11,7 +11,7 @@ ECDH in the Keystore), targetSdk 36. The TypeScript in `src/features/vault` is t
 | `vault` | opening and checking the server's answer, saving, search, merge | no |
 | `signin` | PKCE, checking the answer and the ID token, refresh, loopback listener | no |
 | `pairing` | reading the code, connecting the phone | no |
-| `approval` | links and requests of computers, answers, history | no |
+| `approval` | meetings with and requests of computers, answers, history | no |
 | `push` | the subscription for notifications, the notification | yes |
 | `update` | looking for a newer release | no |
 | `device` | Keystore keys, sealed files, fingerprint, clipboard | yes |
@@ -78,11 +78,18 @@ revision it remembers.
 
 ### A computer
 
-[vault-approval design §3](../vault-approval/design.md). The link `https://secret.undeadliner.com/connect#v1.…` comes in through
-`ConnectLinkActivity`, a window of its own that is gone at once and is not in the list of recent applications: the system
-keeps the intent that has started a task, and with it the secret. The link waits in the memory of the process until the
-vault is open. The system checks the claim of the address with `/.well-known/assetlinks.json`; the `local` build is not named
-there, so tests name the package in the intent.
+[vault-approval design §3](../vault-approval/design.md). `approval/Meeting.kt` puts the phone's half, looks once a second and ends
+with a code or with the reason why there is none. The page keeps the row it has shown: a name, key or promise that is
+another one later gives no code.
+
+The phone's half is made when the owner first opens the request and kept in memory for as long as the process lives, also
+through the lock. Opened again, the request goes on with the same half. The row the owner saw first stays with it: who has seen the
+half could otherwise look for a promise that leads to a wanted code. The openings of
+each request are counted, and the count is written down before the half goes out, so a restart does not reset it. At the fourth
+opening the phone refuses the request by itself, unless the nonce for the very same half has come meanwhile. Coming back to
+the open page from another application is the same opening. The phone keeps the id and the key of every computer that was
+let in here, and marks all others, also one that has another key under a known id. The computer meets one half only, so a new one would
+kill the request each time the owner presses "back"; and the same half gives a server that lies no further guess.
 
 ## 4. Keys on the phone
 
@@ -103,6 +110,9 @@ application. A frozen one cannot wipe anything; the check on return comes before
 the clipboard: while hidden the application cannot read it, so after 30 seconds it is cleared even if something else has
 been copied since.
 
+The list of recent applications never gets a picture: `setRecentsScreenshotEnabled(false)`, and on Android 12, which does not
+know it, a secure window while the application is not in front. Screenshots are the owner's choice and allowed by default.
+
 Drafts and shown values are kept in memory only, never in the saved state of the window, and go away on lock.
 
 ## 6. Requests of computers
@@ -111,8 +121,13 @@ Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On
 
 - **Looking.** Every 5 seconds while the application is open and on the screen, and at once when a notification comes.
 - **A finger for every yes.** The prompt asks for an explicit confirmation and is a new one each time; the 15 seconds of the
-  device key do not count. It says who gets what, is asked before anything waits for the server, and goes away when its screen
-  does: with "back", with the link of another computer, with the lock. Refusing asks for nothing. An application that locks while it asks has no vault key left, so
+  device key do not count. One finger, not two: an unlock on the way to the requests leaves a pass (`app/UnlockPass.kt`) for the
+  first answer, under the conditions of AP-3.4. The notification starts the main window under a second name that is not
+  exported, so no other application can come in as the notification does. That unlock asks for an
+  explicit confirmation too, so a face that only happens to be in front of the phone does not leave one, and the press on
+  the button is needed in any case.
+  It says who gets what, is asked before anything waits for the server, and goes away when its screen
+  does: with "back", with the lock. Refusing asks for nothing. An application that locks while it asks has no vault key left, so
   nothing is sent.
 - **What is given** is loaded after the finger, so an old password is not given as the current one. If anything but the value
   is not what the owner saw, nothing is sent and the owner looks again.
@@ -125,8 +140,8 @@ Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On
   The ids of answered requests are kept for 26 hours, so that a server cannot bring one again.
 - **Notification.** UnifiedPush connector with the embedded FCM distributor: a Web Push subscription through Play services,
   no Firebase project and no Google library in the application. The subscription goes to the server under an id made on the
-  phone and is deleted when the phone is disconnected. The message has no content that matters; the application draws
-  "A computer is asking for access" itself. The library's receiver is not exported, and its service and window are left out.
+  phone and is deleted when the phone is disconnected. The message is one of two constant words, so that the application can
+  say "A computer asks for a password" or "A new computer wants to connect"; an unknown word is a request. The library's receiver is not exported, and its service and window are left out.
   Without Play services or without the server's key the settings say so, and looking while open remains.
 - **Newer version.** One public request to GitHub's list of releases at the start; the button opens the page of the release.
 
@@ -136,7 +151,7 @@ Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On
 | --- | --- | --- | --- |
 | `debug` | production | debug key | development |
 | `release` | production | the release key from the environment, otherwise unsigned | owners |
-| `local` | `127.0.0.1` | debug key | tests with `scripts/android/dev-vault.ts`; screenshots allowed |
+| `local` | `127.0.0.1` | debug key | tests with `scripts/android/dev-vault.ts` |
 
 `local` is the release build with other addresses, so the tests meet the shrunk code. A release is made by the tag
 `android-v<version>`; it is not marked as the latest one, because the console utility's download links point there.

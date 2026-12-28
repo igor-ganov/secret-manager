@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -35,6 +34,7 @@ import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.Page
+import com.undeadliner.secret.ui.RoundIcon
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.ui.entries.groupName
 import com.undeadliner.secret.ui.entries.iconOf
@@ -67,11 +67,11 @@ internal fun PickEntry(asked: String, entries: List<OpenedEntry>, onPick: (Strin
 @Composable
 private fun PickRow(entry: VaultEntry, onPick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onPick).heightIn(min = 64.dp).padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onPick).heightIn(min = ROW_HEIGHT).padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(iconOf(entry.kind), Modifier.size(24.dp))
+        RoundIcon(iconOf(entry.kind))
         Column {
             Text(shown(entry.name), style = MaterialTheme.typography.bodyLarge)
             listOf(entry.login.orEmpty(), entry.description, groupName(entry.group)).filter(String::isNotEmpty).take(2).joinToString(" · ") { shown(it) }.let {

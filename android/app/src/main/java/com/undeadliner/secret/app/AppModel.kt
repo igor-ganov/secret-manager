@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Approver
+import com.undeadliner.secret.approval.Confirming
+import com.undeadliner.secret.device.Cover
 import com.undeadliner.secret.device.DeviceKeystore
 import com.undeadliner.secret.pairing.ConnectOutcome
 import com.undeadliner.secret.pairing.ConnectedDevice
@@ -30,7 +32,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +44,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val POLL_MS = 2_000L
 private const val ASKS_POLL_MS = 5_000L
+
+/** The owner came for the requests: by the notification, or back to where the vault has locked. */
+enum class Call { None, Looking, Ready }
 
 /** What the application is doing now. The vault key lives here, from the fingerprint to the lock. */
 class AppModel(private val graph: Graph) : ViewModel() {
@@ -54,15 +61,16 @@ class AppModel(private val graph: Graph) : ViewModel() {
     private var locking: Job? = null
     private var attending: Job? = null
     private val requests = MutableStateFlow<RequestDesk?>(null)
-    private val wantsRequests = MutableStateFlow(false)
+    private val called = MutableStateFlow(Call.None)
+    private val pass = UnlockPass(SystemClock::elapsedRealtime)
+    private var isAtRequests = false
 
     val state: StateFlow<AppState> = current.asStateFlow()
 
     /** The requests of the open vault, `null` while it is locked. */
     val desk: StateFlow<RequestDesk?> = requests.asStateFlow()
 
-    /** The owner came by the notification and has not seen the requests yet. */
-    val isCalled: StateFlow<Boolean> = wantsRequests.asStateFlow()
+    val call: StateFlow<Call> = called.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -202,7 +210,15 @@ class AppModel(private val graph: Graph) : ViewModel() {
             return@ask
         }
         current.value = AppState.Locked(isBusy = true)
-        val session = attempt { if (graph.front.askOwner()) openKept() else null }
+        val isCalled = called.value != Call.None
+        val session = attempt {
+            if (graph.front.askOwner(isDeliberate = isCalled)) {
+                if (isCalled) pass.give()
+                openKept()
+            } else {
+                null
+            }
+        }
         when (session) {
             is Attempt.Failed -> current.value = AppState.Locked(notice = session.notice)
             is Attempt.Done -> if (session.value == null) current.value = AppState.Locked(notice = Notice.OwnerRefused) else sync().also { attend() }
@@ -225,14 +241,17 @@ class AppModel(private val graph: Graph) : ViewModel() {
 
     fun lock() {
         attending?.cancel()
+        if (isAtRequests && requests.value?.inbox?.value?.waiting?.isNotEmpty() == true) called.value = Call.Looking
         requests.value = null
         opened?.vaultKey?.wipe()
         opened = null
+        pass.drop()
         current.update { if (it is AppState.Open) AppState.Locked() else it }
     }
 
     fun hidden() {
         isVisible.value = false
+        pass.drop()
         clock.hidden()
         locking?.cancel()
         locking = viewModelScope.launch {
@@ -318,7 +337,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /** Looks for requests while the vault is open and on the screen; a notification makes it look at once. */
     private fun attend() {
         val session = opened ?: return
-        val desk = RequestDesk(graph, session, viewModelScope) { update(session, it) }
+        val desk = RequestDesk(graph, session, viewModelScope, ::confirm) { update(session, it) }
         requests.value = desk
         attending?.cancel()
         attending = viewModelScope.launch {
@@ -326,19 +345,30 @@ class AppModel(private val graph: Graph) : ViewModel() {
             launch { graph.updates.look() }
             while (true) {
                 isVisible.first { it }
+                val isCalled = called.value == Call.Looking
+                val hasNews = desk.load()
+                if (isCalled) called.compareAndSet(Call.Looking, Call.Ready)
                 /* What is asked for may be an entry that another device has added since. */
-                if (desk.load()) {
-                    sync()
-                }
-                withTimeoutOrNull(ASKS_POLL_MS) { graph.arrivals.first() }
+                if (hasNews) sync()
+                withTimeoutOrNull(ASKS_POLL_MS) { merge(graph.arrivals, called.filter { it == Call.Looking }).first() }
             }
         }
     }
 
-    /** `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it. */
-    suspend fun answer(work: suspend Approver.() -> AnswerOutcome): Notice? {
+    /** One finger, not two, for the first answer after an unlock on the way to it. */
+    private suspend fun confirm(what: Confirming, about: String): Boolean =
+        pass.spend(what) || graph.front.askOwner(what, about)
+
+    /**
+     * `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it.
+     * [isSeen]: the whole request was on the screen, and nothing over it. Only then may the unlock stand for the finger.
+     */
+    suspend fun answer(isSeen: Boolean = false, work: suspend Approver.() -> AnswerOutcome): Notice? {
+        if (graph.front.cover == Cover.Pressed) return Notice.Covered
+        if (!isSeen || graph.front.cover != Cover.None) pass.drop()
         val desk = requests.value ?: return Notice.NotYet
         return desk.act(work).also { notice ->
+            pass.drop()
             viewModelScope.launch {
                 if (notice == Notice.Changed || notice == Notice.Gone) sync()
                 desk.load()
@@ -350,12 +380,17 @@ class AppModel(private val graph: Graph) : ViewModel() {
     suspend fun removeDevice(device: StoredKey): Notice? = answer { removeKey(device.keyId, device.label) }.also { viewModelScope.launch { sync() } }
 
     fun callToRequests() {
-        wantsRequests.value = true
+        called.value = Call.Looking
     }
 
     fun requestsSeen() {
-        wantsRequests.value = false
+        called.value = Call.None
         graph.notice.clear()
+    }
+
+    /** A vault that locks here opens here again. */
+    fun atRequests(isThere: Boolean) {
+        isAtRequests = isThere
     }
 
     /* Leaving */

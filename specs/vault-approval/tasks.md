@@ -9,6 +9,7 @@ Every task starts with a failing test.
 - [x] 4. Console — AP-1, AP-2, AP-5 — `vault-approval.integration.test.ts`, `wait-for-owner.test.ts`
 - [x] 5. End to end with a scripted phone — `vault-approval.integration.test.ts`
 - [x] 5a. After the security review: connecting by a one-time secret, limits for each computer, replaced manifests, at most one
-  notification in 30 seconds — `vault/crypto/connecting.test.ts` and the tests above
+  notification in 30 seconds — replaced by 5b for the connecting; the tests above
+- [x] 5b. The code on both screens in place of the link — AP-1.1, AP-1.2 — `vault/crypto/connect-code.test.ts` and the tests above
 - [ ] 6. The phone application — AP-1.2, AP-1.4, AP-3 — its own branch
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5

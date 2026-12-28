@@ -159,23 +159,24 @@ and you confirm with your finger. Only the computer that asked can open the answ
 ```text
 > secret vault login
 > secret vault connect
-https://secret.undeadliner.com/connect#v1.…
-Open this link on the phone, or scan it with the application there. …
+Open the request of "ThinkPad X1" on the phone; then both show the same code. …
+Code: 123 456
+Confirm on the phone only if it shows the same code. …
 This computer is connected: it can ask, and the owner answers on the phone.
 ```
 
-In a terminal window the link is also shown as a QR code. The phone shows the name of the computer, and you confirm with your
-finger. There is nothing to compare: the link carries a secret that the server never gets, so nobody can put another
-computer in its place. An assistant may send you the link; do not give it to anybody else. It works once and for a day.
+The phone gets a notification. Open it, compare the six digits with those on the computer, and confirm with your finger.
+**If the codes differ, or the phone shows none, do not confirm**: somebody may stand in between. Run
+`secret vault connect --cancel` and start again: it also ends a connection that is made already. An assistant that connects a computer for you must tell you the code.
 
-**Confirm only a connection that you have just started yourself**, or that you have just asked for: whoever knows the link
-and has your sign-in could take the place of the computer unnoticed. Scanning the code inside the application is safest. If
-the link opens in a browser instead, do not confirm: run `secret vault connect --cancel` and start again.
-
-`connect` can be stopped and run again at any time, it goes on with the same link; `--no-wait` prints it and ends at once.
-If it says that somebody else tried to connect this computer, nothing was kept, but somebody has your sign-in or the server
-is not to be trusted: look at the connected computers on the phone. A computer whose name is in use already is refused;
-disconnect the old one first.
+- The computer has to be running `connect` while you confirm. If it does not answer, the phone says so.
+- The name on the phone is the model of the computer, or its host name; `--name <name>` gives another one. A name that a
+  connected computer has already is refused.
+- `connect` can be stopped and run again at any time, it goes on where it was. `--no-wait` does one step and ends with exit
+  code 4 while there is no answer.
+- A request ends after a day. If it was opened on the phone twice at the same moment, it is dropped, and the command says so.
+- If it says that the answer does not belong to the code, nothing was kept, but somebody has your sign-in or the server is
+  not to be trusted: look at the connected computers on the phone.
 
 ### Asking
 

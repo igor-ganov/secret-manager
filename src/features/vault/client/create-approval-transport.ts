@@ -4,9 +4,9 @@ import { createHttpCaller, type HttpCallerOptions } from './create-http-caller.t
 
 const TIMEOUT_MS = 60_000;
 
-const link = z.object({ vaultId: z.string(), wrapped: z.string() });
+const link = z.object({ vaultId: z.string(), phoneKey: z.string(), phoneNonce: z.string(), wrapped: z.string() });
 const clients = z.object({
-  clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), proof: z.string(), createdAt: z.number(), connectedAt: z.number() })),
+  clients: z.array(z.object({ clientId: z.string(), label: z.string(), connectedAt: z.number() })),
 });
 const askState = z.discriminatedUnion('state', [
   z.object({ state: z.literal('waiting') }),
@@ -26,6 +26,9 @@ export const createApprovalTransport = (options: HttpCallerOptions): ApprovalTra
     findLink: async (clientId) => {
       const response = await call('GET', pathOf('clients', clientId), [200, 404]);
       return response.status === 404 ? undefined : link.parse(await response.json());
+    },
+    reveal: async (clientId, nonce) => {
+      await call('PUT', `${pathOf('clients', clientId)}/nonce`, [204, 409], { nonce });
     },
     removeClient: async (clientId) => {
       await call('DELETE', pathOf('clients', clientId), [204, 404]);

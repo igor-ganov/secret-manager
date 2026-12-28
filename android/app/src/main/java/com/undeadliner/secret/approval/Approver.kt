@@ -1,14 +1,14 @@
 package com.undeadliner.secret.approval
 
 import com.undeadliner.secret.crypto.AskPlace
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.LinkWrapping
 import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.fromBase64url
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
-import com.undeadliner.secret.crypto.wrapLinkKey
+import com.undeadliner.secret.crypto.wrapMetLink
 import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
@@ -24,7 +24,7 @@ enum class Confirming { Grant, GrantNames, Save, Connect, Disconnect }
 /** What answering needs from the phone and the vault. */
 interface ApprovingPhone {
     /**
-     * A new fingerprint or screen lock every time, however short ago the last one was (AP-3.4). [about] is shown in the question:
+     * A new fingerprint or screen lock; only an unlock on the way to a request may stand for one of them (AP-3.4). [about] is shown in the question:
      * who gets what. It is asked in the coroutine of the screen, so leaving the screen takes the question away.
      */
     suspend fun confirm(what: Confirming, about: String): Boolean
@@ -40,7 +40,7 @@ interface ApprovingPhone {
     suspend fun forget(id: String)
 
     /** A computer the owner has let in on this phone. */
-    suspend fun rememberComputer(clientId: String)
+    suspend fun rememberComputer(computer: ConnectClaim)
 }
 
 sealed interface AnswerOutcome {
@@ -103,16 +103,16 @@ class Approver(
         is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable)) }
     }
 
-    /** The secret of its link goes into the wrapping, so the computer knows that the key comes from this phone. */
-    suspend fun connect(computer: ProvenComputer): AnswerOutcome = confirmed(Confirming.Connect, shown(computer.client.label)) {
-        val client = computer.client
+    /** Wrapped with the pair and the transcript of the meeting: it opens only for the computer that shows the same code. */
+    suspend fun connect(computer: MetComputer): AnswerOutcome = confirmed(Confirming.Connect, shown(computer.claim.label)) {
+        val client = computer.claim
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, client.clientId, client.label))
-        val wrapped = fromBase64url(client.publicKey)?.let { wrapLinkKey(LinkWrapping(vaultId, client.clientId, computer.secret), it, linkKey) }
+        val wrapped = fromBase64url(client.publicKey)?.let { wrapMetLink(computer.link, computer.own.pair, it, linkKey) }
         linkKey.wipe()
         when (wrapped) {
             null -> AnswerOutcome.BadKey
             else -> {
-                phone.rememberComputer(client.clientId)
+                phone.rememberComputer(client)
                 done(Answered(client.clientId, now(), client.label, Deed.Connect, isGranted = true)) { transport.link(client.clientId, toBase64url(wrapped)) }
             }
         }

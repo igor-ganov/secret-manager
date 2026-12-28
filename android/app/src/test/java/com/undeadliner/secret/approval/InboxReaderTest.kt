@@ -75,8 +75,11 @@ class InboxReaderTest {
     @Test
     fun `a computer this phone has not let in is told apart`() {
         val clients = listOf(computer.stored(), FakeComputer("client-2", "Stranger").stored())
-        val computers = reader.read(clients, emptyList(), emptySet(), confirmed = setOf("client-1")).computers
-        assertEquals(listOf("Office laptop" to true, "Stranger" to false), computers.map { it.label to it.isConfirmedHere })
+        fun seen(confirmed: String) = reader.read(clients, emptyList(), emptySet(), setOf(confirmed)).computers.map { it.label to it.isConfirmedHere }
+        assertEquals(listOf("Office laptop" to true, "Stranger" to false), seen(confirmationOf(clients[0].claim)))
+        assertEquals("kept by 0.2.0, without the key", listOf("Office laptop" to true, "Stranger" to false), seen("client-1"))
+        val exchanged = confirmationOf(clients[0].copy(publicKey = clients[1].publicKey).claim)
+        assertEquals("another key under the same id", listOf("Office laptop" to false, "Stranger" to false), seen(exchanged))
     }
 
     @Test

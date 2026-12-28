@@ -3,14 +3,16 @@ package com.undeadliner.secret.approval
 import com.undeadliner.secret.Vectors
 import com.undeadliner.secret.bytes
 import com.undeadliner.secret.crypto.AskPlace
-import com.undeadliner.secret.crypto.ConnectRequest
+import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.LinkPlace
-import com.undeadliner.secret.crypto.LinkWrapping
-import com.undeadliner.secret.crypto.connectProofOf
+import com.undeadliner.secret.crypto.MetLink
+import com.undeadliner.secret.crypto.commitOf
+import com.undeadliner.secret.crypto.connectCodeOf
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
-import com.undeadliner.secret.crypto.wrapLinkKey
+import com.undeadliner.secret.crypto.transcriptOf
+import com.undeadliner.secret.crypto.wrapMetLink
 import com.undeadliner.secret.list
 import com.undeadliner.secret.part
 import com.undeadliner.secret.text
@@ -35,11 +37,17 @@ fun sealedApproval(): JsonObject {
         }
         JsonObject(message.jsonObject + ("answers" to JsonArray(answers)))
     }
-    val at = LinkWrapping(Vectors.vaultId, place.clientId, vectors.bytes("connectSecret"))
+    val claim = ConnectClaim(place.clientId, place.label, vectors.text("publicKey"))
+    val own = PhoneMeeting(StoredClient(place.clientId, place.label, claim.publicKey, 0, 0))
+    val transcript = transcriptOf(Vectors.vaultId, claim, own.phoneKey, own.phoneNonce, vectors.text("nonce"))
     val made = mapOf(
         "linkKey" to toBase64url(linkKey.use(ByteArray::copyOf)),
-        "proof" to toBase64url(connectProofOf(vectors.bytes("connectSecret"), ConnectRequest(place.clientId, place.label, vectors.text("publicKey")))),
-        "wrappedLink" to toBase64url(checkNotNull(wrapLinkKey(at, vectors.bytes("publicKey"), linkKey))),
+        "commit" to commitOf(claim, vectors.text("nonce")),
+        "phoneKey" to own.phoneKey,
+        "phoneNonce" to own.phoneNonce,
+        "transcript" to toBase64url(transcript),
+        "code" to connectCodeOf(transcript),
+        "wrappedLink" to toBase64url(checkNotNull(wrapMetLink(MetLink(Vectors.vaultId, place.clientId, transcript), own.pair, vectors.bytes("publicKey"), linkKey))),
     )
     return JsonObject(vectors + made.mapValues { JsonPrimitive(it.value) } + ("messages" to JsonArray(messages)))
 }

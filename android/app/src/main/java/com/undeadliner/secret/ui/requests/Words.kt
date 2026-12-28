@@ -1,46 +1,97 @@
 package com.undeadliner.secret.ui.requests
 
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.Action
+import com.undeadliner.secret.approval.AgoUnit
 import com.undeadliner.secret.approval.Answered
 import com.undeadliner.secret.approval.Deed
 import com.undeadliner.secret.approval.Field
 import com.undeadliner.secret.approval.Waiting
+import com.undeadliner.secret.approval.agoOf
+import com.undeadliner.secret.approval.areAllPasswords
+import com.undeadliner.secret.approval.exactMatch
 import com.undeadliner.secret.approval.shown
+import com.undeadliner.secret.vault.OpenedEntry
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 @Composable
 fun timeOf(at: Long): String = remember(at, LocalConfiguration.current) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at)) }
 
-/** One line that tells the requests of a list apart. */
+private const val TICK_MS = 20_000L
+
+/** "3 minutes ago", in the words of the phone; it goes on while the page is open. */
 @Composable
-fun subjectOf(waiting: Waiting): String = when (waiting) {
-    is Waiting.NewComputer -> stringResource(R.string.wants_connect)
-    is Waiting.Unreadable -> stringResource(R.string.wants_unreadable)
-    is Waiting.Question -> when (val action = waiting.ask.action) {
-        is Action.Read -> action.names.joinToString { shown(it) }
-        Action.ListNames -> stringResource(R.string.wants_list)
-        is Action.Save -> stringResource(R.string.wants_save, shown(action.entry.name))
-        is Action.SaveUnfit -> stringResource(R.string.wants_save, shown(action.name))
+fun agoText(at: Long): String {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(TICK_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    val locale = LocalConfiguration.current.locales[0]
+    val ago = agoOf(at, now) ?: return timeOf(at)
+    val words = remember(locale) { RelativeDateTimeFormatter.getInstance(locale) }
+    return if (ago.count == 0) stringResource(R.string.just_now) else words.format(ago.count.toDouble(), Direction.LAST, unitOf(ago.unit))
+}
+
+private fun unitOf(unit: AgoUnit): RelativeUnit = when (unit) {
+    AgoUnit.Minutes -> RelativeUnit.MINUTES
+    AgoUnit.Hours -> RelativeUnit.HOURS
+    AgoUnit.Days -> RelativeUnit.DAYS
+}
+
+/** The question in one sentence. */
+@Composable
+fun headlineOf(waiting: Waiting, entries: List<OpenedEntry>): String {
+    val who = shown(waiting.label)
+    return when (waiting) {
+        is Waiting.NewComputer -> stringResource(R.string.asks_connect, who)
+        is Waiting.Unreadable -> stringResource(R.string.asks_unreadable, who)
+        is Waiting.Question -> when (val action = waiting.ask.action) {
+            is Action.Read -> pluralStringResource(if (areAllPasswords(action.names, entries)) R.plurals.asks_passwords else R.plurals.asks_entries, action.names.size, who, action.names.size)
+            Action.ListNames -> stringResource(R.string.asks_names, who)
+            is Action.Save -> stringResource(if (exactMatch(action.entry.name, entries) == null) R.string.asks_save else R.string.asks_change, who, shown(action.entry.name))
+            is Action.SaveUnfit -> stringResource(R.string.asks_save, who, shown(action.name))
+        }
     }
 }
+
+/** What the badge on the computer says. */
+@DrawableRes
+fun badgeOf(waiting: Waiting, entries: List<OpenedEntry>): Int = when (waiting) {
+    is Waiting.NewComputer -> R.drawable.ic_add
+    is Waiting.Unreadable -> R.drawable.ic_warning
+    is Waiting.Question -> when (val action = waiting.ask.action) {
+        is Action.Read -> R.drawable.ic_key
+        Action.ListNames -> R.drawable.ic_visible
+        is Action.Save -> if (exactMatch(action.entry.name, entries) == null) R.drawable.ic_add else R.drawable.ic_edit
+        is Action.SaveUnfit -> R.drawable.ic_warning
+    }
+}
+
+/** It can only be refused. */
+fun isUnfit(waiting: Waiting): Boolean = waiting is Waiting.Unreadable || (waiting as? Waiting.Question)?.ask?.action is Action.SaveUnfit
 
 @Composable
 fun outcomeOf(answered: Answered): String {

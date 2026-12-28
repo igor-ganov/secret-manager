@@ -1,6 +1,6 @@
 # Vault for Android — requirements
 
-Status: version 0.2. Details V-7.1, V-7.2 and V-7.4 of [the vault](../vault/requirements.md); everything V-2 and V-3 ask
+Status: version 0.2.1. Details V-7.1, V-7.2 and V-7.4 of [the vault](../vault/requirements.md); everything V-2 and V-3 ask
 of a client holds here too. What computers ask the phone for: [a computer asks](../vault-approval/requirements.md), AP-1 and AP-3.
 
 ## User stories
@@ -42,7 +42,8 @@ of a client holds here too. What computers ask the phone for: [a computer asks](
   the fingerprint or the screen lock.
 - **VA-3.2** WHEN the application has been in the background for the chosen time (one minute unless changed) THE application
   SHALL lock and wipe the vault key.
-- **VA-3.3** THE application SHALL block screenshots in every window and SHALL take no part in backups.
+- **VA-3.3** THE application SHALL hide itself in the list of recent applications and SHALL take no part in backups. It SHALL
+  block screenshots in every window only when the owner turns that on in the settings.
 
 ## VA-4 Entries (V-7.2, V-3)
 
@@ -71,23 +72,27 @@ of a client holds here too. What computers ask the phone for: [a computer asks](
 
 ## VA-7 Requests of computers (AP-1, AP-3)
 
-- **VA-7.1** THE application SHALL connect a computer only by the link on its screen: opened, scanned or pasted. A computer
-  that waits without its link SHALL be news, with nothing to press.
-- **VA-7.2** THE secret of that link SHALL stay in memory only, SHALL survive the lock and the sign-in, and SHALL never be in
-  a log, a saved state or the list of recent applications.
+- **VA-7.1** A press on the notification SHALL lead, after the unlock, to the request itself; when several wait, to the list
+  with the newest first. Everything in the list SHALL open with one press and be answered there.
+- **VA-7.2** THE application SHALL connect a computer from its request alone: it shows a code of six digits that the screen of
+  the computer shows too, and nothing is scanned, opened or pasted. Without a code there SHALL be nothing to confirm.
 - **VA-7.3** Texts from a computer SHALL be shown without line ends, invisible characters and marks of direction, on every
   screen. A request with something this version cannot show SHALL say so and can only be refused.
 - **VA-7.4** THE application SHALL ask for the permission for notifications where the requests are, and SHALL say in the
   settings when notifications do not work and why. Without them it looks for requests while it is open.
 
-- **VA-7.5** THE application SHALL say before the confirmation of a computer that only a connection the owner has just started
-  is to be confirmed, and SHALL mark in the list every connected computer that was not confirmed on this phone.
+- **VA-7.5** THE application SHALL say before the confirmation of a computer that it is to be connected only if the computer
+  shows the same code, and SHALL mark in the settings and on its requests every computer that was not confirmed on this phone.
+- **VA-7.6** The page of a request SHALL show, in this order: the computer and what it asks for as one sentence, the program and
+  the time, the reason as the computer's own words, the entries or the change as the vault shows entries, and one button for
+  yes. After the answer it SHALL show for a moment what was decided.
+- **VA-7.7** Moving parts SHALL stand still when animations are turned off in the phone.
 
 ## VA-8 Newer version
 
 - **VA-8.1** WHEN a newer release `android-v*` exists THE application SHALL say so and open its page in the browser. It SHALL
   not download or install anything, and a failed look SHALL say nothing.
 
-## Not in version 0.2
+## Not in version 0.2.1
 
 Autofill service (V-7.3), passkeys (V-8.1), a company vault (V-9).

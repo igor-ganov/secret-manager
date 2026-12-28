@@ -48,14 +48,14 @@ export const createWorkerVault = (
   const createApi = async () => {
     const key = await importVapidKey(VAPID_PRIVATE_KEY);
     const notifier = key === undefined ? SILENT : createPushNotifier({ store: push, key, subject, fetch: send, now });
-    const more = createApprovalRoutes({ store: approvals, push, pushKey: key?.publicKey, notifier });
+    const more = createApprovalRoutes({ store: approvals, push, pushKey: key?.publicKey, notifier, now });
     return { handle: createVaultApi({ store, access, more }), notifier };
   };
 
   /* The computer that asked may have stopped waiting, so nobody else would do it. */
   const tellLate = async (): Promise<void> => {
     const { notifier } = await (api ??= createApi());
-    await Promise.all((await approvals.vaultsWithOpenAsks()).map(notifier.tellLate));
+    await Promise.all((await approvals.vaultsWithOpenAsks()).map((vaultId) => notifier.tellLate(vaultId, async () => 'ask')));
   };
 
   return {

@@ -8,12 +8,16 @@ import { createSeenRevision } from '../../features/vault/client/seen-revision.ts
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { openAsk, sealAnswer } from '../../features/vault/crypto/approval-sealing.ts';
 import { createVaultKey } from '../../features/vault/crypto/create-vault-key.ts';
-import { parseConnectLink } from '../../features/vault/crypto/connect-link.ts';
-import { isConnectProof } from '../../features/vault/crypto/connect-proof.ts';
+import { commitTo, CONNECT_NONCE_BYTES, connectCodeOf, shownCode, transcriptOf } from '../../features/vault/crypto/connect-code.ts';
+import { createDeviceKeyPair, exportDevicePublicKey } from '../../features/vault/crypto/device-wrapping.ts';
 import { deriveLinkKey } from '../../features/vault/crypto/link-key.ts';
-import { wrapLinkKey } from '../../features/vault/crypto/link-wrapping.ts';
+import { wrapMetLink } from '../../features/vault/crypto/met-link.ts';
 
-const clients = z.object({ clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), proof: z.string(), connectedAt: z.number() })) });
+const client = z.object({
+  clientId: z.string(), label: z.string(), publicKey: z.string(), commit: z.string(), phoneKey: z.string(), phoneNonce: z.string(), nonce: z.string(),
+  createdAt: z.number(), seenAt: z.number(), connectedAt: z.number(),
+});
+const clients = z.object({ now: z.number(), clients: z.array(client) });
 const asks = z.object({ asks: z.array(z.object({ requestId: z.string(), clientId: z.string(), ask: z.string() })) });
 
 export type OpenRequest = { readonly requestId: string; readonly clientId: string; readonly sealed: string; readonly ask: Ask };
@@ -21,7 +25,7 @@ export type OpenRequest = { readonly requestId: string; readonly clientId: strin
 type Options = { readonly url: string; readonly accessToken: () => Promise<string> };
 
 /* The owner's phone for tests: the vault key and the same HTTP API, without a
-   screen. Every call of `confirm` and `answer…` stands for a finger. */
+   screen. Every call of `connectStep`, `confirm` and `answer…` stands for a finger. */
 export const createScriptedPhone = async ({ url, accessToken }: Options) => {
   const vaultKey = await createVaultKey();
   const rawKey = new Uint8Array(await crypto.subtle.exportKey('raw', vaultKey));
@@ -87,6 +91,41 @@ export const createScriptedPhone = async ({ url, accessToken }: Options) => {
     }
   };
 
+  /* What the owner sees is the row as it was when the request was opened. */
+  const openComputer = async (clientId: string) => {
+    const pair = await createDeviceKeyPair();
+    const meeting = { phoneKey: toBase64url(await exportDevicePublicKey(pair)), phoneNonce: randomBase64url(CONNECT_NONCE_BYTES) };
+    const { label, publicKey, commit } = (await listClients()).find((one) => one.clientId === clientId) ?? { label: '', publicKey: '', commit: '' };
+    const { status } = await call('PUT', `/clients/${clientId}/meeting`, [204, 409], meeting);
+    const claim = { clientId, label, publicKey };
+    const agreed = async () => {
+      const nonce = (await listClients()).find((one) => one.clientId === clientId)?.nonce ?? '';
+      if (nonce === '') {
+        return undefined;
+      }
+      return (await commitTo(claim, nonce)) === commit ? transcriptOf({ vaultId, ...claim, ...meeting, nonce }) : 'wrong';
+    };
+    return {
+      state: status === 204 ? ('met' as const) : ('too late' as const),
+      meeting,
+      code: async (): Promise<string | undefined> => {
+        const transcript = await agreed();
+        return typeof transcript === 'object' ? shownCode(connectCodeOf(transcript)) : transcript;
+      },
+      confirm: async (): Promise<'connected' | 'too late' | 'no code'> => {
+        const transcript = await agreed();
+        if (typeof transcript !== 'object') {
+          return 'no code';
+        }
+        const linkKey = await deriveLinkKey(rawKey, { vaultId, clientId, label });
+        const wrapped = await wrapMetLink({ vaultId, clientId, transcript }, pair, fromBase64url(publicKey), linkKey);
+        const put = await call('PUT', `/clients/${clientId}/link`, [204, 409], { wrapped: toBase64url(wrapped ?? new Uint8Array()) });
+        return put.status === 204 ? 'connected' : 'too late';
+      },
+    };
+  };
+  let screen: ({ readonly clientId: string } & Awaited<ReturnType<typeof openComputer>>) | undefined;
+
   return {
     vaultId,
     rawKey,
@@ -105,25 +144,20 @@ export const createScriptedPhone = async ({ url, accessToken }: Options) => {
 
     waitingComputers: async () => (await listClients()).filter(({ connectedAt }) => connectedAt === 0),
 
-    /* `link`: what the computer shows, opened on the phone. */
-    confirm: async (link: string): Promise<'connected' | 'no link' | 'refused' | 'gone'> => {
-      const shown = parseConnectLink(link);
-      if (shown === undefined) {
-        return 'no link';
+    openComputer,
+
+    /* The screen of one request: opens it, looks for the code, and confirms when `isSame` says so. One step for each call. */
+    connectStep: async (isSame: (code: string) => boolean): Promise<string> => {
+      const [first] = (await listClients()).filter(({ connectedAt }) => connectedAt === 0);
+      if (first === undefined) {
+        return 'nobody waits';
       }
-      const { clientId, secret } = shown;
-      const client = (await listClients()).find((one) => one.clientId === clientId);
-      if (client === undefined) {
-        return 'gone';
+      if (screen?.clientId !== first.clientId) {
+        screen = { clientId: first.clientId, ...(await openComputer(first.clientId)) };
+        return screen.state;
       }
-      const { label, publicKey, proof } = client;
-      if (!(await isConnectProof(secret, { clientId, label, publicKey }, proof))) {
-        return 'refused';
-      }
-      const linkKey = await deriveLinkKey(rawKey, { vaultId, clientId, label });
-      const wrapped = await wrapLinkKey({ vaultId, clientId, connectSecret: secret }, fromBase64url(publicKey), linkKey);
-      const { status } = await call('PUT', `/clients/${clientId}/link`, [204, 409], { wrapped: toBase64url(wrapped ?? new Uint8Array()) });
-      return status === 204 ? 'connected' : 'gone';
+      const code = await screen.code();
+      return code !== undefined && code !== 'wrong' && isSame(code) ? screen.confirm() : (code ?? 'no code yet');
     },
 
     disconnect: async (clientId: string) => void (await call('DELETE', `/clients/${clientId}`, [204])),

@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +41,6 @@ private data class Removal(val id: String, val label: String, @param:StringRes v
 fun DevicesSection(
     computers: List<Computer>,
     devices: List<StoredKey>,
-    onAdd: () -> Unit,
     onDisconnect: suspend (Computer) -> Notice?,
     onRemove: suspend (StoredKey) -> Notice?,
 ) {
@@ -62,10 +59,6 @@ fun DevicesSection(
             asked = Removal(computer.clientId, shown(computer.label), R.string.remove_computer_text) { onDisconnect(computer) }
         }
         NoticeBanner(failed?.takeIf { it.first == computer.clientId }?.second)
-    }
-    FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Glyph(R.drawable.ic_scan, Modifier.padding(end = 8.dp).size(20.dp))
-        Text(stringResource(R.string.computer_add))
     }
     Section(R.string.devices)
     Text(stringResource(if (devices.isEmpty()) R.string.devices_none else R.string.devices_text))

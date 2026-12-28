@@ -107,12 +107,12 @@
     <string name="settings">Settings</string>
     <string name="lock_after">Lock after leaving the application</string>
     <plurals name="seconds">
-        <item quantity="one">%d second</item>
-        <item quantity="other">%d seconds</item>
+        <item quantity="one">%d\u00a0second</item>
+        <item quantity="other">%d\u00a0seconds</item>
     </plurals>
     <plurals name="minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
+        <item quantity="one">%d\u00a0minute</item>
+        <item quantity="other">%d\u00a0minutes</item>
     </plurals>
     <string name="disconnect">Disconnect this phone</string>
     <string name="disconnect_title">Disconnect this phone?</string>
@@ -150,8 +150,7 @@
     <string name="notice_not_saved">Not saved.</string>
 
     <string name="channel_requests">Requests of computers</string>
-    <string name="push_title">A computer is asking for access</string>
-    <string name="push_text">Open the vault to see the request.</string>
+    <string name="push_text">Touch to answer.</string>
     <string name="confirm_grant">Give the entries to the computer</string>
     <string name="confirm_save">Save the entry from the computer</string>
     <string name="confirm_connect">Connect the computer</string>
@@ -163,20 +162,12 @@
     <string name="requests_none_text">When a computer asks for a password, the request appears here.</string>
     <string name="history">Answered</string>
     <string name="wants_connect">New computer</string>
-    <string name="wants_list">Names of all entries</string>
     <string name="wants_save">Save “%1$s”</string>
-    <string name="wants_unreadable">Request that does not open</string>
-    <string name="field_computer">Computer</string>
-    <string name="field_program">Program (the computer says)</string>
-    <string name="field_reason">Why (the computer says)</string>
-    <string name="field_time">Asked</string>
-    <string name="request_read_title">Asked entries</string>
-    <string name="request_no_match">No entry has exactly this name.</string>
+    <string name="request_no_match">No entry is named “%1$s”.</string>
     <string name="request_choose">Choose an entry</string>
     <string name="request_choose_other">Choose another one</string>
     <string name="requests_one">Request</string>
     <string name="request_asked_name">The computer asks for</string>
-    <string name="request_list_text">The computer will see the name, group and description of every entry. It will not see any value.</string>
     <string name="request_unreadable_text">It is damaged or older than a day, the clock of the phone or the computer is wrong, or the server has changed the name of the computer. It can only be refused.</string>
     <string name="request_new_entry">A new entry will be added.</string>
     <string name="request_replaces">An existing entry will be changed. What is not listed here stays.</string>
@@ -189,7 +180,6 @@
     <string name="allow_save">Allow saving</string>
     <string name="refuse">Refuse</string>
     <string name="answering">Sending the answer</string>
-    <string name="computer_may">It will be able to ask. Every password it asks for still waits for your finger.</string>
     <string name="connect_computer">Connect</string>
     <string name="answered_given">Given: %1$s</string>
     <string name="answered_refused">Not given: %1$s</string>
@@ -224,38 +214,68 @@
     <string name="notice_request_ended">This request is no longer open.</string>
     <string name="notice_bad_computer_key">The key of this computer is damaged. Refuse, and connect it again.</string>
     <plurals name="banner_requests">
-        <item quantity="one">%d request waits for you</item>
-        <item quantity="other">%d requests wait for you</item>
+        <item quantity="one">%d\u00a0request waits for you</item>
+        <item quantity="other">%d\u00a0requests wait for you</item>
     </plurals>
     <plurals name="wants_entries">
-        <item quantity="one">%d entry</item>
-        <item quantity="other">%d entries</item>
+        <item quantity="one">%d\u00a0entry</item>
+        <item quantity="other">%d\u00a0entries</item>
     </plurals>
 
-    <string name="computer_waits">It waits to be connected. Open the link on its screen, or scan the code there: Settings, Connect a computer.</string>
-    <string name="computer_add">Connect a computer</string>
-    <string name="computer_checking">Checking the computer</string>
-    <string name="link_title">Link from the computer</string>
-    <string name="link_hint">The whole line under the QR code. It starts with https://</string>
-    <string name="link_field">Link</string>
-    <string name="link_waits">As soon as the vault opens here, the connection of the computer goes on.</string>
     <string name="request_unknown">The computer wants to save fields that this version cannot show: %1$s. It can only be refused. Update the application, or save without them.</string>
-    <string name="notice_not_a_link">This is not a link from “secret vault connect”.</string>
-    <string name="notice_not_proven">Refused: the name or the key of this computer was changed on the way. Do not connect it. Start again on the computer, and if this repeats, do not use the server.</string>
     <string name="notice_name_in_use">Another connected computer has this name already. Disconnect that one in the settings, or connect this one under another name.</string>
     <string name="notice_too_many_computers">Too many computers are connected. Disconnect one in the settings, then open the link again.</string>
     <string name="notice_no_room">The server has no room for this answer now. The request stays open: try again later, or give fewer entries.</string>
-    <string name="computer_only_yours">Confirm only a connection you have just started yourself.</string>
     <string name="computer_not_here">Not confirmed on this phone</string>
     <string name="confirm_grant_names">Give the names of all entries</string>
     <string name="request_will_give">Will give: %1$s</string>
-    <string name="request_nothing_chosen">Nothing is chosen.</string>
+    <string name="request_nothing_chosen">Nothing chosen</string>
     <string name="request_asked_for">Asked for: “%1$s”</string>
     <string name="request_will_replace">Replaces the value of “%1$s”</string>
-    <string name="allow_replace">Replace</string>
+    <string name="allow_replace">Replace the value</string>
     <string name="request_similar">The vault already has a similar name: %1$s. It will not be changed.</string>
     <string name="request_unfit">The entry has no value, or its name has invisible characters or extra spaces. It can only be refused.</string>
     <string name="answered_unsure">The connection broke: it is not known whether the computer got it.</string>
     <string name="notice_changed">An entry was changed on another device meanwhile. Nothing was sent. Look at the request again.</string>
     <string name="notice_not_yet">The vault is still loading. Try again in a moment.</string>
+
+    <string name="asks_connect">%1$s wants to connect</string>
+    <string name="asks_unreadable">%1$s sent a request that does not open</string>
+    <string name="asks_names">%1$s asks for the names of your entries</string>
+    <string name="asks_save">%1$s asks to save “%2$s”</string>
+    <string name="asks_change">%1$s asks to change “%2$s”</string>
+    <string name="just_now">just now</string>
+    <string name="show_exact_time">Show the exact time</string>
+    <string name="spoken_time">Asked: %1$s</string>
+    <string name="spoken_program">Program, as the computer says: %1$s</string>
+    <string name="computer_says">%1$s says: %2$s</string>
+    <string name="quoted">“%1$s”</string>
+    <string name="names_seen">The computer will see the name, group and description of each.</string>
+    <string name="names_no_values">It will not see any value.</string>
+    <string name="allow_all">Allow %1$d</string>
+    <string name="answer_allowed">Allowed</string>
+    <string name="answer_saved">Saved</string>
+    <plurals name="asks_passwords">
+        <item quantity="one">%1$s asks for %2$d\u00a0password</item>
+        <item quantity="other">%1$s asks for %2$d\u00a0passwords</item>
+    </plurals>
+    <plurals name="asks_entries">
+        <item quantity="one">%1$s asks for %2$d\u00a0entry</item>
+        <item quantity="other">%1$s asks for %2$d\u00a0entries</item>
+    </plurals>
+    <string name="block_screenshots">Block screenshots</string>
+    <string name="block_screenshots_text">The list of recent applications hides the vault in any case.</string>
+    <string name="requests_looking">Looking for requests</string>
+    <string name="push_request">A computer asks for a password</string>
+    <string name="push_computer">A new computer wants to connect</string>
+    <string name="computer_waits">Compare the code and connect it.</string>
+    <string name="code_coming">Waiting for the code of the computer</string>
+    <string name="code_away">The computer is not answering now. The code appears here as soon as it is back.</string>
+    <string name="code_broken">Somebody has changed this request on the way. Do not connect: refuse, and start again on the computer.</string>
+    <string name="code_taken">This request was already opened on another phone, or before the application was started anew. Refuse it, and start again on the computer.</string>
+    <string name="code_gone">The computer does not wait any more. Start again on it.</string>
+    <string name="computer_only_same">Connect only if the computer shows the same code.</string>
+    <string name="code_silent">The computer has not answered three times, so the phone has refused the request. Start again on the computer.</string>
+    <string name="notice_covered">Another window lies over this one. Close it and press again.</string>
+    <string name="code_same">Does the computer show the same code?</string>
 </resources>

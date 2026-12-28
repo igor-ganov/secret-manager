@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,8 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.undeadliner.secret.BuildConfig
@@ -55,6 +55,21 @@ private fun LockChoice(seconds: Int, isChosen: Boolean, onChoose: () -> Unit) {
     }
 }
 
+@Composable
+private fun ScreenshotSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.block_screenshots), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.block_screenshots_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = isOn, onCheckedChange = null)
+    }
+}
+
 /** The way to the requests and their history when nothing waits. */
 @Composable
 private fun RequestsRow(waiting: Int, onOpen: () -> Unit) {
@@ -75,6 +90,7 @@ fun SettingsScreen(
     devices: @Composable () -> Unit,
 ) {
     val lockAfter by settings.lockAfterSeconds.collectAsStateWithLifecycle()
+    val blocksScreenshots by settings.blocksScreenshots.collectAsStateWithLifecycle()
     var isLeaving by remember { mutableStateOf(false) }
     Page(stringResource(R.string.settings), onBack) { inner ->
         ScrollingColumn(inner) {
@@ -84,6 +100,7 @@ fun SettingsScreen(
             Column(Modifier.selectableGroup()) {
                 AppSettings.LOCK_CHOICES.forEach { LockChoice(it, it == lockAfter) { settings.lockAfter(it) } }
             }
+            ScreenshotSwitch(blocksScreenshots, settings::blockScreenshots)
             devices()
             HorizontalDivider()
             OutlinedButton(onClick = { isLeaving = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

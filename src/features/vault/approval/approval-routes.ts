@@ -1,14 +1,17 @@
 import { errorResponse, jsonResponse, noContent, notFound } from '../../http-api/json-response.ts';
 import { VAULT_API_PATH, withBody, type VaultRoute } from '../api/vault-route.ts';
 import type { PushStore } from '../push/push-store.ts';
-import { answerRequest, askRequest, connectRequest, linkRequest, pushRequest } from './approval-requests.ts';
+import { answerRequest, askRequest, connectRequest, linkRequest, meetingRequest, nonceRequest, pushRequest } from './approval-requests.ts';
 import type { ApprovalStore } from './approval-store.ts';
+
+/* The whole of what a notification says. */
+export type News = 'ask' | 'connect';
 
 /* "There is something to answer", and nothing else. Never fails. */
 export type OwnerNotifier = {
-  readonly tell: (vaultId: string) => Promise<void>;
+  readonly tell: (vaultId: string, news: News) => Promise<void>;
   /* Only if a notification was held back, because another one had just been sent. */
-  readonly tellLate: (vaultId: string) => Promise<void>;
+  readonly tellLate: (vaultId: string, newsOf: () => Promise<News>) => Promise<void>;
 };
 
 type Dependencies = {
@@ -17,16 +20,18 @@ type Dependencies = {
   /* The server's public key for notifications; absent when there are none. */
   readonly pushKey?: string | undefined;
   readonly notifier: OwnerNotifier;
+  readonly now: () => number;
 };
 
 const FULL = 'Too many are waiting already. Answer or withdraw some first.';
 const NAME_USED = 'A connected computer has this name already.';
 const ID_USED = 'This id was used already.';
+const TOO_LATE = 'This computer does not wait for this now.';
 const NO_CLIENT = 'There is no such computer.';
 
 /* Everything here is reached with the sign-in alone, so nothing here answers
    for the owner: a link and an answer are only taken from the phone, sealed. */
-export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Dependencies): readonly VaultRoute[] => {
+export const createApprovalRoutes = ({ store, push, pushKey, notifier, now }: Dependencies): readonly VaultRoute[] => {
   const clients = `${VAULT_API_PATH}/clients`;
   const asks = `${VAULT_API_PATH}/asks`;
   const addresses = `${VAULT_API_PATH}/push`;
@@ -39,7 +44,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Depende
           const outcome = await store.addClient(vaultId, client);
           switch (outcome) {
             case 'ok':
-              background(notifier.tell(vaultId));
+              background(notifier.tell(vaultId, 'connect'));
               return jsonResponse({ vaultId }, 201);
             case 'taken':
               return errorResponse(409, ID_USED);
@@ -53,18 +58,34 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Depende
     {
       method: 'GET',
       pattern: clients,
-      handle: async ({ vaultId }) => jsonResponse({ clients: await store.listClients(vaultId) }),
+      handle: async ({ vaultId }) => jsonResponse({ now: now(), clients: await store.listClients(vaultId) }),
     },
     {
       method: 'GET',
       pattern: `${clients}/:clientId`,
       handle: async ({ vaultId }, _request, params, background) => {
-        const wrapped = await store.findLink(vaultId, params['clientId'] ?? '');
-        if (wrapped === '') {
-          background(notifier.tellLate(vaultId));
+        const state = await store.lookForLink(vaultId, params['clientId'] ?? '');
+        if (state?.phoneKey === '') {
+          background(notifier.tellLate(vaultId, async () => ((await store.hasOpenAsks(vaultId)) ? 'ask' : 'connect')));
         }
-        return wrapped === undefined ? notFound(NO_CLIENT) : jsonResponse({ vaultId, wrapped });
+        return state === undefined ? notFound(NO_CLIENT) : jsonResponse({ vaultId, ...state });
       },
+    },
+    {
+      method: 'PUT',
+      pattern: `${clients}/:clientId/meeting`,
+      handle: ({ vaultId }, request, params) =>
+        withBody(request, meetingRequest, async (meeting) =>
+          (await store.meet(vaultId, params['clientId'] ?? '', meeting)) ? noContent() : errorResponse(409, TOO_LATE),
+        ),
+    },
+    {
+      method: 'PUT',
+      pattern: `${clients}/:clientId/nonce`,
+      handle: ({ vaultId }, request, params) =>
+        withBody(request, nonceRequest, async ({ nonce }) =>
+          (await store.reveal(vaultId, params['clientId'] ?? '', nonce)) ? noContent() : errorResponse(409, TOO_LATE),
+        ),
     },
     {
       method: 'PUT',
@@ -75,7 +96,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Depende
             case 'ok':
               return noContent();
             case 'not-waiting':
-              return errorResponse(409, 'This computer does not wait any more.');
+              return errorResponse(409, TOO_LATE);
             case 'named':
               return errorResponse(422, NAME_USED);
             case 'full':
@@ -96,7 +117,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Depende
         withBody(request, askRequest, async (ask) => {
           switch (await store.addAsk(vaultId, ask)) {
             case 'ok':
-              background(notifier.tell(vaultId));
+              background(notifier.tell(vaultId, 'ask'));
               return noContent();
             case 'not-connected':
               return notFound('This computer is not connected.');
@@ -118,7 +139,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier }: Depende
       handle: async ({ vaultId }, _request, params, background) => {
         const state = await store.findAsk(vaultId, params['requestId'] ?? '');
         if (state?.state === 'waiting') {
-          background(notifier.tellLate(vaultId));
+          background(notifier.tellLate(vaultId, async () => 'ask'));
         }
         return state === undefined ? notFound('There is no such request.') : jsonResponse(state);
       },
