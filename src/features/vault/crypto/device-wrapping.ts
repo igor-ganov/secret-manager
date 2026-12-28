@@ -42,6 +42,17 @@ const agree = async (privateKey: CryptoKey, theirs: CryptoKey, sender: Bytes, re
   return new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from([...shared, ...sender, ...receiver])));
 };
 
+/* `undefined` when the other side's bytes are no key. */
+export const agreeAsSender = async (mine: CryptoKeyPair, receiver: Bytes): Promise<Bytes | undefined> => {
+  const theirs = await importPublicKey(receiver);
+  return theirs && agree(mine.privateKey, theirs, await exportDevicePublicKey(mine), receiver);
+};
+
+export const agreeAsReceiver = async (mine: CryptoKeyPair, sender: Bytes): Promise<Bytes | undefined> => {
+  const theirs = await importPublicKey(sender);
+  return theirs && agree(mine.privateKey, theirs, sender, await exportDevicePublicKey(mine));
+};
+
 /* From the agreed secret to the wrapped key, and back. */
 type Wrap = (agreed: Bytes) => Promise<Bytes>;
 type Unwrap = (agreed: Bytes, wrapped: Bytes) => Promise<CryptoKey | undefined>;
