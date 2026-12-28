@@ -1,6 +1,7 @@
 package com.undeadliner.secret.vault
 
 import com.undeadliner.secret.Vectors
+import com.undeadliner.secret.approval.sealedApproval
 import com.undeadliner.secret.part
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -181,6 +182,7 @@ class VaultClientTest {
             "pairing" to JsonObject(Vectors.pairing + ("wrapped" to JsonPrimitive(toBase64url(pairing)))),
             "recovery" to JsonObject(Vectors.all.part("recovery") + ("wrapped" to JsonPrimitive(toBase64url(recovery)))),
             "device" to JsonObject(Vectors.device + ("wrapped" to JsonPrimitive(toBase64url(device)))),
+            "approval" to sealedApproval(),
         )
         File(checkNotNull(System.getProperty("sealed.by.kotlin"))).writeText(JsonObject(sealed).toString())
     }

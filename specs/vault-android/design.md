@@ -11,15 +11,19 @@ ECDH in the Keystore), targetSdk 36. The TypeScript in `src/features/vault` is t
 | `vault` | opening and checking the server's answer, saving, search, merge | no |
 | `signin` | PKCE, checking the answer and the ID token, refresh, loopback listener | no |
 | `pairing` | reading the code, connecting the phone | no |
+| `approval` | links and requests of computers, answers, history | no |
+| `push` | the subscription for notifications, the notification | yes |
+| `update` | looking for a newer release | no |
 | `device` | Keystore keys, sealed files, fingerprint, clipboard | yes |
 | `app` | what the application is doing now, locking | yes |
 | `ui` | screens | yes |
 
-The first four run in plain JVM tests against `vectors.json`, which `scripts/android/build-vectors.ts` makes with the
+`crypto` to `approval` run in plain JVM tests against `vectors.json`, which `scripts/android/build-vectors.ts` makes with the
 TypeScript. `scripts/android/check-seals.ts` opens with the TypeScript what the Kotlin sealed.
 
 Dependencies: Compose, Activity, Browser (Custom Tabs), kotlinx coroutines and serialization, CameraX and the ZXing core.
 CameraX with ZXing reads the code on the phone itself and needs no Google services. HTTP is the platform's own.
+Notifications: the UnifiedPush connector with its embedded FCM distributor (§6). Only they need Google Play services.
 
 ## 2. Sign-in
 
@@ -47,8 +51,8 @@ The id is kept before the request is sent, so a restart does not ask twice. Thre
 the server has dropped it: the phone asks again with a new id and key. A broken connection is waited out.
 
 Limits: the request comes through the server, so a server that lies could put its own public key there, or answer the
-phone with a vault of its own. The digits on both screens are what shows it, if somebody compares them; 32 bits can be
-matched by a determined attacker. The code from the computer has neither weakness.
+phone with a vault of its own. The digits on both screens are what shows it, if somebody compares them; they are 80 bits, so
+no other key can be made to match. The code from the computer needs no comparing.
 
 ### By the code or the recovery key
 
@@ -61,8 +65,9 @@ refusing a revision below the code's, 6. make the device key, wrap, ask for the 
 8. load again and compare the row with what was sent, 9. remember the device, 10. remove the pairing row.
 
 Unwrapping before sending means that a refused fingerprint leaves nothing on the server. If 8 or 9 fails, the key on the
-phone is removed; the row stays and opens nothing without it. Disconnecting leaves the row too: the application never
-removes a key but the pairing one, so a stolen phone cannot lock the other devices out by its own screens.
+phone is removed; the row stays and opens nothing without it. Disconnecting this phone leaves the row too. The
+row of another device is removed only from the settings, after a question and a fresh fingerprint or screen lock, so who
+finds the phone unlocked cannot lock the other devices out.
 
 ### Saving
 
@@ -70,6 +75,14 @@ Seal, open the sealed change locally, check its size (a sealed body has at most 
 compare. Another device may have written in between: then only an entry it did not touch must be the same. The sent state
 is kept before the check, so that a connection lost at that moment does not leave the phone with a copy older than the
 revision it remembers.
+
+### A computer
+
+[vault-approval design §3](../vault-approval/design.md). The link `https://secret.undeadliner.com/connect#v1.…` comes in through
+`ConnectLinkActivity`, a window of its own that is gone at once and is not in the list of recent applications: the system
+keeps the intent that has started a task, and with it the secret. The link waits in the memory of the process until the
+vault is open. The system checks the claim of the address with `/.well-known/assetlinks.json`; the `local` build is not named
+there, so tests name the package in the intent.
 
 ## 4. Keys on the phone
 
@@ -92,7 +105,32 @@ been copied since.
 
 Drafts and shown values are kept in memory only, never in the saved state of the window, and go away on lock.
 
-## 6. Builds
+## 6. Requests of computers
+
+Keys, messages, routes: [vault-approval design](../vault-approval/design.md). On the phone:
+
+- **Looking.** Every 5 seconds while the application is open and on the screen, and at once when a notification comes.
+- **A finger for every yes.** The prompt asks for an explicit confirmation and is a new one each time; the 15 seconds of the
+  device key do not count. It says who gets what, is asked before anything waits for the server, and goes away when its screen
+  does: with "back", with the link of another computer, with the lock. Refusing asks for nothing. An application that locks while it asks has no vault key left, so
+  nothing is sent.
+- **What is given** is loaded after the finger, so an old password is not given as the current one. If anything but the value
+  is not what the owner saw, nothing is sent and the owner looks again.
+- **Saving.** Planned like every change (§3), but not merged: an entry changed meanwhile stops it. An entry without a value,
+  with a field this version does not know, or with a name that hides something can only be refused. An empty field of the request keeps what the entry has, because the computer
+  cannot see it; so does the kind. When the answer is lost on the way, a second yes finds the entry saved and only answers.
+- **Requests that do not open**, are too old or have another shape are shown without their content and can only be refused.
+- **History.** Names, computer, program, reason, time and outcome, never a value: a file sealed by the vault key, the last
+  200. A grant is written before it is sent and stays, marked as not known to have arrived, when the connection breaks.
+  The ids of answered requests are kept for 26 hours, so that a server cannot bring one again.
+- **Notification.** UnifiedPush connector with the embedded FCM distributor: a Web Push subscription through Play services,
+  no Firebase project and no Google library in the application. The subscription goes to the server under an id made on the
+  phone and is deleted when the phone is disconnected. The message has no content that matters; the application draws
+  "A computer is asking for access" itself. The library's receiver is not exported, and its service and window are left out.
+  Without Play services or without the server's key the settings say so, and looking while open remains.
+- **Newer version.** One public request to GitHub's list of releases at the start; the button opens the page of the release.
+
+## 7. Builds
 
 | Build | Addresses | Signed by | For |
 | --- | --- | --- | --- |

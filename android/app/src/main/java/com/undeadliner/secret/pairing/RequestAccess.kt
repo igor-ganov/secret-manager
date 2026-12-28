@@ -41,11 +41,13 @@ interface RequestingPhone {
 }
 
 private const val MISSES = 3
-private const val PART = 4
 
-/** The first 8 hex digits of the key's SHA-256, for example `ABCD 1234`. */
+/** 80 bits: more than anybody can search through for a key that shows the same. */
+private const val SHOWN_BYTES = 10
+
+/** The start of the key's SHA-256, for example `0A1B 2C3D 4E5F 6071 8293`; the computer shows the same. */
 fun fingerprintOf(publicKey: ByteArray): String =
-    MessageDigest.getInstance("SHA-256").digest(publicKey).take(PART).joinToString("") { "%02X".format(it) }.chunked(PART).joinToString(" ")
+    MessageDigest.getInstance("SHA-256").digest(publicKey).take(SHOWN_BYTES).joinToString("") { "%02X".format(it) }.chunked(4).joinToString(" ")
 
 private class Request(val keyId: String, val pair: DevicePair)
 

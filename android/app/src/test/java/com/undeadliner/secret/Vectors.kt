@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -32,9 +33,12 @@ object Vectors {
     val device: JsonObject = all.part("device")
     val pairing: JsonObject = all.part("pairing")
     val recovery: JsonObject = all.part("recovery")
+    val approval: JsonObject = all.part("approval")
 
     fun vaultKey(): VaultKey = VaultKey(vaultKeyBytes)
 }
+
+val EMPTY: JsonPrimitive = JsonPrimitive("")
 
 fun JsonObject.part(name: String): JsonObject = getValue(name).jsonObject
 fun JsonObject.list(name: String): JsonArray = getValue(name).jsonArray

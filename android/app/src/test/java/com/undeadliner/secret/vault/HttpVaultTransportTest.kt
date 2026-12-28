@@ -20,7 +20,7 @@ class HttpVaultTransportTest {
             sent += request
             HttpAnswer(status, body)
         }
-        return HttpVaultTransport("https://secret.test/api/vault", http) { token }
+        return HttpVaultTransport(VaultHttp("https://secret.test/api/vault", http) { token })
     }
 
     @Test

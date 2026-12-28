@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.undeadliner.secret.R
+import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.vault.EntryKind
 
 @StringRes
@@ -24,4 +25,4 @@ fun iconOf(kind: EntryKind): Int = when (kind) {
 }
 
 @Composable
-fun groupName(group: String): String = group.ifEmpty { stringResource(R.string.no_group) }
+fun groupName(group: String): String = shown(group).ifEmpty { stringResource(R.string.no_group) }

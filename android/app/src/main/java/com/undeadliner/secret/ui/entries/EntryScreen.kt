@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Notice
+import com.undeadliner.secret.approval.shown
+import com.undeadliner.secret.approval.shownLines
 import com.undeadliner.secret.ui.ConfirmDialog
 import com.undeadliner.secret.ui.IconAction
 import com.undeadliner.secret.ui.NoticeBanner
@@ -44,7 +46,7 @@ fun EntryScreen(opened: OpenedEntry?, canEdit: Boolean, onCopy: (String) -> Unit
     var isBusy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<Notice?>(null) }
     Page(
-        title = opened.entry.name,
+        title = shown(opened.entry.name),
         onBack = onBack,
         actions = {
             if (canEdit) {
@@ -61,7 +63,7 @@ fun EntryScreen(opened: OpenedEntry?, canEdit: Boolean, onCopy: (String) -> Unit
     }
     if (isDeleting) {
         ConfirmDialog(
-            title = stringResource(R.string.delete_title, opened.entry.name),
+            title = stringResource(R.string.delete_title, shown(opened.entry.name)),
             text = stringResource(R.string.delete_text),
             yes = R.string.delete,
             no = R.string.cancel,
@@ -96,7 +98,7 @@ private fun Detail(@StringRes label: Int, text: String?, onCopy: ((String) -> Un
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text, style = MaterialTheme.typography.bodyLarge)
+            Text(shownLines(text), style = MaterialTheme.typography.bodyLarge)
         }
         onCopy?.let { IconAction(R.drawable.ic_copy, stringResource(R.string.copy_field, stringResource(label))) { it(text) } }
     }

@@ -9,10 +9,12 @@ import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STR
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
+import androidx.annotation.StringRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import com.undeadliner.secret.MainActivity
 import com.undeadliner.secret.R
+import com.undeadliner.secret.approval.Confirming
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
@@ -35,6 +37,15 @@ private class PromptAnswer(private val waiting: CancellableContinuation<Answer>)
         answer(if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) Answer.TakenBySystem else Answer.Refused)
 }
 
+@StringRes
+private fun titleOf(what: Confirming): Int = when (what) {
+    Confirming.Grant -> R.string.confirm_grant
+    Confirming.GrantNames -> R.string.confirm_grant_names
+    Confirming.Save -> R.string.confirm_save
+    Confirming.Connect -> R.string.confirm_connect
+    Confirming.Disconnect -> R.string.confirm_disconnect
+}
+
 private const val PROMPTS = 3
 private const val BETWEEN_PROMPTS_MS = 500L
 
@@ -53,10 +64,18 @@ class FrontActivity(private val context: Context) {
 
     fun hasScreenLock(): Boolean = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
+    fun isOnScreen(): Boolean = front.value != null
+
+    /** Opening the vault. */
+    suspend fun askOwner(): Boolean = ask(R.string.unlock_title, isDeliberate = false)
+
+    /** Something is given away: a face that only happens to be in front of the phone must not be enough. */
+    suspend fun askOwner(what: Confirming, about: String): Boolean = ask(titleOf(what), isDeliberate = true, about)
+
     /** Waits until the application is on the screen, and asks again when it was not the owner who closed the question. */
-    suspend fun askOwner(): Boolean {
+    private suspend fun ask(@StringRes title: Int, isDeliberate: Boolean, about: String? = null): Boolean {
         repeat(PROMPTS) {
-            when (prompt(front.filterNotNull().first())) {
+            when (prompt(front.filterNotNull().first(), title, isDeliberate, about)) {
                 Answer.Owner -> return true
                 Answer.Refused -> return false
                 Answer.TakenBySystem -> delay(BETWEEN_PROMPTS_MS)
@@ -65,14 +84,15 @@ class FrontActivity(private val context: Context) {
         return false
     }
 
-    private suspend fun prompt(activity: Activity): Answer =
+    private suspend fun prompt(activity: Activity, @StringRes title: Int, isDeliberate: Boolean, about: String?): Answer =
         suspendCancellableCoroutine { waiting ->
             val cancel = CancellationSignal()
             waiting.invokeOnCancellation { cancel.cancel() }
             BiometricPrompt.Builder(activity)
-                .setTitle(activity.getString(R.string.unlock_title))
+                .setTitle(activity.getString(title))
+                .apply { about?.let(::setDescription) }
                 .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-                .setConfirmationRequired(false)
+                .setConfirmationRequired(isDeliberate)
                 .build()
                 .authenticate(cancel, activity.mainExecutor, PromptAnswer(waiting))
         }

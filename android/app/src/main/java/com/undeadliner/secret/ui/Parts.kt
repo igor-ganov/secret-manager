@@ -2,6 +2,7 @@ package com.undeadliner.secret.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,8 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,9 +67,11 @@ fun Page(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floating: @Composable () -> Unit = {},
+    bottom: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
+        modifier = Modifier.semantics { paneTitle = title },
         topBar = {
             TopAppBar(
                 title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -75,20 +80,29 @@ fun Page(
             )
         },
         floatingActionButton = floating,
+        bottomBar = bottom,
         content = content,
     )
 }
 
 /** A page of one scrolling column that is not wider than a comfortable line. */
 @Composable
-fun ScrollingColumn(inner: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+fun ScrollingColumn(inner: PaddingValues, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(inner).consumeWindowInsets(inner).imePadding().padding(SCREEN_PADDING),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(inner).consumeWindowInsets(inner).imePadding().padding(SCREEN_PADDING),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
     }
 }
+
+@Composable
+fun Section(title: String) {
+    Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+fun Section(@StringRes title: Int): Unit = Section(stringResource(title))
 
 /** Says something important, on the screen and by TalkBack. */
 @Composable
@@ -96,13 +110,14 @@ fun Banner(
     text: String,
     modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.errorContainer,
+    @DrawableRes icon: Int = R.drawable.ic_warning,
     actionLabel: String? = null,
     onAction: () -> Unit = {},
 ) {
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = container) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (actionLabel == null) 12.dp else 4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Glyph(R.drawable.ic_warning, Modifier.size(24.dp))
+                Glyph(icon, Modifier.size(24.dp))
                 Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
             }
             actionLabel?.let {

@@ -2,12 +2,16 @@ package com.undeadliner.secret.app
 
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
+import com.undeadliner.secret.approval.NameInUse
+import com.undeadliner.secret.approval.NoRoomForAnswer
+import com.undeadliner.secret.approval.TooManyComputers
 import com.undeadliner.secret.crypto.VaultKeyWiped
 import com.undeadliner.secret.pairing.ConnectFailure
 import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.Refusal
 import com.undeadliner.secret.vault.SignInNeeded
 import com.undeadliner.secret.vault.StopReason
+import com.undeadliner.secret.vault.UpdateOutcome
 import com.undeadliner.secret.vault.VaultHttpError
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -21,6 +25,8 @@ enum class Notice {
     NotACode, CodeUsed, WrongKey, NotAKey, NotVerified, NotForThisPhone, Removed,
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
+    NotConfirmed, RequestEnded, BadComputerKey, NotALink, NotProven,
+    NameInUse, TooManyComputers, NoRoom, Changed, NotYet,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */
@@ -37,6 +43,16 @@ fun noticeOf(why: StopReason): Notice = when (why) {
     StopReason.NameTaken -> Notice.NameTaken
     StopReason.Gone -> Notice.Gone
     StopReason.TooLarge -> Notice.TooLarge
+    StopReason.Changed -> Notice.Changed
+}
+
+/** `null` when the change is saved. */
+fun noticeOf(outcome: UpdateOutcome): Notice? = when (outcome) {
+    is UpdateOutcome.Saved -> null
+    is UpdateOutcome.Stopped -> noticeOf(outcome.why)
+    is UpdateOutcome.Refused -> noticeOf(outcome.why)
+    UpdateOutcome.Busy -> Notice.Busy
+    UpdateOutcome.NotVerified -> Notice.NotStored
 }
 
 fun noticeOf(why: ConnectFailure): Notice = when (why) {
@@ -62,6 +78,9 @@ fun noticeOf(error: Exception): Notice? = when (error) {
     is SignInNeeded -> Notice.SignInNeeded
     is NotTheOwner -> Notice.WrongAccount
     is VaultHttpError -> Notice.ServerTrouble
+    is NameInUse -> Notice.NameInUse
+    is TooManyComputers -> Notice.TooManyComputers
+    is NoRoomForAnswer -> Notice.NoRoom
     is IOException -> Notice.Offline
     is GeneralSecurityException, is ProviderException -> keyNoticeOf(error)
     is VaultKeyWiped -> Notice.OwnerRefused

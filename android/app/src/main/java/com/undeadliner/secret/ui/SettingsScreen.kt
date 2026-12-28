@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -51,16 +55,37 @@ private fun LockChoice(seconds: Int, isChosen: Boolean, onChoose: () -> Unit) {
     }
 }
 
+/** The way to the requests and their history when nothing waits. */
 @Composable
-fun SettingsScreen(settings: AppSettings, onBack: () -> Unit, onDisconnect: () -> Unit) {
+private fun RequestsRow(waiting: Int, onOpen: () -> Unit) {
+    FilledTonalButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Glyph(R.drawable.ic_bell, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(if (waiting == 0) stringResource(R.string.requests) else pluralStringResource(R.plurals.banner_requests, waiting, waiting))
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    waiting: Int,
+    onRequests: () -> Unit,
+    onBack: () -> Unit,
+    onDisconnect: () -> Unit,
+    news: @Composable () -> Unit,
+    devices: @Composable () -> Unit,
+) {
     val lockAfter by settings.lockAfterSeconds.collectAsStateWithLifecycle()
     var isLeaving by remember { mutableStateOf(false) }
     Page(stringResource(R.string.settings), onBack) { inner ->
         ScrollingColumn(inner) {
-            Text(stringResource(R.string.lock_after), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            news()
+            RequestsRow(waiting, onRequests)
+            Section(R.string.lock_after)
             Column(Modifier.selectableGroup()) {
                 AppSettings.LOCK_CHOICES.forEach { LockChoice(it, it == lockAfter) { settings.lockAfter(it) } }
             }
+            devices()
+            HorizontalDivider()
             OutlinedButton(onClick = { isLeaving = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.disconnect), color = MaterialTheme.colorScheme.error)
             }

@@ -1,0 +1,108 @@
+package com.undeadliner.secret.approval
+
+import com.undeadliner.secret.Vectors
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InboxReaderTest {
+    private val reader = InboxReader(Vectors.vaultKey(), Vectors.vaultId) { NOW }
+    private val computer = FakeComputer()
+    private val read = "\"action\":\"read\",\"names\":[\"Demo\"]"
+
+    private fun waiting(vararg asks: StoredAsk, answered: Set<String> = emptySet(), client: StoredClient = computer.stored()): List<Waiting> =
+        reader.read(listOf(client), asks.toList(), answered).waiting
+
+    @Test
+    fun `opens what a connected computer asks`() {
+        val question = waiting(computer.asks(askJson(read))).single() as Waiting.Question
+        assertEquals("Office laptop", question.label)
+        assertEquals(Ask("Assistant", "deploy the demo", NOW, Action.Read(listOf("Demo"))), question.ask)
+    }
+
+    @Test
+    fun `an ask is taken for a day, and five minutes ahead`() {
+        val day = 24 * 60 * 60_000L
+        listOf(NOW - day, NOW + 5 * 60_000L).forEach { at -> assertTrue(waiting(computer.asks(askJson(read, at))).single() is Waiting.Question) }
+        listOf(NOW - day - 1, NOW + 5 * 60_000L + 1).forEach { at -> assertTrue(waiting(computer.asks(askJson(read, at))).single() is Waiting.Unreadable) }
+    }
+
+    @Test
+    fun `an answered request does not come back`() {
+        assertTrue(waiting(computer.asks(askJson(read)), answered = setOf("ask-1")).isEmpty())
+    }
+
+    @Test
+    fun `a renamed computer, a moved request and a request of no connected computer are not shown as questions`() {
+        val ask = computer.asks(askJson(read))
+        assertTrue(waiting(ask, client = computer.stored().copy(label = "Another")).single() is Waiting.Unreadable)
+        assertTrue(waiting(ask.copy(requestId = "ask-2")).single() is Waiting.Unreadable)
+        assertTrue(waiting(ask.copy(clientId = "stranger")).isEmpty())
+        assertTrue(waiting(ask, client = computer.stored(connectedAt = 0)).single() is Waiting.NewComputer)
+    }
+
+    @Test
+    fun `a request without a reason, without names or of another shape is refused`() {
+        listOf(
+            askJson(read, reason = ""),
+            askJson("\"action\":\"read\",\"names\":[]"),
+            askJson("\"action\":\"read\",\"names\":[1]"),
+            askJson("\"action\":\"read\",\"names\":[${List(51) { "\"n\"" }.joinToString(",")}]"),
+            askJson("\"action\":\"read\",\"names\":[\"${"n".repeat(201)}\"]"),
+            askJson(read, reason = "r".repeat(501)),
+            askJson(read).replace("Assistant", "p".repeat(101)),
+            askJson("\"action\":\"remove\",\"names\":[\"Demo\"]"),
+            askJson("\"action\":\"save\",\"entry\":{\"name\":\"x\"}"),
+            "[]",
+            "{",
+        ).forEach { assertNull(it, decodeAsk(it.encodeToByteArray())) }
+    }
+
+    @Test
+    fun `the longest texts that are allowed are taken`() {
+        val names = List(50) { "\"${"n".repeat(200)}\"" }.joinToString(",")
+        val ask = askJson("\"action\":\"read\",\"names\":[$names]", reason = "r".repeat(500)).replace("Assistant", "p".repeat(100))
+        assertTrue(decodeAsk(ask.encodeToByteArray())?.action is Action.Read)
+    }
+
+    @Test
+    fun `an entry with fields this version cannot show is not offered for saving`() {
+        val entry = """{"name":"x","kind":"password","value":"dg","description":"","group":"","later":"?"}"""
+        assertEquals(Action.SaveUnfit("x", listOf("later")), decodeAsk(askJson("\"action\":\"save\",\"entry\":$entry").encodeToByteArray())?.action)
+    }
+
+    @Test
+    fun `a computer this phone has not let in is told apart`() {
+        val clients = listOf(computer.stored(), FakeComputer("client-2", "Stranger").stored())
+        val computers = reader.read(clients, emptyList(), emptySet(), confirmed = setOf("client-1")).computers
+        assertEquals(listOf("Office laptop" to true, "Stranger" to false), computers.map { it.label to it.isConfirmedHere })
+    }
+
+    @Test
+    fun `an entry without a value or with a name that hides something is not offered for saving`() {
+        fun action(name: String, value: String): Action? =
+            decodeAsk(askJson(""""action":"save","entry":{"name":"$name","kind":"password","value":"$value","description":"","group":""}""").encodeToByteArray())?.action
+        assertTrue(action("Bank", "dg") is Action.Save)
+        listOf("Bank" to "", "Bank\u200b" to "dg", " " to "dg", "Ba\u3164nk" to "dg").forEach { (name, value) ->
+            assertEquals(name, Action.SaveUnfit(name, emptyList()), action(name, value))
+        }
+    }
+
+    @Test
+    fun `a server that shows one row twice does not make two of it`() {
+        val ask = computer.asks(askJson(read))
+        val fresh = FakeComputer("client-2", "New one").stored(connectedAt = 0)
+        assertEquals(2, reader.read(listOf(computer.stored(), computer.stored(), fresh, fresh), listOf(ask, ask), emptySet()).waiting.size)
+        assertEquals(1, reader.read(listOf(computer.stored(), computer.stored()), emptyList(), emptySet()).computers.size)
+    }
+
+    @Test
+    fun `the oldest comes first, new computers among the rest`() {
+        val asks = listOf(computer.asks(askJson(read), "late").copy(createdAt = NOW + 9), computer.asks(askJson(read), "early").copy(createdAt = NOW - 9))
+        val fresh = FakeComputer("client-2", "New one").stored(connectedAt = 0)
+        val inbox = reader.read(listOf(computer.stored(), fresh), asks, emptySet())
+        assertEquals(listOf("early", "client-2", "late"), inbox.waiting.map(Waiting::id))
+        assertEquals(listOf("Office laptop"), inbox.computers.map(Computer::label))
+    }
+}
