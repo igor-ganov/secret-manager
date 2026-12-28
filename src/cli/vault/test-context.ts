@@ -8,6 +8,7 @@ const unexpected = async (): Promise<never> => {
 const nobodyAsks: ApprovalTransport = {
   requestLink: unexpected,
   findLink: unexpected,
+  reveal: unexpected,
   removeClient: unexpected,
   listClients: async () => [],
   sendAsk: unexpected,
@@ -16,8 +17,9 @@ const nobodyAsks: ApprovalTransport = {
 };
 
 /* For tests of a computer that holds the vault key itself. */
-export const holdingContext: Pick<VaultCommandContext, 'approvals' | 'makeFolder' | 'resolvePath' | 'now'> = {
+export const holdingContext: Pick<VaultCommandContext, 'approvals' | 'computerName' | 'makeFolder' | 'resolvePath' | 'now'> = {
   approvals: nobodyAsks,
+  computerName: async () => 'laptop',
   makeFolder: async () => true,
   resolvePath: (path) => path,
   now: Date.now,

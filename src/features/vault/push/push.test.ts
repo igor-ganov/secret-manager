@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { createDecipheriv, createECDH, hkdfSync } from 'node:crypto';
 import { createSqliteD1 } from '../../cloudflare/create-sqlite-d1.ts';
 import { fromBase64url, toBase64url } from '../../crypto/base64url.ts';
 import { isRecord } from '../../http-api/guards/is-record.ts';
@@ -74,6 +75,20 @@ describe("the server's own key (RFC 8292)", () => {
   );
 });
 
+/* The phone's side of RFC 8291. */
+const openPush = async (pair: CryptoKeyPair, mine: Uint8Array<ArrayBuffer>, body: Uint8Array<ArrayBuffer>): Promise<string> => {
+  const [salt, theirs, sealed] = [body.slice(0, 16), body.slice(21, 86), body.slice(86)];
+  const ecdh = createECDH('prime256v1');
+  ecdh.setPrivateKey(Buffer.from((await crypto.subtle.exportKey('jwk', pair.privateKey)).d ?? '', 'base64url'));
+  const derive = (secret: Uint8Array, from: Uint8Array, info: string | Uint8Array, length: number) => new Uint8Array(hkdfSync('sha256', secret, from, info, length));
+  const info = Buffer.concat([Buffer.from('WebPush: info\0'), mine, theirs]);
+  const secret = derive(ecdh.computeSecret(theirs), fromBase64url(AUTH), info, 32);
+  const decipher = createDecipheriv('aes-128-gcm', derive(secret, salt, 'Content-Encoding: aes128gcm\0', 16), derive(secret, salt, 'Content-Encoding: nonce\0', 12));
+  decipher.setAuthTag(sealed.slice(-16));
+  const opened = Buffer.concat([decipher.update(sealed.slice(0, -16)), decipher.final()]);
+  return opened.subarray(0, -1).toString();
+};
+
 const build = async (answer: (url: string) => Promise<Response>) => {
   const db = new Database(':memory:');
   db.exec(await Bun.file('schema.sql').text());
@@ -92,7 +107,7 @@ const build = async (answer: (url: string) => Promise<Response>) => {
     const p256dh = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
     return { pushId, endpoint, p256dh, auth: AUTH };
   };
-  return { store, sent, clock, notifier, notify: notifier.tell, phone };
+  return { store, sent, clock, notifier, notify: (vaultId: string) => notifier.tell(vaultId, 'ask'), phone };
 };
 
 describe('telling the phones (AP-3.1)', () => {
@@ -110,25 +125,38 @@ describe('telling the phones (AP-3.1)', () => {
     expect(JSON.stringify(init?.headers)).not.toContain(vaultId);
   });
 
+  test('says one of two words, and nothing else', async () => {
+    const { store, sent, clock, notifier } = await build(async () => new Response(undefined, { status: 201 }));
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const mine = await exportDevicePublicKey(pair);
+    await store.save('v1', { pushId: 'p', endpoint: `${ENDPOINT}p`, p256dh: toBase64url(mine), auth: AUTH });
+    await notifier.tell('v1', 'connect');
+    await notifier.tell('v1', 'connect');
+    clock.time += QUIET_MS;
+    await notifier.tellLate('v1', async () => 'ask');
+    const words = await Promise.all(sent.map(({ init }) => (init.body instanceof Uint8Array ? openPush(pair, mine, Uint8Array.from(init.body)) : undefined)));
+    expect(words).toEqual(['connect', 'ask']);
+  });
+
   test('at most once in 30 seconds for a vault; what was held back is made up for once', async () => {
     const { store, sent, clock, notifier, phone } = await build(async () => new Response(undefined, { status: 201 }));
     await store.save('v1', await phone('a'));
     await store.save('v2', await phone('b'));
-    await notifier.tellLate('v1');
+    await notifier.tellLate('v1', async () => 'ask');
     expect(sent).toHaveLength(0);
-    await Promise.all([notifier.tell('v1'), notifier.tell('v1'), notifier.tell('v2')]);
+    await Promise.all([notifier.tell('v1', 'ask'), notifier.tell('v1', 'ask'), notifier.tell('v2', 'ask')]);
     expect(sent).toHaveLength(2);
     clock.time += QUIET_MS - 1;
-    await notifier.tell('v1');
-    await notifier.tellLate('v1');
+    await notifier.tell('v1', 'ask');
+    await notifier.tellLate('v1', async () => 'ask');
     expect(sent).toHaveLength(2);
     clock.time += 1;
-    await Promise.all([notifier.tellLate('v1'), notifier.tellLate('v1'), notifier.tellLate('v2')]);
+    await Promise.all([notifier.tellLate('v1', async () => 'ask'), notifier.tellLate('v1', async () => 'ask'), notifier.tellLate('v2', async () => 'ask')]);
     expect(sent.map(({ url }) => url.slice(-1)).sort()).toEqual(['a', 'a', 'b']);
     clock.time += QUIET_MS;
-    await notifier.tellLate('v1');
+    await notifier.tellLate('v1', async () => 'ask');
     expect(sent).toHaveLength(3);
-    await notifier.tell('v1');
+    await notifier.tell('v1', 'ask');
     expect(sent).toHaveLength(4);
   });
 
@@ -137,17 +165,17 @@ describe('telling the phones (AP-3.1)', () => {
     await store.save('v1', await phone('a'));
     const start = clock.time;
     while (sent.length < MAX_PER_HOUR && clock.time < start + 60 * 60 * 1000) {
-      await notifier.tell('v1');
+      await notifier.tell('v1', 'ask');
       clock.time += QUIET_MS;
     }
     expect(sent).toHaveLength(MAX_PER_HOUR);
-    await notifier.tell('v1');
+    await notifier.tell('v1', 'ask');
     clock.time = start + 60 * 60 * 1000 - 1;
-    await notifier.tellLate('v1');
+    await notifier.tellLate('v1', async () => 'ask');
     expect(sent).toHaveLength(MAX_PER_HOUR);
     clock.time += 1;
-    await notifier.tellLate('v1');
-    await notifier.tell('v1');
+    await notifier.tellLate('v1', async () => 'ask');
+    await notifier.tell('v1', 'ask');
     expect(sent).toHaveLength(MAX_PER_HOUR + 1);
   });
 

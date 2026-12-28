@@ -4,18 +4,26 @@ import { createSqliteD1 } from '../../cloudflare/create-sqlite-d1.ts';
 import { OPEN_MS } from './approval-messages.ts';
 import { ANSWER_MS, ASK_ID_MS, createApprovalStore, MAX_ASKS, MAX_CONNECTED, MAX_TEXT, MAX_WAITING_CLIENTS } from './create-approval-store.ts';
 
-const client = (clientId: string, label = `computer ${clientId}`) => ({ clientId, label, publicKey: 'cHVi', proof: 'cHJvb2Y' });
+const client = (clientId: string, label = `computer ${clientId}`) => ({ clientId, label, publicKey: 'cHVi', commit: 'Y29tbWl0' });
+const MEETING = { phoneKey: 'cGhvbmU', phoneNonce: 'bnA' } as const;
 const ask = (requestId: string, more: { readonly clientId?: string; readonly ask?: string } = {}) => ({ requestId, clientId: 'c1', ask: 'sealed', ...more });
 
 const build = async () => {
   let time = 1000;
   const db = new Database(':memory:');
   db.exec(await Bun.file('schema.sql').text());
-  const store = createApprovalStore({ database: createSqliteD1(db), now: () => time });
+  const real = createApprovalStore({ database: createSqliteD1(db), now: () => time });
+  /* With the steps that come before a link. */
+  const connect = async (vaultId: string, clientId: string, wrapped: string) => {
+    await real.meet(vaultId, clientId, MEETING);
+    await real.reveal(vaultId, clientId, 'bmM');
+    return real.connect(vaultId, clientId, wrapped);
+  };
+  const store = { ...real, connect };
   await store.addClient('v1', client('c1'));
-  await store.connect('v1', 'c1', 'link');
+  await connect('v1', 'c1', 'link');
   const texts = () => db.query('SELECT ask, answer FROM vault_asks ORDER BY request_id').all();
-  return { store, db, texts, at: (next: number) => { time = next; } };
+  return { store, real, db, texts, at: (next: number) => { time = next; } };
 };
 
 describe('computers that want to connect (AP-1)', () => {
@@ -23,15 +31,46 @@ describe('computers that want to connect (AP-1)', () => {
     const { store } = await build();
     expect(await store.addClient('v1', client('c2'))).toBe('ok');
     expect(await store.addClient('v1', client('c2'))).toBe('taken');
-    expect(await store.findLink('v1', 'c2')).toBe('');
+    expect(await store.lookForLink('v1', 'c2')).toEqual({ phoneKey: '', phoneNonce: '', wrapped: '' });
     expect(await store.connect('v1', 'c2', 'first')).toBe('ok');
     expect(await store.connect('v1', 'c2', 'second')).toBe('not-waiting');
-    expect(await store.findLink('v1', 'c2')).toBe('first');
+    expect(await store.lookForLink('v1', 'c2')).toEqual({ ...MEETING, wrapped: 'first' });
     expect((await store.listClients('v1')).map(({ clientId, connectedAt }) => [clientId, connectedAt])).toEqual([['c1', 1000], ['c2', 1000]]);
     expect(await store.listClients('v2')).toEqual([]);
     expect(await store.removeClient('v1', 'c2')).toBe(true);
     expect(await store.removeClient('v1', 'c2')).toBe(false);
-    expect(await store.findLink('v1', 'c2')).toBeUndefined();
+    expect(await store.lookForLink('v1', 'c2')).toBeUndefined();
+  });
+
+  test('a meeting may be replaced until the nonce is there; the nonce comes once, after a meeting', async () => {
+    const { store, real, at } = await build();
+    await store.addClient('v1', client('c2'));
+    const other = { phoneKey: 'b3RoZXI', phoneNonce: 'eA' };
+    expect(await real.reveal('v1', 'c2', 'bmM')).toBe(false);
+    expect(await real.connect('v1', 'c2', 'link')).toBe('not-waiting');
+    expect([await real.meet('v1', 'c2', MEETING), await real.meet('v1', 'c2', other), await real.meet('v1', 'c2', MEETING)]).toEqual([true, true, true]);
+    expect(await real.connect('v1', 'c2', 'link')).toBe('not-waiting');
+    expect([await real.reveal('v1', 'c2', 'bmM'), await real.reveal('v1', 'c2', 'bmM'), await real.reveal('v1', 'c2', 'eA')]).toEqual([true, true, false]);
+    expect([await real.meet('v1', 'c2', MEETING), await real.meet('v1', 'c2', other), await real.meet('v1', 'c2', { ...MEETING, phoneNonce: 'eA' })]).toEqual([true, false, false]);
+    expect((await store.listClients('v1')).find(({ clientId }) => clientId === 'c2')).toMatchObject({ ...MEETING, nonce: 'bmM', commit: 'Y29tbWl0' });
+    expect(await real.connect('v1', 'c2', 'link')).toBe('ok');
+    expect([await real.meet('v1', 'c2', MEETING), await real.reveal('v1', 'c2', 'bmM')]).toEqual([false, false]);
+    await store.addClient('v1', client('late'));
+    await real.meet('v1', 'late', MEETING);
+    at(1000 + OPEN_MS);
+    expect([await real.meet('v1', 'late', MEETING), await real.reveal('v1', 'late', 'bmM')]).toEqual([false, false]);
+  });
+
+  test('the phone learns when a waiting computer looked last', async () => {
+    const { store, at } = await build();
+    await store.addClient('v1', client('c2'));
+    const seen = async () => (await store.listClients('v1')).map(({ clientId, seenAt }) => [clientId, seenAt]);
+    at(5000);
+    await store.lookForLink('v2', 'c2');
+    await store.lookForLink('v1', 'c1');
+    expect(await seen()).toEqual([['c1', 1000], ['c2', 1000]]);
+    await store.lookForLink('v1', 'c2');
+    expect(await seen()).toEqual([['c1', 1000], ['c2', 5000]]);
   });
 
   test('only a few wait at a time, and none longer than a day', async () => {
@@ -41,12 +80,12 @@ describe('computers that want to connect (AP-1)', () => {
     }
     expect(await store.addClient('v1', client('late'))).toBe('full');
     at(1000 + OPEN_MS);
-    expect(await store.findLink('v1', 'w0')).toBeUndefined();
+    expect(await store.lookForLink('v1', 'w0')).toBeUndefined();
     expect(await store.connect('v1', 'w0', 'link')).toBe('not-waiting');
     expect(await store.listClients('v1')).toHaveLength(1);
     expect(await store.addClient('v1', client('late'))).toBe('ok');
     await store.sweep();
-    expect(db.query('SELECT client_id FROM vault_clients ORDER BY client_id').values()).toEqual([['c1'], ['late']]);
+    expect(db.query('SELECT client_id FROM vault_computers ORDER BY client_id').values()).toEqual([['c1'], ['late']]);
   });
 
   test('the name of a connected computer is not given to another one, also not in other letters', async () => {

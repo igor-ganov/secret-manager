@@ -1,5 +1,7 @@
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { ConsoleIo } from '../io/console-io.ts';
+import { computerNameOf } from './computer-name.ts';
 import { createSystemKeychain } from './create-system-keychain.ts';
 import { localFileAccess } from './local-file-access.ts';
 import type { VaultRunContext } from './run-vault.ts';
@@ -20,6 +22,7 @@ export const createVaultRunContext = ({ io, configPath, deviceLabel, env, openBr
   issuer: env['SECRET_VAULT_ISSUER'] ?? DEFAULT_ISSUER,
   keychain: createSystemKeychain(join(dirname(configPath), 'vault.lock')),
   deviceLabel,
+  computerName: () => computerNameOf({ read: (path) => Bun.file(path).text(), hostname: hostname() }),
   stdoutIsTerminal: process.stdout.isTTY === true,
   openBrowser,
   print: io.print,

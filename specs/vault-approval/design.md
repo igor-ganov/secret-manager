@@ -175,16 +175,19 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 ## 6. Console
 
-`connect [--cancel]`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
+`connect [--name <name>] [--cancel]`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
 `withdraw <request id>`, `give-up-key`. `get`, `list` and `set` on a connected computer are the same requests with one entry.
 `--as <program>` names who asks. `--no-wait` ends at once. The commands and all exit codes: `documentation/user/cli.md`.
 
 - Kept in the password store, one item each: the link (`vaultId`, `clientId`, LK); a pending connection with its private
-  key and S; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
+  key, Nc and the meeting it answered; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
 - A request is kept before it is sent, and the server is told "I have it" only after the values are in their files, so a
   killed program can be continued by `answer` at any point. An id that is taken means that the first attempt arrived.
 - While waiting, a broken connection and a server error are waited through; a sign-in that ended (`401`) is not.
-- The link is read back from the password store before the private key and S are deleted.
+- The link is read back from the password store before the private key and Nc are deleted.
+- `connect` names the computer after its model where the system tells it, else after its host name; `--name` gives another.
+  While it waits it looks every 3 seconds for the first hour, because the owner is standing there, and every 10 after.
+- The code is printed as soon as the meeting is known, before a link is kept, and again on every later run.
 - A computer whose link the server does not know any more forgets it and connects anew.
 - `give-up-key` refuses while no other device can open the vault. It also removes a key of which this computer does not know
   whether the server took it; the warning on every use counts such a key too. The server keeps the removed copy for 90 days, sealed for
@@ -193,8 +196,9 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 ## 7. Testing
 
-- Vectors for LK, ask, answer, the link, its proof and the wrapped link, made by the TypeScript and opened by the Kotlin, and back.
+- Vectors for LK, ask, answer, the commitment, the code and the wrapped link, made by the TypeScript and opened by the Kotlin, and back.
 - API with `fakeIssuer()`: a stranger, an unconnected client, a second answer, an expired ask, limits.
-- End to end: real console against a real Worker with a scripted phone, granting, refusing, granting in part, saving; a link put in by
-  somebody with the sign-in, a swapped public key, a proof used again, a link used twice.
+- End to end: real console against a real Worker with a scripted phone, granting, refusing, granting in part, saving. Connecting with
+  a server that swaps Pc, Pp, a nonce, the name or the commitment, two meetings, a link put in without the phone, and a console
+  killed before and after every single step.
 - Phone: the real application in an emulator, checked on screenshots in both languages, themes and at 200 % text.

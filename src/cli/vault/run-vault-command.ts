@@ -30,6 +30,8 @@ export type VaultCommandContext = {
   readonly site: string;
   readonly keychain: Keychain;
   readonly deviceLabel: string;
+  /* What the owner calls this computer, as far as it knows. */
+  readonly computerName: () => Promise<string>;
   readonly stdoutIsTerminal: boolean;
   readonly print: (text: string) => void;
   readonly printError: (text: string) => void;
@@ -54,7 +56,7 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 
 export const VAULT_USAGE = `Usage:
   vault login | logout
-  vault connect [--no-wait | --cancel]
+  vault connect [--name <name>] [--no-wait | --cancel]
   vault ask <name>... --why <text> [--as <program>] (--out <folder> | --stdout) [--no-wait]
   vault ask --list --why <text> [--as <program>] [--no-wait]
   vault save <name> --why <text> [--as <program>] [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}] [--no-wait]
@@ -311,12 +313,12 @@ const answer: Action = async (context, args) =>
 const takeBack: Action = async (context, { names: [requestId, ...more] }) =>
   requestId === undefined || more.length > 0 ? usage : withdraw(context, requestId);
 
-const connect: Action = async (context, { names, flags }) =>
+const connect: Action = async (context, { names, flags, options }) =>
   names.length > 0 || (flags.has('cancel') && flags.has('no-wait'))
     ? usage
     : flags.has('cancel')
       ? cancelConnecting(context)
-      : connectComputer(context, { noWait: flags.has('no-wait') });
+      : connectComputer(context, { noWait: flags.has('no-wait'), name: options.name });
 
 const giveUp: Action = async (context, { names, flags }) =>
   names.length > 0 ? usage : giveUpKey(context, { noWait: flags.has('no-wait') });

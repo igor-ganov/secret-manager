@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { VaultHttpError } from '../../features/vault/client/create-http-caller.ts';
 import { withPatience } from './create-system-keychain.ts';
 import { KeychainError } from './keychain.ts';
-import { waitForOwner, withRetries } from './wait-for-owner.ts';
+import { connectPause, waitForOwner, withRetries } from './wait-for-owner.ts';
 
 const build = () => {
   const [pauses, said]: [number[], string[]] = [[], []];
@@ -33,6 +33,13 @@ test('the pause is 1 to 5 seconds for 10 minutes, then grows to 30 seconds and s
   expect(pauses.slice(later, later + 6)).toEqual([7500, 11_250, 16_875, 25_312.5, 30_000, 30_000]);
   expect(Math.max(...pauses)).toBe(30_000);
   expect(pauses.length).toBeLessThan(3100);
+});
+
+test('a computer that connects looks every 3 seconds for an hour, then every 10', async () => {
+  const { pauses, waiting } = build();
+  await waitForOwner(waiting, async () => (pauses.length === 1300 ? 'answer' : undefined), connectPause);
+  expect([...new Set(pauses.slice(0, 1200))]).toEqual([3000]);
+  expect([...new Set(pauses.slice(1200))]).toEqual([10_000]);
 });
 
 describe('waiting', () => {

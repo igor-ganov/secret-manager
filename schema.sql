@@ -171,15 +171,20 @@ CREATE INDEX IF NOT EXISTS vault_manifests_superseded ON vault_manifests (supers
 
 -- Vault approval (specs/vault-approval): computers without the vault key and
 -- what they ask. Sealed like the rest; a time that has not come yet is 0.
-CREATE TABLE IF NOT EXISTS vault_clients (
+-- (An unused table vault_clients of version 0.2.0 may still exist.)
+CREATE TABLE IF NOT EXISTS vault_computers (
   vault_id TEXT NOT NULL,
   client_id TEXT NOT NULL,
   label TEXT NOT NULL,
   name_key TEXT NOT NULL,
   public_key TEXT NOT NULL,
-  proof TEXT NOT NULL,
+  commitment TEXT NOT NULL,
+  phone_key TEXT NOT NULL DEFAULT '',
+  phone_nonce TEXT NOT NULL DEFAULT '',
+  nonce TEXT NOT NULL DEFAULT '',
   wrapped_link TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
+  seen_at INTEGER NOT NULL,
   connected_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (vault_id, client_id)
 );
