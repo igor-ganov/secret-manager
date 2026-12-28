@@ -120,9 +120,19 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 ## 6. Console
 
-`secret vault connect`, `ask <name…> --why <text> [--out <folder>] [--no-wait]`, `ask --list --why`, `answer <request id>`,
-`save <name> … --why`. `get`, `list` and `set` on a connected computer are the same requests with one entry. `--as <program>`
-names who asks. Exit codes tell apart: granted, refused, still waiting.
+`connect`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
+`withdraw <request id>`, `give-up-key`. `get`, `list` and `set` on a connected computer are the same requests with one entry.
+`--as <program>` names who asks. `--no-wait` ends at once. The commands and all exit codes: `documentation/user/cli.md`.
+
+- Kept in the password store, one item each: the link (`vaultId`, `clientId`, LK); a pending connection with its private
+  key; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
+- A request is kept before it is sent, and the server is told "I have it" only after the values are in their files, so a
+  killed program can be continued by `answer` at any point. An id that is taken means that the first attempt arrived.
+- While waiting, a broken connection and a server error are waited through; a sign-in that ended (`401`) is not.
+- The link is read back from the password store before the private key is deleted.
+- A computer whose link the server does not know any more forgets it and connects anew.
+- `give-up-key` refuses while no other device can open the vault. The server keeps the removed copy for 90 days, sealed for
+  a key that this computer has deleted. The vault key itself is not changed.
 
 ## 7. Testing
 
