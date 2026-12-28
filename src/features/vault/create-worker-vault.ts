@@ -43,19 +43,25 @@ export const createWorkerVault = (
   const push = createPushStore({ database: DB, now });
   const subject = new URL(VAULT_AUDIENCE).origin;
 
-  /* The key is read once per isolate, with its first request. */
-  let api: Promise<RequestHandler> | undefined;
-  const createApi = async (): Promise<RequestHandler> => {
+  /* The key is read once per isolate, when it is needed first. */
+  let api: Promise<{ readonly handle: RequestHandler; readonly notifier: OwnerNotifier }> | undefined;
+  const createApi = async () => {
     const key = await importVapidKey(VAPID_PRIVATE_KEY);
     const notifier = key === undefined ? SILENT : createPushNotifier({ store: push, key, subject, fetch: send, now });
     const more = createApprovalRoutes({ store: approvals, push, pushKey: key?.publicKey, notifier });
-    return createVaultApi({ store, access, more });
+    return { handle: createVaultApi({ store, access, more }), notifier };
+  };
+
+  /* The computer that asked may have stopped waiting, so nobody else would do it. */
+  const tellLate = async (): Promise<void> => {
+    const { notifier } = await (api ??= createApi());
+    await Promise.all((await approvals.vaultsWithOpenAsks()).map(notifier.tellLate));
   };
 
   return {
-    handle: async (request, background) => (await (api ??= createApi()))(request, background),
+    handle: async (request, background) => (await (api ??= createApi())).handle(request, background),
     sweep: async () => {
-      await Promise.all([store.sweep(), approvals.sweep()]);
+      await Promise.all([store.sweep(), approvals.sweep(), tellLate()]);
     },
   };
 };

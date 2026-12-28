@@ -142,9 +142,9 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
   it is stored and again when it is used, and no redirect is followed.
 - Without the key the vault works and the phone shows requests when it is opened. A failed notification never fails the
   ask. A subscription answered with 404 or 410 is deleted.
-- At most one notification in 30 seconds for a vault. One that is held back is noted, and sent when the time has passed and
-  a computer looks whether its still open request or connection was answered. A request sent with `--no-wait` in these 30
-  seconds is therefore announced only when somebody looks for its answer; the phone lists it in any case.
+- At most one notification in 30 seconds for a vault. One that is held back is noted, and sent when the time has passed: as
+  soon as a computer looks whether its still open request or connection was answered, or else by the scheduled job, which
+  runs every 15 minutes, while an ask is open. So a request sent with `--no-wait` is announced too.
 
 Rejected: a permanent connection from the phone (battery, killed by the system), a message in Telegram (a second place to
 look at; the owner asked for the application), a UnifiedPush distributor of its own (another application to install), the

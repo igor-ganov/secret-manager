@@ -157,6 +157,14 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
           .all<StoredAsk>()
       ).results,
 
+    vaultsWithOpenAsks: async () =>
+      (
+        await database
+          .prepare(`SELECT DISTINCT vault_id AS vaultId FROM vault_asks WHERE ${IS_OPEN} AND created_at > ?1`)
+          .bind(now() - OPEN_MS)
+          .all<{ readonly vaultId: string }>()
+      ).results.map(({ vaultId }) => vaultId),
+
     findAsk: async (vaultId, requestId) => {
       const row = await database
         .prepare(
