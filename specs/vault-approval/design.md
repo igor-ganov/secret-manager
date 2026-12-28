@@ -97,7 +97,8 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, wrapped_link, cre
 - An answer is dropped with `DELETE`, or 10 minutes after it was given: from then on nobody gets it, and the sweep, which
   runs every 15 minutes, deletes it. The row stays without its texts for 48 hours, so
   that the id cannot be used again and the computer learns `ended`, not that there was never such a request.
-- Waiting is polling with a growing pause, 1 to 5 seconds; it survives a broken connection and a sleeping computer.
+- Waiting is polling with a growing pause: 1 to 5 seconds for the first 10 minutes, then up to 30 seconds, which is about
+  3,000 requests for a whole day. It survives a broken connection and a sleeping computer.
 
 ## 5. Notification
 
