@@ -27,6 +27,11 @@ export const saveDevice = async (keychain: Keychain, site: string, device: Conso
 export const savePendingDevice = async (keychain: Keychain, site: string, device: ConsoleDevice): Promise<void> =>
   keychain.set(pendingOf(site), await encode(device));
 
+export const removeDevice = async (keychain: Keychain, site: string): Promise<void> => {
+  await keychain.remove(pendingOf(site));
+  await keychain.remove(nameOf(site));
+};
+
 /* A key that has already opened the vault is never replaced by a new one. */
 export const hasDevice = async (keychain: Keychain, site: string): Promise<boolean> =>
   (await keychain.get(nameOf(site))) !== undefined;

@@ -5,17 +5,19 @@ import { openRemoteVault } from '../../features/vault/client/open-remote-vault.t
 import { createDeviceKeyPair, exportDevicePublicKey, unwrapForDevice } from '../../features/vault/crypto/device-wrapping.ts';
 import { createMemoryKeychain } from './keychain.ts';
 import { runVaultCommand, type VaultCommandContext } from './run-vault-command.ts';
+import { holdingContext, withKeyFlag } from './test-context.ts';
 
 const build = async () => {
   const transport = createMemoryTransport();
   const lines: string[] = [];
+  const errors: string[] = [];
   const context: VaultCommandContext = {
-    transport, site: 'https://secret.test', keychain: createMemoryKeychain(), deviceLabel: 'console', stdoutIsTerminal: false,
-    print: (text) => void lines.push(text), printError: (text) => void lines.push(text), writeOut: async () => undefined,
+    ...holdingContext, transport, site: 'https://secret.test', keychain: createMemoryKeychain(), deviceLabel: 'console', stdoutIsTerminal: false,
+    print: (text) => void lines.push(text), printError: (text) => void errors.push(text), writeOut: async () => undefined,
     ask: async () => undefined, askHidden: async () => undefined, readStdin: async () => new TextEncoder().encode('v'),
     readFile: async () => undefined, writeNewFile: async () => true, wait: async () => undefined,
   };
-  const run = (...words: string[]) => runVaultCommand(context, words);
+  const run = (...words: string[]) => runVaultCommand(context, withKeyFlag(words));
   await run('create', '--recovery-on-phone');
   const phone = await createDeviceKeyPair();
   await transport.addKey({ keyId: 'phone', kind: 'request', label: 'My phone', wrapped: toBase64url(await exportDevicePublicKey(phone)) });

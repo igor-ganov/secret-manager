@@ -41,6 +41,9 @@ answer = { kind: "refused" }
 - `askedAt` is in milliseconds since 1970. An unknown field is ignored, except inside `entry`, where it is kept.
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
   the owner chose an entry with another name.
+- `save` carries every field of an entry, so one that the computer did not name is empty (`description`, `group`) or absent
+  (`login`, `address`, `expires`). When the vault has an entry with this name already, such a field, and the kind, stay as
+  they are in the vault. The value always comes from the ask.
 - The answer is bound to the exact bytes of the ask: a server cannot show the owner one request and use the answer for another.
 - The phone refuses an ask whose `askedAt` is older than 24 hours or more than 5 minutes ahead, and one whose id it has
   answered. A replayed ask could at worst bring the owner a second question.
