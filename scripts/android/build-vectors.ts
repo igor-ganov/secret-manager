@@ -14,6 +14,7 @@ import { wrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { sealManifest } from '../../src/features/vault/crypto/manifest.ts';
 import { pad } from '../../src/features/vault/crypto/padding.ts';
 import { createRecoveryKey, formatRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
+import { buildApprovalVectors } from './approval-vectors.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 import { wrapForPairing } from './wrap-for-pairing.ts';
 
@@ -95,6 +96,7 @@ const vectors = {
     wrapped: wrapped.pairing,
     text: `https://secret.undeadliner.com/pair#v1.${vaultId}.${pairId}.${toBase64url(pairingSecret)}.${remote?.revision ?? 0}`,
   },
+  approval: await buildApprovalVectors(vaultId, await raw(vaultKey)),
   pkce: { verifier, challenge: toBase64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))) },
   before,
   remote,

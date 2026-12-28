@@ -42,11 +42,15 @@ const agree = async (privateKey: CryptoKey, theirs: CryptoKey, sender: Bytes, re
   return new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from([...shared, ...sender, ...receiver])));
 };
 
+/* What the wrapped key is for: the vault key of a device, or a computer's link key. */
+type WrappedFor = 'device' | 'link';
+
 /* Layout: the one-time public key of the wrapping side, then the wrapped key. */
 export const wrapForDevice = async (
   vaultId: string,
   devicePublicKey: Bytes,
   vaultKey: CryptoKey,
+  kind: WrappedFor = 'device',
 ): Promise<Bytes | undefined> => {
   const receiver = await importPublicKey(devicePublicKey);
   if (receiver === undefined) {
@@ -55,13 +59,14 @@ export const wrapForDevice = async (
   const oneTime = await createDeviceKeyPair();
   const sender = await exportDevicePublicKey(oneTime);
   const secret = await agree(oneTime.privateKey, receiver, sender, devicePublicKey);
-  return Uint8Array.from([...sender, ...(await wrapVaultKey({ kind: 'device', vaultId, secret }, vaultKey))]);
+  return Uint8Array.from([...sender, ...(await wrapVaultKey({ kind, vaultId, secret }, vaultKey))]);
 };
 
 export const unwrapForDevice = async (
   vaultId: string,
   device: CryptoKeyPair,
   wrapped: Bytes,
+  kind: WrappedFor = 'device',
 ): Promise<CryptoKey | undefined> => {
   const senderRaw = wrapped.slice(0, PUBLIC_KEY_BYTES);
   const sender = await importPublicKey(senderRaw);
@@ -69,5 +74,5 @@ export const unwrapForDevice = async (
     return undefined;
   }
   const secret = await agree(device.privateKey, sender, senderRaw, await exportDevicePublicKey(device));
-  return unwrapVaultKey({ kind: 'device', vaultId, secret }, wrapped.slice(PUBLIC_KEY_BYTES));
+  return unwrapVaultKey({ kind, vaultId, secret }, wrapped.slice(PUBLIC_KEY_BYTES));
 };

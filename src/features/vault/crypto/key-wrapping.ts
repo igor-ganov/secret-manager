@@ -8,7 +8,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
    (a passkey's PRF output, an ECDH result, the recovery key, a pairing code), never a password
    a person made up, since HKDF does not slow guessing down. */
 export type WrappingSecret = {
-  readonly kind: 'passkey' | 'device' | 'recovery' | 'pairing';
+  readonly kind: 'passkey' | 'device' | 'recovery' | 'pairing' | 'link';
   readonly vaultId: string;
   readonly secret: Bytes;
 };

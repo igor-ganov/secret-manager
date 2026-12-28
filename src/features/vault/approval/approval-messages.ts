@@ -1,0 +1,87 @@
+import { z } from 'zod';
+import { entryFields, entryOf, fieldsOf, type VaultEntry } from '../client/vault-entry.ts';
+
+type Bytes = Uint8Array<ArrayBuffer>;
+
+/* One sealed message, written as base64url; the limit of an entry. */
+export const MAX_SEALED = 1_900_000;
+
+/* Milliseconds since 1970, as `Date.now()` gives them. */
+const who = { program: z.string(), reason: z.string().min(1), askedAt: z.int().nonnegative() };
+
+const ask = z.discriminatedUnion('action', [
+  z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1)).min(1) }),
+  z.object({ ...who, action: z.literal('list') }),
+  z.object({ ...who, action: z.literal('save'), entry: entryFields }),
+]);
+
+const readItem = z.union([
+  z.object({ asked: z.string(), entry: entryFields }),
+  z.object({ asked: z.string(), refused: z.literal(true) }),
+  z.object({ asked: z.string(), tooLarge: z.literal(true) }),
+]);
+
+const answer = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('refused') }),
+  z.object({ kind: z.literal('read'), items: z.array(readItem) }),
+  z.object({
+    kind: z.literal('list'),
+    items: z.array(z.object({ name: z.string(), group: z.string(), description: z.string(), kind: z.string() })),
+  }),
+  z.object({ kind: z.literal('saved'), name: z.string() }),
+]);
+
+type Who = { readonly program: string; readonly reason: string; readonly askedAt: number };
+
+export type Ask = Who &
+  (
+    | { readonly action: 'read'; readonly names: readonly string[] }
+    | { readonly action: 'list' }
+    | { readonly action: 'save'; readonly entry: VaultEntry }
+  );
+
+export type ReadItem =
+  | { readonly asked: string; readonly entry: VaultEntry }
+  | { readonly asked: string; readonly refused: true }
+  /* The answer had no room left for it; asked for alone it fits. */
+  | { readonly asked: string; readonly tooLarge: true };
+
+export type ListedEntry = { readonly name: string; readonly group: string; readonly description: string; readonly kind: string };
+
+export type Answer =
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'read'; readonly items: readonly ReadItem[] }
+  | { readonly kind: 'list'; readonly items: readonly ListedEntry[] }
+  | { readonly kind: 'saved'; readonly name: string };
+
+const encode = (message: unknown): Bytes => new TextEncoder().encode(JSON.stringify(message));
+
+/* `undefined` for anything of another shape; nothing of it is repeated back. */
+const decode = <T, R>(schema: z.ZodType<T>, body: Bytes, use: (message: T) => R): R | undefined => {
+  try {
+    const parsed = schema.safeParse(JSON.parse(new TextDecoder().decode(body)));
+    return parsed.success ? use(parsed.data) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const encodeAsk = (message: Ask): Bytes =>
+  encode(message.action === 'save' ? { ...message, entry: fieldsOf(message.entry) } : message);
+
+export const decodeAsk = (body: Bytes): Ask | undefined =>
+  decode(ask, body, (message) => (message.action === 'save' ? { ...message, entry: entryOf(message.entry) } : message));
+
+export const encodeAnswer = (message: Answer): Bytes =>
+  encode(
+    message.kind === 'read'
+      ? { ...message, items: message.items.map((item) => ('entry' in item ? { ...item, entry: fieldsOf(item.entry) } : item)) }
+      : message,
+  );
+
+export const decodeAnswer = (body: Bytes): Answer | undefined =>
+  decode(answer, body, (message) =>
+    message.kind === 'read'
+      ? { ...message, items: message.items.map((item) => ('entry' in item ? { ...item, entry: entryOf(item.entry) } : item)) }
+      : message,
+  );

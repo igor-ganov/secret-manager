@@ -22,6 +22,7 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-1.1** AFTER the sign-in `secret vault connect` SHALL send a request that carries the computer's public key and its
   name, and SHALL need nothing else from the owner on the computer.
 - **AP-1.2** THE phone SHALL show the computer's name and the fingerprint of its key, the console the same fingerprint.
+  AFTER the confirmation both SHALL show the same check code of the link key.
 - **AP-1.3** WHEN the owner confirms with a fingerprint or the screen lock THE phone SHALL give the computer a link key of
   its own. The computer SHALL never receive the vault key.
 - **AP-1.4** THE phone SHALL list the connected computers and other devices and SHALL disconnect one on request.
