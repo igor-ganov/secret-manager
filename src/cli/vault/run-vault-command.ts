@@ -7,7 +7,7 @@ import type { RemoteVault, VaultTransport } from '../../features/vault/client/va
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { connectComputer } from './connect-computer.ts';
 import { loadLink } from './computer-link.ts';
-import { hasDevice, loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
+import { holdsVaultKey, loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
 import { NOT_CONNECTED } from './ask-owner.ts';
 import { approveDevice, requestsOf } from './approve-device.ts';
 import { createVault, createVaultForPhone } from './create-vault.ts';
@@ -494,7 +494,7 @@ export const runVaultCommand = async (context: VaultCommandContext, words: reado
   const [name = '', ...rest] = words;
   const action = ACTIONS.get(name);
   const args = parseVaultArgs(rest);
-  if (await hasDevice(context.keychain, context.site)) {
+  if (await holdsVaultKey(context.keychain, context.site)) {
     context.printError(HOLDS_KEY);
   }
   const outcome = action === undefined || args === undefined ? usage : await perform(name, action, context, args);

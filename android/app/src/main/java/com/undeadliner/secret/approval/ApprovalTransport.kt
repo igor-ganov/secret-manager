@@ -1,5 +1,6 @@
 package com.undeadliner.secret.approval
 
+import java.io.IOException
 import kotlinx.serialization.Serializable
 
 /** A computer that asks to be connected, or is. [connectedAt] is 0 until the phone has given it a link key. */
@@ -18,6 +19,14 @@ data class StoredClient(
 /** One open request, sealed as the computer sent it. */
 @Serializable
 data class StoredAsk(val requestId: String, val clientId: String, val ask: String, val createdAt: Long)
+
+/** Another connected computer has the name of this one. */
+class NameInUse : IOException("A connected computer has this name.")
+
+class TooManyComputers : IOException("Too many computers are connected.")
+
+/** The request stays open. */
+class NoRoomForAnswer : IOException("The server has no room for this answer now.")
 
 /** The part of the server that carries requests and answers. Trouble on the way is an `IOException`. */
 interface ApprovalTransport {

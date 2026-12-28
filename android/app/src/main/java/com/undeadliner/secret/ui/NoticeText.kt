@@ -39,4 +39,7 @@ fun textOf(notice: Notice): Int = when (notice) {
     Notice.BadComputerKey -> R.string.notice_bad_computer_key
     Notice.NotALink -> R.string.notice_not_a_link
     Notice.NotProven -> R.string.notice_not_proven
+    Notice.NameInUse -> R.string.notice_name_in_use
+    Notice.TooManyComputers -> R.string.notice_too_many_computers
+    Notice.NoRoom -> R.string.notice_no_room
 }

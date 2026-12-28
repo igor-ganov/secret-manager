@@ -2,6 +2,9 @@ package com.undeadliner.secret.app
 
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
+import com.undeadliner.secret.approval.NameInUse
+import com.undeadliner.secret.approval.NoRoomForAnswer
+import com.undeadliner.secret.approval.TooManyComputers
 import com.undeadliner.secret.crypto.VaultKeyWiped
 import com.undeadliner.secret.pairing.ConnectFailure
 import com.undeadliner.secret.vault.NotTheOwner
@@ -23,6 +26,7 @@ enum class Notice {
     NoVault, Unreadable, RolledBack, Tampered,
     NameTaken, Gone, TooLarge, NotSaved, NotStored,
     NotConfirmed, RequestEnded, BadComputerKey, NotALink, NotProven,
+    NameInUse, TooManyComputers, NoRoom,
 }
 
 /** The phone's key does not exist any more: the screen lock was removed. */
@@ -73,6 +77,9 @@ fun noticeOf(error: Exception): Notice? = when (error) {
     is SignInNeeded -> Notice.SignInNeeded
     is NotTheOwner -> Notice.WrongAccount
     is VaultHttpError -> Notice.ServerTrouble
+    is NameInUse -> Notice.NameInUse
+    is TooManyComputers -> Notice.TooManyComputers
+    is NoRoomForAnswer -> Notice.NoRoom
     is IOException -> Notice.Offline
     is GeneralSecurityException, is ProviderException -> keyNoticeOf(error)
     is VaultKeyWiped -> Notice.OwnerRefused

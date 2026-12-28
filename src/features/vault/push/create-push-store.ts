@@ -2,10 +2,37 @@ import type { D1Database } from '../../cloudflare/d1-types.ts';
 import type { PushAddress, PushStore } from './push-store.ts';
 
 export const MAX_PHONES = 10;
+/* Of one vault, whoever asks: the phone lists everything that waits anyway. */
+export const QUIET_MS = 30_000;
 
 type Dependencies = { readonly database: D1Database; readonly now: () => number };
 
 export const createPushStore = ({ database, now }: Dependencies): PushStore => ({
+  mayTell: async (vaultId) => {
+    const [told] = await database.batch([
+      database
+        .prepare(
+          `INSERT INTO vault_push_times (vault_id, told_at) VALUES (?1, ?2)
+           ON CONFLICT (vault_id) DO UPDATE SET told_at = excluded.told_at, held_back = 0 WHERE told_at <= ?3`,
+        )
+        .bind(vaultId, now(), now() - QUIET_MS),
+    ]);
+    if (told?.meta.changes === 1) {
+      return true;
+    }
+    await database.prepare('UPDATE vault_push_times SET held_back = 1 WHERE vault_id = ?1').bind(vaultId).run();
+    return false;
+  },
+
+  mayTellLate: async (vaultId) => {
+    const [told] = await database.batch([
+      database
+        .prepare('UPDATE vault_push_times SET told_at = ?2, held_back = 0 WHERE vault_id = ?1 AND held_back = 1 AND told_at <= ?3')
+        .bind(vaultId, now(), now() - QUIET_MS),
+    ]);
+    return told?.meta.changes === 1;
+  },
+
   list: async (vaultId) =>
     (
       await database

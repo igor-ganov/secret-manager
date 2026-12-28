@@ -86,6 +86,25 @@ describe('vault store (design §4)', () => {
     expect(await store.listCurrent('v1')).toHaveLength(1);
   });
 
+  test('an earlier manifest stays for 90 days, so that a hostile write cannot destroy the index', async () => {
+    const { store, db, at } = await build();
+    const kept = () => db.query('SELECT revision, manifest FROM vault_manifests ORDER BY revision').values();
+    at(2000);
+    expect(await store.commit('v1', { base: 0, manifest: 'm1', changes: [put('e1', 1, 'a')] })).toBe(true);
+    at(3000);
+    expect(await store.commit('v1', { base: 1, manifest: 'junk', changes: [] })).toBe(true);
+    expect(await store.commit('v1', { base: 1, manifest: 'late', changes: [] })).toBe(false);
+    expect(await store.commit('v1', { base: 2, manifest: 'x', changes: [put('e1', 1, 'again')] })).toBe(false);
+    expect(kept()).toEqual([[0, 'm0'], [1, 'm1']]);
+    at(2001 + HISTORY_MS);
+    await store.sweep();
+    expect(kept()).toEqual([[1, 'm1']]);
+    at(3001 + HISTORY_MS);
+    await store.sweep();
+    expect(kept()).toEqual([]);
+    expect(await store.find('owner')).toEqual({ vaultId: 'v1', revision: 2, manifest: 'junk' });
+  });
+
   test('keys are added and removed, but never the last one', async () => {
     const { store } = await build();
     await store.create({ vaultId: 'v2', subject: 'other', manifest: 'm0', keys: [{ ...KEY, kind: 'device' }] });

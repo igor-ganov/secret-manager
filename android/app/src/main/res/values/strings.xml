@@ -203,7 +203,6 @@
     <string name="notify_ask">Show a notification when a computer asks? It says nothing about what is asked.</string>
     <string name="notify_allow">Turn on</string>
     <string name="notify_on">On. A request comes within seconds, also when the application is closed.</string>
-    <string name="notify_forbidden">The phone does not let the application show notifications. Requests appear only while it is open.</string>
     <string name="notify_working">Turning on…</string>
     <string name="notify_no_play">This phone has no Google Play services. Requests appear only while the application is open.</string>
     <string name="notify_no_key">The server sends no notifications yet. Requests appear only while the application is open.</string>
@@ -245,4 +244,7 @@
     <string name="request_unknown">The computer wants to save fields that this version cannot show: %1$s. It can only be refused. Update the application, or save without them.</string>
     <string name="notice_not_a_link">This is not a link from “secret vault connect”.</string>
     <string name="notice_not_proven">Refused: the name or the key of this computer was changed on the way. Do not connect it. Start again on the computer, and if this repeats, do not use the server.</string>
+    <string name="notice_name_in_use">Another connected computer has this name already. Disconnect that one in the settings, or connect this one under another name.</string>
+    <string name="notice_too_many_computers">Too many computers are connected. Disconnect one in the settings, then open the link again.</string>
+    <string name="notice_no_room">The server has no room for this answer now. The request stays open: try again later, or give fewer entries.</string>
 </resources>

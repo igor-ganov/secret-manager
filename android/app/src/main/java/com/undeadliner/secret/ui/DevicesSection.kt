@@ -101,13 +101,13 @@ private fun DeviceRow(label: String, detail: String?, isBusy: Boolean, onRemove:
 
 /** Why a notification may not come. */
 @Composable
-fun NotificationState(status: PushStatus, isAllowed: Boolean) {
+fun NotificationState(status: PushStatus) {
     val text = when (status) {
         PushStatus.NoPlayServices -> R.string.notify_no_play
         PushStatus.NoServerKey -> R.string.notify_no_key
         PushStatus.Failed -> R.string.notify_failed
-        PushStatus.Working -> if (isAllowed) R.string.notify_working else R.string.notify_forbidden
-        PushStatus.On -> if (isAllowed) R.string.notify_on else R.string.notify_forbidden
+        PushStatus.Working -> R.string.notify_working
+        PushStatus.On -> R.string.notify_on
     }
     Text(stringResource(text), style = MaterialTheme.typography.bodyMedium)
 }

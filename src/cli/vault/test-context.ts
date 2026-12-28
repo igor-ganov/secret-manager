@@ -8,6 +8,7 @@ const unexpected = async (): Promise<never> => {
 const nobodyAsks: ApprovalTransport = {
   requestLink: unexpected,
   findLink: unexpected,
+  removeClient: unexpected,
   listClients: async () => [],
   sendAsk: unexpected,
   findAsk: unexpected,

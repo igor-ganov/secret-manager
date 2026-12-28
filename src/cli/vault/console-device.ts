@@ -36,14 +36,22 @@ export const removeDevice = async (keychain: Keychain, site: string): Promise<vo
 export const hasDevice = async (keychain: Keychain, site: string): Promise<boolean> =>
   (await keychain.get(nameOf(site))) !== undefined;
 
-export const loadDevice = async (keychain: Keychain, site: string): Promise<ConsoleDevice | undefined> => {
-  const text = (await keychain.get(nameOf(site))) ?? (await keychain.get(pendingOf(site)));
-  if (text === undefined) {
-    return undefined;
-  }
+const decode = async (text: string): Promise<ConsoleDevice> => {
   const { pair, ...rest } = stored.parse(JSON.parse(text));
   return { ...rest, pair: await importDeviceKeyPair(fromBase64url(pair)) };
 };
+
+/* Also a key of which it is not known whether the server took it: it may open
+   the vault just as well. */
+export const loadDevices = async (keychain: Keychain, site: string): Promise<readonly ConsoleDevice[]> => {
+  const texts = [await keychain.get(nameOf(site)), await keychain.get(pendingOf(site))];
+  return Promise.all(texts.filter((text) => text !== undefined).map(decode));
+};
+
+export const loadDevice = async (keychain: Keychain, site: string): Promise<ConsoleDevice | undefined> => (await loadDevices(keychain, site))[0];
+
+export const holdsVaultKey = async (keychain: Keychain, site: string): Promise<boolean> =>
+  (await hasDevice(keychain, site)) || (await keychain.get(pendingOf(site))) !== undefined;
 
 /* The highest revision stays on this computer, next to the key. */
 export const seenOf = (keychain: Keychain, site: string, device: ConsoleDevice): SeenRevision => {

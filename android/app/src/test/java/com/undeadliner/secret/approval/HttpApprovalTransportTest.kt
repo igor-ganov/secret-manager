@@ -1,5 +1,7 @@
 package com.undeadliner.secret.approval
 
+import com.undeadliner.secret.app.Notice
+import com.undeadliner.secret.app.noticeOf
 import com.undeadliner.secret.push.HttpPushServer
 import com.undeadliner.secret.push.Subscription
 import com.undeadliner.secret.signin.Http
@@ -7,6 +9,7 @@ import com.undeadliner.secret.signin.HttpAnswer
 import com.undeadliner.secret.signin.HttpRequest
 import com.undeadliner.secret.vault.VaultHttp
 import com.undeadliner.secret.vault.VaultHttpError
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,7 +56,17 @@ class HttpApprovalTransportTest {
     @Test
     fun `an ended request is an answer, other statuses are errors`() = runTest {
         listOf(404, 409).forEach { assertFalse(HttpApprovalTransport(answering(it)).answer("r", "AA")) }
-        assertThrows(VaultHttpError::class.java) { runBlocking { HttpApprovalTransport(answering(429)).answer("r", "AA") } }
+        assertThrows(VaultHttpError::class.java) { runBlocking { HttpApprovalTransport(answering(500)).answer("r", "AA") } }
+    }
+
+    @Test
+    fun `a name in use and a full server are told apart`() = runTest {
+        fun why(status: Int, work: suspend ApprovalTransport.() -> Boolean): Notice? =
+            assertThrows(IOException::class.java) { runBlocking { check(HttpApprovalTransport(answering(status)).work()) } }.let(::noticeOf)
+        assertEquals(Notice.NameInUse, why(422) { link("c", "AA") })
+        assertEquals(Notice.TooManyComputers, why(429) { link("c", "AA") })
+        assertEquals(Notice.NoRoom, why(429) { answer("r", "AA") })
+        assertEquals(Notice.ServerTrouble, why(500) { answer("r", "AA") })
     }
 
     @Test

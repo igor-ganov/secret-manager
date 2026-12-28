@@ -138,7 +138,9 @@ private fun Notifications(graph: Graph) {
     val status by graph.notifications.status.collectAsStateWithLifecycle()
     Section(R.string.notify_title)
     NotificationOffer(graph.notice)
-    NotificationState(status, rememberIsAllowed(graph.notice))
+    if (rememberIsAllowed(graph.notice)) {
+        NotificationState(status)
+    }
 }
 
 @Composable

@@ -65,9 +65,8 @@ export const unwrapWithPair = async (pair: CryptoKeyPair, wrapped: Bytes, unwrap
     : unwrap(await agree(pair.privateKey, sender, senderRaw, await exportDevicePublicKey(pair)), wrapped.slice(PUBLIC_KEY_BYTES));
 };
 
-/* TODO-LINK */
-export const wrapForDevice = (vaultId: string, devicePublicKey: Bytes, vaultKey: CryptoKey, kind: 'device' | 'link' = 'device'): Promise<Bytes | undefined> =>
-  wrapForPublicKey(devicePublicKey, (secret) => wrapVaultKey({ kind, vaultId, secret }, vaultKey));
+export const wrapForDevice = (vaultId: string, devicePublicKey: Bytes, vaultKey: CryptoKey): Promise<Bytes | undefined> =>
+  wrapForPublicKey(devicePublicKey, (secret) => wrapVaultKey({ kind: 'device', vaultId, secret }, vaultKey));
 
-export const unwrapForDevice = (vaultId: string, device: CryptoKeyPair, wrapped: Bytes, kind: 'device' | 'link' = 'device'): Promise<CryptoKey | undefined> =>
-  unwrapWithPair(device, wrapped, (secret, rest) => unwrapVaultKey({ kind, vaultId, secret }, rest));
+export const unwrapForDevice = (vaultId: string, device: CryptoKeyPair, wrapped: Bytes): Promise<CryptoKey | undefined> =>
+  unwrapWithPair(device, wrapped, (secret, rest) => unwrapVaultKey({ kind: 'device', vaultId, secret }, rest));

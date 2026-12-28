@@ -5,7 +5,7 @@ import { fromBase64url, toBase64url } from '../../crypto/base64url.ts';
 import { isRecord } from '../../http-api/guards/is-record.ts';
 import { createDeviceKeyPair, exportDevicePublicKey } from '../crypto/device-wrapping.ts';
 import { createPushNotifier } from './create-push-notifier.ts';
-import { createPushStore, MAX_PHONES } from './create-push-store.ts';
+import { createPushStore, MAX_PHONES, QUIET_MS } from './create-push-store.ts';
 import { encryptPush } from './encrypt-push.ts';
 import { isPushEndpoint } from './push-endpoint.ts';
 import { importVapidKey } from './vapid-key.ts';
@@ -77,21 +77,22 @@ describe("the server's own key (RFC 8292)", () => {
 const build = async (answer: (url: string) => Promise<Response>) => {
   const db = new Database(':memory:');
   db.exec(await Bun.file('schema.sql').text());
-  const store = createPushStore({ database: createSqliteD1(db), now: Date.now });
+  const clock = { time: 1_000_000 };
+  const store = createPushStore({ database: createSqliteD1(db), now: () => clock.time });
   const key = await importVapidKey(await makeKey());
   if (key === undefined) {
     throw new Error('no key');
   }
   const sent: { readonly url: string; readonly init: RequestInit }[] = [];
-  const notify = createPushNotifier({
-    store, key, subject: 'https://secret.test', now: Date.now,
+  const notifier = createPushNotifier({
+    store, key, subject: 'https://secret.test', now: () => clock.time,
     fetch: async (url, init) => { sent.push({ url, init }); return answer(url); },
   });
   const phone = async (pushId: string, endpoint = `${ENDPOINT}${pushId}`) => {
     const p256dh = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
     return { pushId, endpoint, p256dh, auth: AUTH };
   };
-  return { store, sent, notify, phone };
+  return { store, sent, clock, notifier, notify: notifier.tell, phone };
 };
 
 describe('telling the phones (AP-3.1)', () => {
@@ -105,6 +106,28 @@ describe('telling the phones (AP-3.1)', () => {
     const { init } = sent[0] ?? {};
     expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { ttl: '3600', urgency: 'high', 'content-encoding': 'aes128gcm' } });
     expect(JSON.stringify(init?.headers)).not.toContain('v1');
+  });
+
+  test('at most once in 30 seconds for a vault; what was held back is made up for once', async () => {
+    const { store, sent, clock, notifier, phone } = await build(async () => new Response(undefined, { status: 201 }));
+    await store.save('v1', await phone('a'));
+    await store.save('v2', await phone('b'));
+    await notifier.tellLate('v1');
+    expect(sent).toHaveLength(0);
+    await Promise.all([notifier.tell('v1'), notifier.tell('v1'), notifier.tell('v2')]);
+    expect(sent).toHaveLength(2);
+    clock.time += QUIET_MS - 1;
+    await notifier.tell('v1');
+    await notifier.tellLate('v1');
+    expect(sent).toHaveLength(2);
+    clock.time += 1;
+    await Promise.all([notifier.tellLate('v1'), notifier.tellLate('v1'), notifier.tellLate('v2')]);
+    expect(sent.map(({ url }) => url.slice(-1)).sort()).toEqual(['a', 'a', 'b']);
+    clock.time += QUIET_MS;
+    await notifier.tellLate('v1');
+    expect(sent).toHaveLength(3);
+    await notifier.tell('v1');
+    expect(sent).toHaveLength(4);
   });
 
   test('an address the service does not know any more is deleted, one that fails for now is kept', async () => {

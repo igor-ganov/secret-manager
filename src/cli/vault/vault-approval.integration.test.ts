@@ -7,11 +7,15 @@ import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
 import { createAppRequestHandler } from '../../features/app/create-app-request-handler.ts';
 import { createSqliteD1 } from '../../features/cloudflare/create-sqlite-d1.ts';
 import { randomBase64url, toBase64url } from '../../features/crypto/base64url.ts';
-import { ANSWER_MS, OPEN_MS } from '../../features/vault/approval/create-approval-store.ts';
+import { OPEN_MS } from '../../features/vault/approval/approval-messages.ts';
+import { ANSWER_MS } from '../../features/vault/approval/create-approval-store.ts';
 import { createWorkerVault } from '../../features/vault/create-worker-vault.ts';
 import { createVaultKey } from '../../features/vault/crypto/create-vault-key.ts';
+import { parseConnectLink } from '../../features/vault/crypto/connect-link.ts';
 import { createDeviceKeyPair, exportDevicePublicKey, wrapForDevice } from '../../features/vault/crypto/device-wrapping.ts';
-import { saveDevice } from './console-device.ts';
+import { wrapLinkKey } from '../../features/vault/crypto/link-wrapping.ts';
+import { QUIET_MS } from '../../features/vault/push/create-push-store.ts';
+import { saveDevice, savePendingDevice } from './console-device.ts';
 import { createVaultSession } from './create-vault-session.ts';
 import { createMemoryKeychain, type Keychain } from './keychain.ts';
 import { localFileAccess } from './local-file-access.ts';
@@ -76,7 +80,7 @@ const build = async () => {
       let pauses = 0;
       return runVault(
         {
-          ...localFileAccess, issuer: issuer.issuer, site, keychain, openBrowser, deviceLabel, stdoutIsTerminal: state.terminal, now: Date.now,
+          ...localFileAccess, issuer: issuer.issuer, site, keychain, openBrowser, deviceLabel, stdoutIsTerminal: state.terminal, now: () => Date.now() + clock.ahead,
           resolvePath: (path) => join(folder, path),
           print: (text) => void out.push(text), printError: (text) => void err.push(text),
           writeOut: async (value) => void out.push(new TextDecoder().decode(value)),
@@ -96,98 +100,187 @@ const build = async () => {
     return { out, err, state, keychain, run };
   };
 
-  const connected = async (label?: string) => {
+  type Computer = { readonly out: readonly string[] };
+  /* The link the computer shows. Here the site is not on https, as the phone wants it. */
+  const linkOf = ({ out }: Computer): string => (out.find((line) => line.includes('#v1.')) ?? '').replace(site, 'https://secret.test');
+  const confirming = (one: Computer) => () => phone.confirm(linkOf(one));
+
+  const connected = async (label = 'Console on laptop') => {
     const one = await computer(label);
-    expect(await one.run(['connect'], phone.confirmComputers)).toBe(0);
+    expect(await one.run(['connect'], confirming(one))).toBe(0);
     return one;
   };
 
   const everythingStored = () =>
     JSON.stringify(['vaults', 'vault_key_copies', 'vault_entries', 'vault_clients', 'vault_asks', 'vault_push'].map((table) => db.query(`SELECT * FROM ${table}`).all()));
 
-  return { folder, db, site, clock, pushed, handler, issuer, phone, computer, connected, everythingStored };
+  return { folder, db, site, clock, pushed, handler, issuer, phone, computer, linkOf, confirming, connected, everythingStored };
 };
 
 const modeOf = async (path: string): Promise<number> => (await stat(path)).mode & 0o777;
 
 describe('connecting a computer (AP-1)', () => {
-  test('one confirmation on the phone, the same codes on both sides, and no vault key here', async () => {
-    const { phone, computer } = await build();
+  test('its link and one confirmation on the phone', async () => {
+    const { phone, computer, confirming, linkOf, site } = await build();
     const mine = await computer();
-    const seen: { fingerprint?: string | undefined; check?: string | undefined } = {};
-    const code = await mine.run(['connect'], async () => {
-      seen.fingerprint ??= (await phone.waitingComputers())[0]?.fingerprint;
-      seen.check ??= (await phone.confirmComputers())[0];
-    });
-    expect(code).toBe(0);
-    expect(mine.out).toContain(`Fingerprint: ${seen.fingerprint}`);
-    expect(mine.out).toContain(`Check code: ${seen.check}`);
-    const site = (await phone.computers())[0];
-    expect(site).toMatchObject({ label: 'Console on laptop' });
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
+    expect(mine.out[0]).toStartWith(`${site}/connect#v1.`);
+    expect(parseConnectLink(linkOf(mine))?.clientId).toBe((await phone.computers())[0]?.clientId ?? '');
+    expect((await phone.computers())[0]).toMatchObject({ label: 'Console on laptop' });
     expect(await mine.run(['connect'])).toBe(0);
-    expect(mine.out).toContain('This computer is connected already.');
+    expect(mine.out).toEqual(['This computer is connected already.']);
     expect(await phone.computers()).toHaveLength(1);
   });
 
-  test('nothing in the password store opens the vault, and the private key is gone', async () => {
-    const { phone, computer, site } = await build();
+  test('a terminal shows the link as a QR code too', async () => {
+    const { computer, linkOf } = await build();
+    const mine = await computer();
+    mine.state.terminal = true;
+    expect(await mine.run(['connect', '--no-wait'])).toBe(4);
+    expect(mine.out).toHaveLength(2);
+    expect(mine.out[0]).toContain('\u2588');
+    expect(parseConnectLink(linkOf(mine))).toBeDefined();
+  });
+
+  test('nothing in the password store opens the vault; the private key and the secret of the link are gone', async () => {
+    const { computer, site, confirming, linkOf, phone, everythingStored } = await build();
     const kept = new Map<string, string>();
     const memory = createMemoryKeychain();
     const keychain: Keychain = { ...memory, set: async (name, value) => { kept.set(name, value); await memory.set(name, value); }, remove: async (name) => { kept.delete(name); await memory.remove(name); } };
     const mine = await computer('laptop', keychain);
-    expect(await mine.run(['connect'], phone.confirmComputers)).toBe(0);
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
     expect([...kept.keys()].sort()).toEqual([`link ${site}`, `sso ${site}`]);
-    expect([...kept.values()].join()).not.toContain(toBase64url(phone.rawKey));
+    const secret = linkOf(mine).split('.').at(-1) ?? '';
+    expect(secret).toHaveLength(43);
+    for (const text of [toBase64url(phone.rawKey), secret]) {
+      expect([...kept.values()].join()).not.toContain(text);
+    }
+    expect(everythingStored()).not.toContain(secret);
   });
 
   test('a connection survives the end of the program, before and after the answer', async () => {
-    const { phone, computer } = await build();
+    const { phone, computer, confirming, linkOf } = await build();
     const mine = await computer();
     expect(await mine.run(['connect', '--no-wait'])).toBe(4);
-    const [fingerprint] = mine.out;
+    const link = linkOf(mine);
     expect(await mine.run(['connect', '--no-wait'])).toBe(4);
-    expect(mine.out[0]).toBe(fingerprint);
+    expect(linkOf(mine)).toBe(link);
     expect(await phone.waitingComputers()).toHaveLength(1);
-    const [check] = await phone.confirmComputers();
+    expect(await confirming(mine)()).toBe('connected');
     expect(await mine.run(['connect', '--no-wait'])).toBe(0);
-    expect(mine.out).toContain(`Check code: ${check}`);
   });
 
   test('refused on the phone: said once, then a new request may be made', async () => {
-    const { phone, computer } = await build();
+    const { phone, computer, confirming } = await build();
     const mine = await computer();
     const refuse = async () => {
       const [first] = await phone.waitingComputers();
       await phone.disconnect(first?.clientId ?? '');
     };
     expect(await mine.run(['connect'], refuse)).toBe(3);
-    expect(await mine.run(['connect'], phone.confirmComputers)).toBe(0);
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
   });
 
-  test('a server that gives a link key of its own shows another check code', async () => {
-    const { phone, computer, db } = await build();
+  test('somebody with the sign-in puts in a link of their own: it is refused, said, and nothing is kept', async () => {
+    const { phone, computer, confirming, site } = await build();
     const mine = await computer();
-    const checks: (readonly string[])[] = [];
-    const swap = async () => {
-      checks.push(await phone.confirmComputers());
-      const { public_key: publicKey } = db.query<{ public_key: string }, []>('SELECT public_key FROM vault_clients').get() ?? { public_key: '' };
-      const forged = await wrapForDevice(phone.vaultId, new Uint8Array(Buffer.from(publicKey, 'base64url')), await createVaultKey(), 'link');
-      db.query('UPDATE vault_clients SET wrapped_link = ?1').run(toBase64url(forged ?? new Uint8Array()));
+    const forge = (withSecret: boolean) => async () => {
+      const [{ clientId, publicKey } = { clientId: '', publicKey: '' }] = await phone.waitingComputers();
+      const point = new Uint8Array(Buffer.from(publicKey, 'base64url'));
+      const theirs = await createVaultKey();
+      const wrapped = withSecret
+        ? await wrapLinkKey({ vaultId: phone.vaultId, clientId, connectSecret: crypto.getRandomValues(new Uint8Array(32)) }, point, theirs)
+        : await wrapForDevice(phone.vaultId, point, theirs);
+      await phone.call('PUT', `/clients/${clientId}/link`, [204], { wrapped: toBase64url(wrapped ?? new Uint8Array()) });
     };
-    expect(await mine.run(['connect'], swap)).toBe(0);
-    expect(checks[0]).toHaveLength(1);
-    expect(mine.out).not.toContain(`Check code: ${checks[0]?.[0]}`);
+    for (const forged of [forge(false), forge(true)]) {
+      expect(await mine.run(['connect'], forged)).toBe(1);
+      expect(mine.err.join()).toContain('somebody else tried');
+      expect([await mine.keychain.get(`link ${site}`), await mine.keychain.get(`new link ${site}`)]).toEqual([undefined, undefined]);
+      expect(await phone.computers()).toEqual([]);
+    }
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
+  });
+
+  test('a server that swaps the public key or the name is refused on the phone', async () => {
+    const { phone, computer, confirming, db } = await build();
+    const mine = await computer();
+    await mine.run(['connect', '--no-wait']);
+    const [before] = await phone.waitingComputers();
+    const theirs = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
+    db.query('UPDATE vault_clients SET public_key = ?1').run(theirs);
+    expect(await confirming(mine)()).toBe('refused');
+    db.query("UPDATE vault_clients SET public_key = ?1, label = 'Family laptop'").run(before?.publicKey ?? '');
+    expect(await confirming(mine)()).toBe('refused');
+    db.query('UPDATE vault_clients SET label = ?1').run(before?.label ?? '');
+    expect(await confirming(mine)()).toBe('connected');
+  });
+
+  test('a proof that is used again fits no other computer', async () => {
+    const { phone, computer, linkOf } = await build();
+    const mine = await computer();
+    await mine.run(['connect', '--no-wait']);
+    const [{ clientId, label, publicKey, proof } = { clientId: '', label: '', publicKey: '', proof: '' }] = await phone.waitingComputers();
+    const theirs = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
+    await phone.call('POST', '/clients', [201], { clientId: 'copy', label, publicKey, proof });
+    await phone.call('POST', '/clients', [201], { clientId: 'theirs', label, publicKey: theirs, proof });
+    for (const other of ['copy', 'theirs']) {
+      expect(await phone.confirm(linkOf(mine).replace(clientId, other))).toBe('refused');
+    }
+    expect((await phone.waitingComputers()).map((one) => one.clientId)).toContain(clientId);
+  });
+
+  test('the secret of a link works once', async () => {
+    const { phone, computer, linkOf, db, site } = await build();
+    const mine = await computer();
+    await mine.run(['connect', '--no-wait']);
+    const link = linkOf(mine);
+    expect(await phone.confirm(link)).toBe('connected');
+    expect(await phone.confirm(link)).toBe('gone');
+    expect(await mine.run(['connect'])).toBe(0);
+    const kept = await mine.keychain.get(`link ${site}`);
+    /* A server that lets the computer wait again: the phone answers, and the computer does not listen. */
+    db.query("UPDATE vault_clients SET connected_at = 0, wrapped_link = ''").run();
+    expect(await phone.confirm(link)).toBe('connected');
+    expect(await mine.run(['connect'])).toBe(0);
+    expect(await mine.keychain.get(`link ${site}`)).toBe(kept ?? '');
+    expect(await mine.keychain.get(`new link ${site}`)).toBeUndefined();
+    expect(await mine.run(['ask', 'mail', ...WHY, '--out', 'x'], () => phone.grant())).toBe(0);
+  });
+
+  test('a link ends after a day, also when the server keeps the computer waiting', async () => {
+    const { phone, computer, linkOf, confirming, clock, db } = await build();
+    const mine = await computer();
+    await mine.run(['connect', '--no-wait']);
+    const old = linkOf(mine);
+    clock.ahead += OPEN_MS;
+    db.query('UPDATE vault_clients SET created_at = ?1').run(Date.now() + clock.ahead);
+    expect(await phone.confirm(old)).toBe('connected');
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
+    expect(linkOf(mine)).not.toBe(old);
+    expect(await phone.computers()).toHaveLength(1);
+  });
+
+  test('a name that is in use is refused; one with hidden characters is cleaned', async () => {
+    const { phone, computer, connected, confirming } = await build();
+    await connected('Laptop');
+    const other = await computer('laptop');
+    expect(await other.run(['connect'])).toBe(1);
+    expect(other.err.join()).toContain('this name');
+    const odd = await computer(` lap\u200btop\n\u202e 2${'x'.repeat(200)}`);
+    expect(await odd.run(['connect'], confirming(odd))).toBe(0);
+    expect((await phone.computers()).some(({ label }) => label.startsWith('lap top 2xxx') && label.length <= 100)).toBe(true);
   });
 
   test('without a connection there is nothing to ask with; disconnected on the phone it is said', async () => {
-    const { phone, computer, connected } = await build();
+    const { phone, computer, connected, confirming } = await build();
     expect(await (await computer()).run(['ask', 'mail', ...WHY, '--out', 'x'])).toBe(2);
     const mine = await connected('second');
     const id = (await phone.computers()).find(({ label }) => label === 'second')?.clientId ?? '';
     await phone.disconnect(id);
     expect(await mine.run(['ask', 'mail', ...WHY, '--out', 'x'])).toBe(2);
     expect(mine.err.join()).toContain('disconnected');
-    expect(await mine.run(['connect'], phone.confirmComputers)).toBe(0);
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
     expect(await mine.run(['ask', 'mail', ...WHY, '--out', 'x'], phone.grant)).toBe(0);
   });
 });
@@ -326,6 +419,9 @@ describe('asking (AP-2, AP-4)', () => {
     for (const words of [['ask', 'mail', '--out', 'x'], ['ask', 'mail', '--why', ' ', '--out', 'x'], ['ask', 'mail', ...WHY], ['ask', 'mail', 'b', ...WHY, '--stdout'], ['ask', ...WHY], ['ask', 'mail', '--list', ...WHY], ['get', 'mail', ...WHY], ['get', 'mail', '--stdout'], ['list'], ['save', 'x', '--stdin']]) {
       expect([words, await mine.run(words)]).toEqual([words, 64]);
     }
+    for (const words of [['ask', 'n'.repeat(201), ...WHY], ['ask', 'mail', '--why', 'r'.repeat(501)], ['ask', 'mail', '--why', 'r', '--as', 'p'.repeat(101)], ['ask', ...Array.from({ length: 51 }, (_, index) => `n${index}`), ...WHY]]) {
+      expect(await mine.run([...words, '--no-wait'])).toBe(64);
+    }
     expect(await phone.openRequests()).toEqual([]);
   });
 
@@ -455,10 +551,11 @@ describe('what goes wrong', () => {
   });
 
   test('the server stores and sends nothing readable (AP-2.3, AP-3.1)', async () => {
-    const { phone, connected, everythingStored, pushed } = await build();
+    const { phone, connected, everythingStored, pushed, clock } = await build();
     const receiver = toBase64url(await exportDevicePublicKey(await createDeviceKeyPair()));
     await phone.call('PUT', '/push', [204], { pushId: 'p', endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: receiver, auth: randomBase64url(16) });
     const mine = await connected();
+    clock.ahead += QUIET_MS;
     await mine.run(['ask', 'mail', '../deploy key', ...WHY, '--no-wait', '--out', 'x']);
     const before = everythingStored();
     await phone.grant();
@@ -501,10 +598,10 @@ describe('a computer connected the old way (AP-5)', () => {
   });
 
   test('gives the key up only after the new way works', async () => {
-    const { mine, phone, db, site, keyId } = await holding();
+    const { mine, phone, db, site, keyId, confirming } = await holding();
     expect(await mine.run(['give-up-key', '--no-wait'])).toBe(4);
     expect(await mine.run(['get', 'mail', '--stdout'])).toBe(0);
-    expect(await mine.run(['give-up-key'], phone.confirmComputers)).toBe(0);
+    expect(await mine.run(['give-up-key'], confirming(mine))).toBe(0);
     expect(await mine.keychain.get(`device ${site}`)).toBeUndefined();
     expect(db.query<{ removed_at: number }, [string]>('SELECT removed_at FROM vault_key_copies WHERE key_id = ?1').get(keyId)?.removed_at).toBeGreaterThan(0);
     expect(await mine.run(['give-up-key'])).toBe(0);
@@ -514,6 +611,32 @@ describe('a computer connected the old way (AP-5)', () => {
     expect(await mine.run(['rm', 'mail'])).toBe(1);
     expect(await mine.run(['devices'])).toBe(0);
     expect(mine.out.map((line) => line.split('\t')[0]).sort()).toEqual(['computer', 'device', 'recovery']);
+  });
+
+  test('a key whose arrival at the server was not confirmed counts too', async () => {
+    const { mine, phone, db, site, keyId, confirming } = await holding();
+    const vaultKey = await crypto.subtle.importKey('raw', phone.rawKey, 'AES-GCM', true, ['encrypt', 'decrypt']);
+    const second = await makeDevice(phone.vaultId, vaultKey, 'laptop');
+    if (second === undefined) {
+      throw new Error('no device');
+    }
+    await savePendingDevice(mine.keychain, site, second.device);
+    db.query("INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at) VALUES (?1, ?2, 'device', 'laptop', ?3, 0)").run(phone.vaultId, second.row.keyId, second.row.wrapped);
+    const left = () => db.query<{ key_id: string }, []>('SELECT key_id FROM vault_key_copies WHERE removed_at = 0').all().map(({ key_id }) => key_id);
+    expect(left()).toEqual(expect.arrayContaining([keyId, second.row.keyId]));
+    expect(await mine.run(['give-up-key'], confirming(mine))).toBe(0);
+    expect(left()).not.toContain(keyId);
+    expect(left()).not.toContain(second.row.keyId);
+
+    await savePendingDevice(mine.keychain, site, second.device);
+    db.query('UPDATE vault_key_copies SET removed_at = 0 WHERE key_id = ?1').run(second.row.keyId);
+    expect(await mine.run(['answer'])).toBe(0);
+    expect(mine.err.join()).toContain(NOTICE);
+    expect(await mine.run(['give-up-key'])).toBe(0);
+    expect(left()).not.toContain(second.row.keyId);
+    expect(await mine.keychain.get(`new device ${site}`)).toBeUndefined();
+    expect(await mine.run(['answer'])).toBe(0);
+    expect(mine.err.join()).not.toContain(NOTICE);
   });
 
   test('refused on the phone, or alone in the world, it keeps the key', async () => {
