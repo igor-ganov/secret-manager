@@ -253,11 +253,18 @@ describe('connecting a computer (AP-1)', () => {
     const mine = await computer();
     await mine.run(['connect', '--no-wait']);
     const old = linkOf(mine);
-    clock.ahead += OPEN_MS;
-    db.query('UPDATE vault_clients SET created_at = ?1').run(Date.now() + clock.ahead);
-    expect(await phone.confirm(old)).toBe('connected');
+    const keepWaiting = async () => {
+      clock.ahead += OPEN_MS;
+      db.query('UPDATE vault_clients SET created_at = ?1').run(Date.now() + clock.ahead);
+    };
+    expect(await mine.run(['connect'], keepWaiting)).toBe(3);
+    await mine.run(['connect', '--no-wait']);
+    const second = linkOf(mine);
+    expect(second).not.toBe(old);
+    await keepWaiting();
+    expect(await phone.confirm(second)).toBe('connected');
     expect(await mine.run(['connect'], confirming(mine))).toBe(0);
-    expect(linkOf(mine)).not.toBe(old);
+    expect(linkOf(mine)).not.toBe(second);
     expect(await phone.computers()).toHaveLength(1);
   });
 
@@ -624,6 +631,9 @@ describe('a computer connected the old way (AP-5)', () => {
     db.query("INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at) VALUES (?1, ?2, 'device', 'laptop', ?3, 0)").run(phone.vaultId, second.row.keyId, second.row.wrapped);
     const left = () => db.query<{ key_id: string }, []>('SELECT key_id FROM vault_key_copies WHERE removed_at = 0').all().map(({ key_id }) => key_id);
     expect(left()).toEqual(expect.arrayContaining([keyId, second.row.keyId]));
+    db.query("UPDATE vault_key_copies SET removed_at = 1 WHERE key_id = 'phone'").run();
+    expect(await mine.run(['give-up-key'])).toBe(1);
+    db.query("UPDATE vault_key_copies SET removed_at = 0 WHERE key_id = 'phone'").run();
     expect(await mine.run(['give-up-key'], confirming(mine))).toBe(0);
     expect(left()).not.toContain(keyId);
     expect(left()).not.toContain(second.row.keyId);
