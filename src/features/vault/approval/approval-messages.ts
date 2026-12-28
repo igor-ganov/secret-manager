@@ -6,13 +6,23 @@ type Bytes = Uint8Array<ArrayBuffer>;
 /* One sealed message, written as base64url; the limit of an entry. */
 export const MAX_SEALED = 1_900_000;
 
+/* What the owner has to read stays readable. Counted in UTF-16 units, as both
+   JavaScript and Kotlin count. */
+export const MAX_PROGRAM = 100;
+export const MAX_REASON = 500;
+export const MAX_NAMES = 50;
+export const MAX_NAME = 200;
+
+/* Strict: the phone could not show the owner a field it does not know. */
+const savedEntry = z.strictObject(entryFields.shape);
+
 /* Milliseconds since 1970, as `Date.now()` gives them. */
-const who = { program: z.string(), reason: z.string().min(1), askedAt: z.int().nonnegative() };
+const who = { program: z.string().max(MAX_PROGRAM), reason: z.string().min(1).max(MAX_REASON), askedAt: z.int().nonnegative() };
 
 const ask = z.discriminatedUnion('action', [
-  z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1)).min(1) }),
+  z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1).max(MAX_NAME)).min(1).max(MAX_NAMES) }),
   z.object({ ...who, action: z.literal('list') }),
-  z.object({ ...who, action: z.literal('save'), entry: entryFields }),
+  z.object({ ...who, action: z.literal('save'), entry: savedEntry }),
 ]);
 
 const readItem = z.union([

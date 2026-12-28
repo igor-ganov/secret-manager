@@ -14,10 +14,10 @@ VK (phone only)
 - VK is made of random bytes. The TypeScript keeps VK as a `CryptoKey` for AES-GCM, so the reference derivation takes raw
   bytes and is used by tests and vectors; the phone has the bytes.
 - "Salt empty" is a salt of no bytes, which for HKDF is the same as 32 zero bytes.
-- The check code is the first 4 bytes of HKDF-SHA-256(ikm LK, salt empty, info `bindContext("vault/link-check/v1", vaultId,
-  clientId)`), written like a fingerprint: `0A1B 2C3D`.
-- LK reaches the computer once, sealed for its P-256 public key as in `device-wrapping.ts`, under the context kind `link`.
-  The computer keeps LK, its client id and the vault id in the system's password store.
+- LK reaches the computer once, sealed for its P-256 public key with the one-time secret S of §3 mixed in: as in
+  `device-wrapping.ts`, but the wrapping secret is SHA-256(agreed secret || S), and the context, both the HKDF info and the
+  additional data, is `bindContext("vault/link/v1", vaultId, clientId)`. The computer keeps LK, its client id and the vault
+  id in the system's password store.
 
 ## 2. Messages
 
@@ -52,32 +52,41 @@ answer = { kind: "refused" }
 
 ## 3. Connecting
 
-1. The computer makes a P-256 pair and a client id, stores both as pending, posts `{clientId, label, publicKey}` and shows
-   the fingerprint (`fingerprintOf`).
-2. The phone shows label and fingerprint; after the finger it derives LK, wraps it for the public key, puts it back and
-   shows the check code of LK.
-3. The computer unwraps LK, shows the same check code, stores LK, then deletes the private key: it has done its work.
+1. The computer makes a P-256 pair, a client id and S, 32 random bytes, and keeps all three as pending.
+2. It posts `{clientId, label, publicKey, proof}`. The proof is HMAC-SHA-256 with the key HKDF-SHA-256(ikm S, salt empty,
+   info `bindContext("vault/connect/v1", clientId)`, 32 bytes) over `bindContext("vault/connect-request/v1", clientId, label,
+   publicKey)`, the public key in base64url.
+3. It shows a link, as a QR code and as text: `https://secret.undeadliner.com/connect#v1.<clientId>.<S in base64url>`. An
+   assistant may pass it on to the owner.
+4. The phone gets the link, by opening it or by its scanner, loads the row of this client id and refuses it unless the
+   proof is right. It shows the name; after the finger it derives LK, wraps it as in §1 and puts it back.
+5. The computer opens the wrapping with its private key and S. If it does not open, somebody else has put it there: nothing
+   is kept, the console says so and ends with 1. Otherwise it keeps LK and deletes S and the private key.
 
-The check code is there because nothing in the wrapped link says who made it. A server that lies could let the phone
-confirm the right computer and give the computer a link key of its own; the fingerprints would agree, and it could read
-the entries this computer saves and the reasons it gives. Then the two codes differ, and the server cannot search for a
-key with the right code, because it never learns the code.
+- S never passes through the server. The server and the holder of a sign-in therefore can neither change what the phone
+  shows (the proof fails) nor give the computer a link key of their own (the wrapping does not open). There is nothing to
+  compare on two screens.
+- S works for one connection: for 24 hours, and only until the computer has its link. The row takes one link only.
+- The phone may list the computers that wait, but cannot confirm one without its link.
+- A name that a connected computer has already is refused, so that no request can come under a familiar name.
 
-Limit, as when a phone connects: a server that lies could put its own public key in place of the computer's. The
-fingerprint on both screens shows it. What it would win is a link that can ask, not one that can read.
+What is left: whoever has the link and a sign-in of the owner can connect their own key in place of the computer, so the
+link must go to the owner only. The page `/connect` runs no script and does not read S, but the server delivers the page: if
+the link opens in a browser instead of the application, a hostile server could deliver another page and read S. The
+application claims the address (`/.well-known/assetlinks.json`), so this needs a phone on which it does not hold the claim.
 
 ## 4. Server
 
-Tables: `vault_clients(vault_id, client_id, label, public_key, wrapped_link, created_at, connected_at)`,
+Tables: `vault_clients(vault_id, client_id, label, public_key, proof, wrapped_link, created_at, connected_at)`,
 `vault_asks(vault_id, request_id, client_id, ask, answer, created_at, answered_at, closed_at)` and
 `vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`. A time that has not come yet is 0.
 
 | Route under `/api/vault` | Who | Body | Answer |
 | --- | --- | --- | --- |
-| `POST /clients` | computer | `{clientId, label, publicKey}` | `201 {vaultId}`; `409` the id is taken; `429` |
-| `GET /clients` | phone | | `{clients: [{clientId, label, publicKey, createdAt, connectedAt}]}` |
+| `POST /clients` | computer | `{clientId, label, publicKey, proof}` | `201 {vaultId}`; `409` the id is taken; `422` a connected computer has this name; `429` |
+| `GET /clients` | phone | | `{clients: [{clientId, label, publicKey, proof, createdAt, connectedAt}]}` |
 | `GET /clients/:id` | computer | | `{vaultId, wrapped}`, `wrapped` is `""` while it waits; `404` refused, ended or disconnected |
-| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` not waiting any more |
+| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` not waiting any more, or its name was given to another one; `429` too many computers |
 | `DELETE /clients/:id` | phone | | `204`; refuses a waiting computer, disconnects a connected one, its asks go too |
 | `POST /asks` | computer | `{requestId, clientId, ask}` | `204`; `404` the computer is not connected; `409` the id was used; `429` |
 | `GET /asks` | phone | | `{asks: [{requestId, clientId, ask, createdAt}]}`, the open ones, oldest first |
@@ -90,9 +99,16 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, wrapped_link, cre
 
 - All of them stand behind the same owner-only access as the rest of the vault. Ids are 1 to 64 characters of base64url,
   made by the client; everything sealed is base64url. `wrapped`, `ask` and `answer` are the sealed bytes.
-- At most 5 open connections, and 20 open asks with 8,000,000 characters together, so that the phone's list stays small
-  enough to load. Beyond that `429`. An open connection and an open ask end after 24 hours. At most 10 phones.
-- The server never offers one route that answers for the phone: an SSO session without VK can only ask or refuse.
+- At most 5 open connections and 20 connected computers. For each computer at most 20 requests and 8,000,000 characters
+  of asks and answers; both count until the sweep has cleared them, also the answered and the closed ones, so that nobody
+  fills the database by asking and taking back. Beyond that `429`. An open connection and an open ask end after 24 hours.
+  At most 10 phones.
+- No route answers for the phone, and without VK nobody can read an entry or make an answer that opens. A sign-in alone
+  can still disturb: it can connect nothing, but it can take requests back, disconnect computers, use up the one answer of a
+  request with bytes that do not open, and, as before, remove keys and overwrite the vault's rows. Earlier versions of
+  entries and manifests stay for 90 days for that case.
+- Known limit: every client of the vault gets the same access token from the SSO, so a computer's sign-in reaches the
+  phone's routes too. Narrower scopes for computers need a change of the SSO.
 - "Once" is one `UPDATE … WHERE answered_at = 0`, not a read and then a write.
 - An answer is dropped with `DELETE`, or 10 minutes after it was given: from then on nobody gets it, and the sweep, which
   runs every 15 minutes, deletes it. The row stays without its texts for 48 hours, so

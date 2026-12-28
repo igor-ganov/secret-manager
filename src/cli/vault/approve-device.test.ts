@@ -29,7 +29,7 @@ test('a phone that asked is listed with its fingerprint and opens the vault once
   const { transport, lines, phone, run } = await build();
   expect(await run('approve')).toBe(0);
   const [fingerprint = '', label] = lines[0]?.split('\t') ?? [];
-  expect(fingerprint).toMatch(/^[0-9A-F]{4} [0-9A-F]{4}$/);
+  expect(fingerprint).toMatch(/^([0-9A-F]{4} ){4}[0-9A-F]{4}$/);
   expect(label).toBe('My phone');
   expect((await transport.load())?.keys.find(({ keyId }) => keyId === 'phone')?.kind).toBe('request');
   expect(await run('approve', fingerprint)).toBe(0);

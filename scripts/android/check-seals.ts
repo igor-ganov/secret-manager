@@ -8,6 +8,7 @@ import { openRemoteVault } from '../../src/features/vault/client/open-remote-vau
 import type { RemoteVault } from '../../src/features/vault/client/vault-transport.ts';
 import { VAULT_KEY_ALGORITHM } from '../../src/features/vault/crypto/create-vault-key.ts';
 import { importDeviceKeyPair, unwrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
+import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
 import { unwrapVaultKey } from '../../src/features/vault/crypto/key-wrapping.ts';
 import { parseRecoveryKey } from '../../src/features/vault/crypto/recovery-key.ts';
 import { approvalVectors, checkApproval } from './check-approval.ts';
@@ -27,7 +28,7 @@ const sealed = z.object({
   vaultId: z.string(),
   vaultKey: z.string(),
   recovery: wrapped.extend({ typed: z.string() }),
-  device: wrapped.extend({ publicKey: z.string(), privateKey: z.string() }),
+  device: wrapped.extend({ publicKey: z.string(), privateKey: z.string(), fingerprint: z.string().optional() }),
   pairing: wrapped.extend({ secret: z.string() }),
   /* Not yet in what an older version of the phone's tests writes. */
   approval: approvalVectors.optional(),
@@ -59,6 +60,8 @@ const check = async (path: string | URL): Promise<readonly string[]> => {
   const results = {
     recovery: (await rawOf(await unwrapVaultKey({ kind: 'recovery', vaultId, secret }, fromBase64url(recovery.wrapped)))) === vaultKey,
     device: (await rawOf(await unwrapForDevice(vaultId, pair, fromBase64url(device.wrapped)))) === vaultKey,
+    /* Older versions of the phone's tests do not write it. */
+    fingerprint: (device.fingerprint === undefined && path !== VECTORS) || (await fingerprintOf(fromBase64url(device.publicKey))) === device.fingerprint,
     pairing: byPairing !== undefined && toBase64url(byPairing) === vaultKey,
     entries: JSON.stringify(await entriesOf(key, remote, vaultId)) === JSON.stringify(entries.map(sorted).sort()),
     ...(approval === undefined ? { approval: path !== VECTORS } : await checkApproval(vaultId, fromBase64url(vaultKey), approval)),
