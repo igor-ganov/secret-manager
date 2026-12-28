@@ -163,20 +163,12 @@
     <string name="requests_none_text">When a computer asks for a password, the request appears here.</string>
     <string name="history">Answered</string>
     <string name="wants_connect">New computer</string>
-    <string name="wants_list">Names of all entries</string>
     <string name="wants_save">Save “%1$s”</string>
-    <string name="wants_unreadable">Request that does not open</string>
-    <string name="field_computer">Computer</string>
-    <string name="field_program">Program (the computer says)</string>
-    <string name="field_reason">Why (the computer says)</string>
-    <string name="field_time">Asked</string>
-    <string name="request_read_title">Asked entries</string>
-    <string name="request_no_match">No entry has exactly this name.</string>
+    <string name="request_no_match">No entry is named “%1$s”.</string>
     <string name="request_choose">Choose an entry</string>
     <string name="request_choose_other">Choose another one</string>
     <string name="requests_one">Request</string>
     <string name="request_asked_name">The computer asks for</string>
-    <string name="request_list_text">The computer will see the name, group and description of every entry. It will not see any value.</string>
     <string name="request_unreadable_text">It is damaged or older than a day, the clock of the phone or the computer is wrong, or the server has changed the name of the computer. It can only be refused.</string>
     <string name="request_new_entry">A new entry will be added.</string>
     <string name="request_replaces">An existing entry will be changed. What is not listed here stays.</string>
@@ -189,7 +181,7 @@
     <string name="allow_save">Allow saving</string>
     <string name="refuse">Refuse</string>
     <string name="answering">Sending the answer</string>
-    <string name="computer_may">It will be able to ask. Every password it asks for still waits for your finger.</string>
+    <string name="computer_may">It will be able to ask for passwords.</string>
     <string name="connect_computer">Connect</string>
     <string name="answered_given">Given: %1$s</string>
     <string name="answered_refused">Not given: %1$s</string>
@@ -249,13 +241,39 @@
     <string name="computer_not_here">Not confirmed on this phone</string>
     <string name="confirm_grant_names">Give the names of all entries</string>
     <string name="request_will_give">Will give: %1$s</string>
-    <string name="request_nothing_chosen">Nothing is chosen.</string>
+    <string name="request_nothing_chosen">Nothing chosen</string>
     <string name="request_asked_for">Asked for: “%1$s”</string>
     <string name="request_will_replace">Replaces the value of “%1$s”</string>
-    <string name="allow_replace">Replace</string>
+    <string name="allow_replace">Replace the value</string>
     <string name="request_similar">The vault already has a similar name: %1$s. It will not be changed.</string>
     <string name="request_unfit">The entry has no value, or its name has invisible characters or extra spaces. It can only be refused.</string>
     <string name="answered_unsure">The connection broke: it is not known whether the computer got it.</string>
     <string name="notice_changed">An entry was changed on another device meanwhile. Nothing was sent. Look at the request again.</string>
     <string name="notice_not_yet">The vault is still loading. Try again in a moment.</string>
+
+    <string name="asks_connect">%1$s wants to connect</string>
+    <string name="asks_unreadable">%1$s sent a request that does not open</string>
+    <string name="asks_names">%1$s asks for the names of your entries</string>
+    <string name="asks_save">%1$s asks to save “%2$s”</string>
+    <string name="asks_change">%1$s asks to change “%2$s”</string>
+    <string name="just_now">just now</string>
+    <string name="show_exact_time">Show the exact time</string>
+    <string name="spoken_time">Asked: %1$s</string>
+    <string name="spoken_program">Program, as the computer says: %1$s</string>
+    <string name="computer_says">%1$s says: %2$s</string>
+    <string name="quoted">“%1$s”</string>
+    <string name="names_seen">The computer will see the name, group and description of each.</string>
+    <string name="names_no_values">It will not see any value.</string>
+    <string name="allow_all">Allow %1$d</string>
+    <string name="answer_allowed">Allowed</string>
+    <string name="answer_saved">Saved</string>
+    <string name="computer_waits_finger">Every password it asks for still waits for your finger.</string>
+    <plurals name="asks_passwords">
+        <item quantity="one">%1$s asks for %2$d password</item>
+        <item quantity="other">%1$s asks for %2$d passwords</item>
+    </plurals>
+    <plurals name="asks_entries">
+        <item quantity="one">%1$s asks for %2$d entry</item>
+        <item quantity="other">%1$s asks for %2$d entries</item>
+    </plurals>
 </resources>

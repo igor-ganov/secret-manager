@@ -1,13 +1,12 @@
 package com.undeadliner.secret.ui.requests
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,10 +15,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
@@ -30,7 +29,6 @@ import com.undeadliner.secret.approval.ConnectLink
 import com.undeadliner.secret.approval.LinkedComputer
 import com.undeadliner.secret.approval.ProvenComputer
 import com.undeadliner.secret.approval.shown
-import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.NoticeBanner
 import com.undeadliner.secret.ui.Page
 import com.undeadliner.secret.ui.ScrollingColumn
@@ -74,23 +72,27 @@ private fun Outcome(onDone: () -> Unit, content: @Composable ColumnScope.() -> U
 @Composable
 private fun ProvenScreen(computer: ProvenComputer, decision: Decision, onDone: () -> Unit) {
     val client = computer.client
+    val entrance = rememberEntrance()
+    val reminder = stringResource(R.string.computer_only_yours)
+    val isLarge = isTextLarge()
+    val yes = Yes(stringResource(R.string.connect_computer), done = R.string.answered_connected) { decision.grant({ connect(computer) }, onDone) }
     BackHandler(onBack = onDone)
     Page(
         title = stringResource(R.string.wants_connect),
         onBack = onDone,
-        bottom = {
-            AnswerBar(
-                decision = decision,
-                yes = Yes(stringResource(R.string.connect_computer), stringResource(R.string.computer_only_yours)) { decision.make({ connect(computer) }, onDone) },
-                onRefuse = { decision.make({ turnAway(client.clientId, client.label) }, onDone) },
-            )
-        },
+        bottom = { AnswerBar(decision, yes, { decision.refuse({ turnAway(client.clientId, client.label) }, onDone) }, reminder.takeUnless { isLarge }) },
     ) { inner ->
         ScrollingColumn(inner) {
-            Glyph(R.drawable.ic_computer, Modifier.size(56.dp))
-            Text(shown(client.label), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.computer_may))
-            Fact(R.string.field_time, timeOf(client.createdAt))
+            PageHero(entrance, R.drawable.ic_add, decision.stage)
+            Column(Modifier.fillMaxWidth().entering(entrance, 1), horizontalAlignment = Alignment.CenterHorizontally) {
+                HeroWords(stringResource(R.string.asks_connect, shown(client.label)), warning = null) { QuietLine(program = null, client.createdAt) }
+                /* With a large text the bar has room for the answers only. */
+                if (isLarge) WarningChip(reminder)
+            }
+            Column(Modifier.entering(entrance, 2)) {
+                TellingRow(R.drawable.ic_bell, stringResource(R.string.computer_may))
+                TellingRow(R.drawable.ic_fingerprint, stringResource(R.string.computer_waits_finger))
+            }
         }
     }
 }

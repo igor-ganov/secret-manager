@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -41,16 +43,32 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Notice
 
 val SCREEN_PADDING = 16.dp
-private val READABLE_WIDTH = 640.dp
+val READABLE_WIDTH = 640.dp
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier) {
     Icon(painterResource(icon), contentDescription = null, modifier = modifier)
+}
+
+private const val GLYPH_SHARE = 0.6f
+
+/** The round picture of a thing, as in the list of the vault. */
+@Composable
+fun RoundIcon(
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    container: Color = MaterialTheme.colorScheme.secondaryContainer,
+) {
+    Surface(modifier.size(size), shape = CircleShape, color = container) {
+        Box(contentAlignment = Alignment.Center) { Glyph(icon, Modifier.size(size * GLYPH_SHARE)) }
+    }
 }
 
 /** A button of 48 dp with a picture; [label] is what TalkBack says. */

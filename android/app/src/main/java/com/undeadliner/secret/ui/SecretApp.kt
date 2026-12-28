@@ -101,6 +101,7 @@ private fun OpenVault(state: AppState.Open, link: ConnectLink?, model: AppModel,
         )
         Route.Requests -> RequestsScreen(
             inbox = inbox,
+            entries = state.entries,
             notice = graph.notice,
             onSignIn = model::signInAgain,
             onOpen = { id -> inbox.waiting.find { it.id == id }?.let { route = Route.Request(it) } },

@@ -167,20 +167,12 @@
     <string name="requests_none_text">Когда компьютер попросит пароль, запрос появится здесь.</string>
     <string name="history">Отвеченные</string>
     <string name="wants_connect">Новый компьютер</string>
-    <string name="wants_list">Названия всех записей</string>
     <string name="wants_save">Сохранить «%1$s»</string>
-    <string name="wants_unreadable">Запрос не открывается</string>
-    <string name="field_computer">Компьютер</string>
-    <string name="field_program">Программа (со слов компьютера)</string>
-    <string name="field_reason">Зачем (со слов компьютера)</string>
-    <string name="field_time">Время запроса</string>
-    <string name="request_read_title">Какие записи нужны</string>
-    <string name="request_no_match">Записи с точно таким названием нет.</string>
+    <string name="request_no_match">Записи «%1$s» нет.</string>
     <string name="request_choose">Выбрать запись</string>
     <string name="request_choose_other">Выбрать другую</string>
     <string name="requests_one">Запрос</string>
     <string name="request_asked_name">Компьютер просит</string>
-    <string name="request_list_text">Компьютер увидит название, группу и описание каждой записи. Значений он не увидит.</string>
     <string name="request_unreadable_text">Он повреждён или старше суток, часы телефона или компьютера идут неверно, или сервер изменил имя компьютера. Его можно только отклонить.</string>
     <string name="request_new_entry">Будет добавлена новая запись.</string>
     <string name="request_replaces">Будет изменена существующая запись. Чего нет в списке, останется как есть.</string>
@@ -193,7 +185,7 @@
     <string name="allow_save">Разрешить сохранить</string>
     <string name="refuse">Отклонить</string>
     <string name="answering">Отправка ответа</string>
-    <string name="computer_may">Он сможет отправлять запросы. Каждый пароль по-прежнему отдаёте только вы.</string>
+    <string name="computer_may">Он сможет отправлять запросы.</string>
     <string name="connect_computer">Подключить</string>
     <string name="answered_given">Отдано: %1$s</string>
     <string name="answered_refused">Не отдано: %1$s</string>
@@ -257,13 +249,43 @@
     <string name="computer_not_here">Не подтверждён на этом телефоне</string>
     <string name="confirm_grant_names">Отдать названия всех записей</string>
     <string name="request_will_give">Будет отдано: %1$s</string>
-    <string name="request_nothing_chosen">Ничего не выбрано.</string>
+    <string name="request_nothing_chosen">Ничего не выбрано</string>
     <string name="request_asked_for">Запрошено: «%1$s»</string>
     <string name="request_will_replace">Значение «%1$s» будет заменено</string>
-    <string name="allow_replace">Заменить</string>
+    <string name="allow_replace">Заменить значение</string>
     <string name="request_similar">В хранилище уже есть похожее название: %1$s. Та запись не изменится.</string>
     <string name="request_unfit">У записи нет значения, или в её названии есть невидимые символы либо лишние пробелы. Запрос можно только отклонить.</string>
     <string name="answered_unsure">Связь оборвалась: неизвестно, получил ли компьютер ответ.</string>
     <string name="notice_changed">Запись тем временем изменили на другом устройстве. Ничего не отправлено. Посмотрите запрос ещё раз.</string>
     <string name="notice_not_yet">Хранилище ещё загружается. Попробуйте через минуту.</string>
+
+    <string name="asks_connect">%1$s хочет подключиться</string>
+    <string name="asks_unreadable">%1$s: запрос не открывается</string>
+    <string name="asks_names">%1$s просит названия всех записей</string>
+    <string name="asks_save">%1$s просит сохранить «%2$s»</string>
+    <string name="asks_change">%1$s просит изменить «%2$s»</string>
+    <string name="just_now">только что</string>
+    <string name="show_exact_time">Показать точное время</string>
+    <string name="spoken_time">Время запроса: %1$s</string>
+    <string name="spoken_program">Программа, со слов компьютера: %1$s</string>
+    <string name="computer_says">%1$s сообщает: %2$s</string>
+    <string name="quoted">«%1$s»</string>
+    <string name="names_seen">Компьютер увидит название, группу и описание каждой.</string>
+    <string name="names_no_values">Значений он не увидит.</string>
+    <string name="allow_all">Разрешить %1$d</string>
+    <string name="answer_allowed">Разрешено</string>
+    <string name="answer_saved">Сохранено</string>
+    <string name="computer_waits_finger">Каждый пароль по-прежнему отдаёте только вы, своим пальцем.</string>
+    <plurals name="asks_passwords">
+        <item quantity="one">%1$s просит %2$d пароль</item>
+        <item quantity="few">%1$s просит %2$d пароля</item>
+        <item quantity="many">%1$s просит %2$d паролей</item>
+        <item quantity="other">%1$s просит %2$d пароля</item>
+    </plurals>
+    <plurals name="asks_entries">
+        <item quantity="one">%1$s просит %2$d запись</item>
+        <item quantity="few">%1$s просит %2$d записи</item>
+        <item quantity="many">%1$s просит %2$d записей</item>
+        <item quantity="other">%1$s просит %2$d записи</item>
+    </plurals>
 </resources>

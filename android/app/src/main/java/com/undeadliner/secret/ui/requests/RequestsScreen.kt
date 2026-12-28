@@ -1,24 +1,25 @@
 package com.undeadliner.secret.ui.requests
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -27,21 +28,25 @@ import androidx.compose.ui.unit.dp
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.Inbox
 import com.undeadliner.secret.app.Notice
-import com.undeadliner.secret.approval.Answered
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.ui.Banner
-import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.Page
+import com.undeadliner.secret.ui.RoundIcon
 import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.ui.Section
 import com.undeadliner.secret.ui.textOf
+import com.undeadliner.secret.vault.OpenedEntry
+
+private val LIST_ICON = 48.dp
 
 /** What waits for an answer, and what has been answered. */
 @Composable
-fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
+fun RequestsScreen(inbox: Inbox, entries: List<OpenedEntry>, notice: AskNotice, onOpen: (String) -> Unit, onSignIn: () -> Unit, onBack: () -> Unit) {
     val isAllowed = rememberIsAllowed(notice)
+    val entrance = rememberEntrance()
+    val waiting = inbox.waiting.sortedBy { it is Waiting.NewComputer }
     Page(stringResource(R.string.requests), onBack) { inner ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -49,80 +54,72 @@ fun RequestsScreen(inbox: Inbox, notice: AskNotice, onOpen: (String) -> Unit, on
                 start = SCREEN_PADDING, end = SCREEN_PADDING,
                 top = inner.calculateTopPadding() + 8.dp, bottom = inner.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             inbox.notice?.let { why ->
                 item(key = "notice") {
-                    Banner(stringResource(textOf(why)), actionLabel = stringResource(R.string.sign_in).takeIf { why == Notice.SignInNeeded }, onAction = onSignIn)
+                    Banner(stringResource(textOf(why)), Modifier.padding(bottom = 12.dp), actionLabel = stringResource(R.string.sign_in).takeIf { why == Notice.SignInNeeded }, onAction = onSignIn)
                 }
             }
             if (!isAllowed) {
-                item(key = "allow") { NotificationOffer(notice) }
+                item(key = "allow") { Box(Modifier.padding(bottom = 12.dp)) { NotificationOffer(notice) } }
             }
-            if (inbox.waiting.isEmpty() && inbox.notice == null) {
-                item(key = "none") { NothingWaits() }
+            if (waiting.isEmpty() && inbox.notice == null) {
+                item(key = "none") { NothingWaits(entrance, hasHistory = inbox.history.isNotEmpty()) }
             }
-            items(inbox.waiting.sortedBy { it is Waiting.NewComputer }, key = { "${it::class.simpleName} ${it.id}" }) { waiting ->
-                if (waiting is Waiting.NewComputer) ComputerNews(waiting) else WaitingCard(waiting) { onOpen(waiting.id) }
+            itemsIndexed(waiting, key = { _, it -> "${it::class.simpleName} ${it.id}" }) { at, one ->
+                WaitingRow(one, entries, dockedShape(at, waiting.size), Modifier.animateItem().padding(bottom = DOCK_GAP).entering(entrance, at), onOpen)
             }
             if (inbox.history.isNotEmpty()) {
-                item(key = "history") { Section(R.string.history) }
+                item(key = "history") { Box(Modifier.padding(top = 16.dp, bottom = 12.dp)) { Section(R.string.history) } }
             }
-            items(inbox.history, key = { "answered ${it.id}" }) { AnsweredRow(it) }
+            itemsIndexed(inbox.history, key = { _, it -> "answered ${it.id}" }) { at, one -> AnsweredRow(one, isLast = at == inbox.history.lastIndex, Modifier.animateItem()) }
         }
     }
 }
 
 @Composable
-private fun NothingWaits() {
-    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.requests_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Text(stringResource(R.string.requests_none_text), textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun WaitingCard(waiting: Waiting, onOpen: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Glyph(R.drawable.ic_key, Modifier.size(24.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(subjectOf(waiting), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(shown(waiting.label), style = MaterialTheme.typography.bodyMedium)
-                (waiting as? Waiting.Question)?.let {
-                    Text(shown(it.ask.reason), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-                Text(timeOf(waiting.since), style = MaterialTheme.typography.bodySmall)
-            }
+private fun NothingWaits(entrance: Entrance, hasHistory: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = if (hasHistory) 16.dp else 72.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ComputerHero(R.drawable.ic_key, Modifier.entering(entrance, 0))
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp).entering(entrance, 1), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.requests_none), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.requests_none_text), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
 
-/** Nothing to press: without the link nobody knows whose computer this is. */
+/** The page of the request in small. A new computer has nothing to press: without its link nobody knows whose it is. */
 @Composable
-private fun ComputerNews(computer: Waiting.NewComputer) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Glyph(R.drawable.ic_computer, Modifier.size(24.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(shown(computer.label), style = MaterialTheme.typography.titleMedium)
+private fun WaitingRow(waiting: Waiting, entries: List<OpenedEntry>, shape: Shape, modifier: Modifier, onOpen: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    if (waiting is Waiting.NewComputer) {
+        Surface(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = shape, color = colors.surfaceContainer) { WaitingWords(waiting, entries) }
+    } else {
+        Surface({ onOpen(waiting.id) }, modifier.fillMaxWidth(), shape = shape, color = colors.primaryContainer) { WaitingWords(waiting, entries) }
+    }
+}
+
+@Composable
+private fun WaitingWords(waiting: Waiting, entries: List<OpenedEntry>) {
+    val question = waiting as? Waiting.Question
+    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        SmallComputer(badgeOf(waiting, entries))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(headlineOf(waiting, entries), style = MaterialTheme.typography.titleMedium)
+            question?.let { Text(stringResource(R.string.quoted, shown(it.ask.reason)), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            if (waiting is Waiting.NewComputer) {
                 Text(stringResource(R.string.computer_waits), style = MaterialTheme.typography.bodyMedium)
-                Text(timeOf(computer.since), style = MaterialTheme.typography.bodySmall)
             }
+            Text(listOfNotNull(question?.ask?.program?.let(::shown)?.ifEmpty { null }, agoText(waiting.since)).joinToString(", "), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
-private fun AnsweredRow(answered: Answered) {
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(outcomeOf(answered), style = MaterialTheme.typography.bodyLarge)
-        val who = listOf(shown(answered.computer), shown(answered.program)).filter(String::isNotEmpty).joinToString(" · ")
-        Text(who, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (answered.reason.isNotEmpty()) {
-            Text(shown(answered.reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(timeOf(answered.at), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+private fun SmallComputer(@DrawableRes badge: Int) {
+    val colors = MaterialTheme.colorScheme
+    Box {
+        RoundIcon(R.drawable.ic_computer, size = LIST_ICON, container = colors.surface)
+        RoundIcon(badge, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp), 24.dp, colors.primary)
     }
 }
