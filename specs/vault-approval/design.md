@@ -14,10 +14,11 @@ VK (phone only)
 - VK is made of random bytes. The TypeScript keeps VK as a `CryptoKey` for AES-GCM, so the reference derivation takes raw
   bytes and is used by tests and vectors; the phone has the bytes.
 - "Salt empty" is a salt of no bytes, which for HKDF is the same as 32 zero bytes.
-- LK reaches the computer once, sealed for its P-256 public key with the one-time secret S of §3 mixed in: as in
-  `device-wrapping.ts`, but the wrapping secret is SHA-256(agreed secret || S), and the context, both the HKDF info and the
-  additional data, is `bindContext("vault/link/v1", vaultId, clientId)`. The computer keeps LK, its client id and the vault
-  id in the system's password store.
+- LK reaches the computer once, wrapped with the pair Pp that the phone showed at the meeting of §3. The agreed secret is that
+  of `device-wrapping.ts`, SHA-256(ECDH || Pp || Pc); the wrapping secret is SHA-256(agreed secret || T) with the transcript T
+  of §3; the context, both the HKDF info and the additional data, is `bindContext("vault/link/v1", vaultId, clientId)`. What is
+  sent is the wrapped key alone, without Pp in front. The computer keeps LK, its client id and the vault id in the system's
+  password store.
 
 ## 2. Messages
 
@@ -58,56 +59,65 @@ answer = { kind: "refused" }
 
 ## 3. Connecting
 
-1. The computer makes a P-256 pair, a client id and S, 32 random bytes, and keeps all three as pending.
-2. It posts `{clientId, label, publicKey, proof}`. The proof is HMAC-SHA-256 with the key HKDF-SHA-256(ikm S, salt empty,
-   info `bindContext("vault/connect/v1", clientId)`, 32 bytes) over `bindContext("vault/connect-request/v1", clientId, label,
-   publicKey)`, the public key in base64url.
-3. It shows a link, as a QR code and as text: `https://secret.undeadliner.com/connect#v1.<clientId>.<S in base64url>`. An
-   assistant may pass it on to the owner.
-4. The phone gets the link, by opening it or by its scanner, loads the row of this client id and refuses it unless the
-   proof is right. It shows the name; after the finger it derives LK, wraps it as in §1 and puts it back.
-5. The computer opens the wrapping with its private key and S. If it does not open, somebody else has put it there: nothing
-   is kept, the console says so and ends with 1. Otherwise it keeps LK and deletes S and the private key.
+The owner opens the notification, compares six digits with the screen of the computer, and puts the finger down.
 
-- S never passes through the server. The server and the holder of a sign-in therefore can neither change what the phone
-  shows (the proof fails) nor give the computer a link key of their own (the wrapping does not open). There is nothing to
-  compare on two screens.
-- S works for one connection: for 24 hours, and only until the computer has its link. The row takes one link only.
-- The phone may list the computers that wait, but cannot confirm one without its link.
+1. The computer makes a P-256 pair Pc, a client id and a nonce Nc of 32 random bytes, and posts
+   `{clientId, label, publicKey, commit}` with
+   `commit = SHA-256(bindContext("vault/connect-commit/v1", clientId, label, publicKey, Nc))`.
+2. When the owner opens the request, the phone makes a one-time pair Pp and a nonce Np of 32 random bytes and puts the
+   meeting `{phoneKey, phoneNonce}`.
+3. The waiting computer sees the meeting, writes it down, and only then puts `{nonce: Nc}`. It prints the code.
+4. The phone sees Nc, checks the commitment against the row it showed, computes the code and shows it. The owner compares,
+   puts the finger down, and the phone wraps LK (§1) and puts the link.
+5. The computer opens the link with the Pp and the transcript of its code, keeps LK and forgets Pc's private half and Nc.
+
+```
+T    = SHA-256(bindContext("vault/connect-code/v1", vaultId, clientId, label, publicKey, phoneKey, phoneNonce, Nc))
+code = the first 6 bytes of T as a big-endian number, modulo 1,000,000, six digits, shown as "123 456"
+```
+
+- Keys, nonces and hashes are base64url, and go into the contexts as exactly the text that was sent.
+- Why the code can be short: whoever stands in between has to show each side a key of their own, and gets a different
+  transcript on each side. They would have to find values that give the same six digits. But the phone sees Nc only after
+  Pp and Np are fixed, and the computer has fixed Nc by the commitment before it sees Np. So there is nothing to search
+  through, only one guess in a million for each time the owner compares.
+- **One meeting for one opening of the screen.** The phone never makes a new Pp or Np by itself; a repeated attempt sends the
+  same values. Otherwise a server could answer with errors until a code fits. A new opening may replace a meeting as long
+  as Nc has not been put; afterwards only a new request of the computer helps.
+- The computer puts Nc for one meeting only. If it is later shown another one, somebody stands in between, or the phone was
+  opened a second time at that very moment: the request is dead, the console says so, removes it and ends with 1.
+- A wrong commitment on the phone means the same: it shows no code and offers only to refuse.
+- `seenAt` is the time the computer looked last. The phone compares it with `now` of the same answer and says after 30 seconds
+  that the computer is not answering.
 - A name that a connected computer has already is refused, so that no request can come under a familiar name. Names are
   compared by a key made in JavaScript: NFKC, lower case. A name holds no invisible characters and no spaces but single ones
   between words.
-- When the wrapping does not open, the link was refused, or a day has passed, the computer forgets its pending connection and
+- When the link does not open, the request was refused, or a day has passed, the computer forgets its pending connection and
   removes its row.
 
-What is left: S protects only as long as nobody else has it. Somebody with S and either a sign-in of the owner or the server
-can put a row with a public key of their own and a right proof under the same client id. The owner sees the expected name
-and confirms, the attacker gets the real link key, wraps it again for the computer, and from then on reads the asks and the
-answers. Neither the phone nor the computer notices. So:
-
-- The link goes to the owner only, and the owner confirms only a connection that was started just now and by them.
-- `/connect` runs no script and does not read S, but a hostile server can deliver another page, and it also controls
-  `/.well-known/assetlinks.json`, on which Android bases its decision to open the application. The claim is therefore no
-  protection against the server. If the link opens in a browser, S may be known: the page and the console say not to confirm,
-  but to drop the connection (`connect --cancel`) and to start again.
-- Scanning the code inside the application never hands S to a browser and is the safest way.
-
-The page and the claim are answered by the Worker, the page with `default-src 'none'`. The claim names the package
-`com.undeadliner.secret` and the SHA-256 of the certificate that signs the released application.
+What is left: the code protects the side where the owner looks, the phone. It keeps LK from everybody but the computer that
+shows the same code. It does not protect the computer from somebody with a sign-in of the owner, or the server, who answers it in
+place of the phone: the computer shows a code that no phone shows, and is given a link key of the attacker, who can then read
+what it asks and saves, but nothing of the vault. The console therefore prints the code before it keeps the link, and an
+assistant passes it on to the owner. If the phone shows no such code, the computer has to be connected anew. This ends when
+computers get tokens of their own (§4).
 
 ## 4. Server
 
-Tables: `vault_clients(vault_id, client_id, label, name_key, public_key, proof, wrapped_link, created_at, connected_at)`,
+Tables: `vault_computers(vault_id, client_id, label, name_key, public_key, commitment, phone_key, phone_nonce, nonce,
+wrapped_link, created_at, seen_at, connected_at)` (`vault_clients` of version 0.2.0 stays unused),
 `vault_asks(vault_id, request_id, client_id, ask, answer, created_at, answered_at, closed_at)` and
 `vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`, `vault_push_sent(vault_id, told_at)`, `vault_push_held(vault_id)`, and
 `vault_manifests(vault_id, revision, manifest, superseded_at)` for replaced manifests. A time that has not come yet is 0.
 
 | Route under `/api/vault` | Who | Body | Answer |
 | --- | --- | --- | --- |
-| `POST /clients` | computer | `{clientId, label, publicKey, proof}` | `201 {vaultId}`; `409` the id is taken; `422` a connected computer has this name; `429` |
-| `GET /clients` | phone | | `{clients: [{clientId, label, publicKey, proof, createdAt, connectedAt}]}` |
-| `GET /clients/:id` | computer | | `{vaultId, wrapped}`, `wrapped` is `""` while it waits; `404` refused, ended or disconnected |
-| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` not waiting any more; `422` its name was given to another one; `429` too many computers |
+| `POST /clients` | computer | `{clientId, label, publicKey, commit}` | `201 {vaultId}`; `409` the id is taken; `422` a connected computer has this name; `429` |
+| `GET /clients` | phone | | `{now, clients: [{clientId, label, publicKey, commit, phoneKey, phoneNonce, nonce, createdAt, seenAt, connectedAt}]}`; `""` and 0 for what has not come yet |
+| `GET /clients/:id` | computer only: it counts as its look | | `{vaultId, phoneKey, phoneNonce, wrapped}`, `""` for what has not come yet; `404` refused, ended or disconnected |
+| `PUT /clients/:id/meeting` | phone | `{phoneKey, phoneNonce}` | `204`, also for the same values again; `409` the nonce was put already, or not waiting any more |
+| `PUT /clients/:id/nonce` | computer | `{nonce}` | `204`, also for the same one again; `409` no meeting yet, another nonce, or not waiting any more |
+| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` the nonce was not put yet, or not waiting any more; `422` its name was given to another one; `429` too many computers |
 | `DELETE /clients/:id` | both | | `204`; refuses a waiting computer, disconnects a connected one, its asks go too |
 | `POST /asks` | computer | `{requestId, clientId, ask}` | `204`; `404` the computer is not connected; `409` the id was used; `429` |
 | `GET /asks` | phone | | `{asks: [{requestId, clientId, ask, createdAt}]}`, the open ones, oldest first; together at most 8,000,000 characters, the largest are left out first |
@@ -146,7 +156,9 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
 
 - The phone gets its subscription from Google's servers through the UnifiedPush library with the embedded FCM distributor;
   no Firebase project or service account is needed.
-- Payload: the text `vault`, always the same, encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
+- Payload: one of two constant words, so that the application can word the notification: `ask` for a request, `connect` for a
+  computer that wants to be connected. Nothing else goes in. For one that was held back it is `ask` if any ask is open. The
+  application treats an unknown word as `ask`. Encrypted by RFC 8291 (`aes128gcm`); `TTL: 3600`, `Urgency: high`.
 - The server names itself with a VAPID token (RFC 8292, ES256). Its subject is the vault's https origin. The key is the Worker
   secret `VAPID_PRIVATE_KEY`, a JWK of a private P-256 key, set by the pipeline; `GET /push` derives the public half from it.
 - The endpoint comes from a client, so it is accepted only as https on a host of a fixed list (`fcm.googleapis.com`), when

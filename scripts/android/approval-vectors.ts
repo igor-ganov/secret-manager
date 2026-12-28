@@ -1,11 +1,10 @@
 import { randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { encodeAnswer, encodeAsk, type Answer, type Ask } from '../../src/features/vault/approval/approval-messages.ts';
 import { sealAnswer, sealAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
-import { formatConnectLink } from '../../src/features/vault/crypto/connect-link.ts';
-import { CONNECT_SECRET_BYTES, proveConnect } from '../../src/features/vault/crypto/connect-proof.ts';
+import { CONNECT_NONCE_BYTES, commitTo, connectCodeOf, transcriptOf } from '../../src/features/vault/crypto/connect-code.ts';
 import { createPortableKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { deriveLinkKey, exportLinkKey } from '../../src/features/vault/crypto/link-key.ts';
-import { wrapLinkKey } from '../../src/features/vault/crypto/link-wrapping.ts';
+import { wrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -45,8 +44,12 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
   const linkKey = await deriveLinkKey(vaultKey, place);
   const pair = await createPortableKeyPair();
   const publicKey = await exportDevicePublicKey(pair);
-  const connectSecret = crypto.getRandomValues(new Uint8Array(CONNECT_SECRET_BYTES));
-  const wrappedLink = await wrapLinkKey({ vaultId, clientId, connectSecret }, publicKey, linkKey);
+  const phone = await createPortableKeyPair();
+  const claim = { clientId, label: LABEL, publicKey: toBase64url(publicKey) };
+  const nonce = randomBase64url(CONNECT_NONCE_BYTES);
+  const meeting = { phoneKey: toBase64url(await exportDevicePublicKey(phone)), phoneNonce: randomBase64url(CONNECT_NONCE_BYTES) };
+  const transcript = await transcriptOf({ vaultId, ...claim, ...meeting, nonce });
+  const wrappedLink = await wrapMetLink({ vaultId, clientId, transcript }, phone, publicKey, linkKey);
   if (wrappedLink === undefined) {
     throw new Error("The computer's key was refused.");
   }
@@ -66,9 +69,12 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
     linkKey: toBase64url(await exportLinkKey(linkKey)),
     publicKey: toBase64url(publicKey),
     privateKey: toBase64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))),
-    connectSecret: toBase64url(connectSecret),
-    connectLink: formatConnectLink('https://secret.undeadliner.com', { clientId, secret: connectSecret }),
-    proof: await proveConnect(connectSecret, { clientId, label: LABEL, publicKey: toBase64url(publicKey) }),
+    nonce,
+    commit: await commitTo(claim, nonce),
+    ...meeting,
+    phonePrivateKey: toBase64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', phone.privateKey))),
+    transcript: toBase64url(transcript),
+    code: connectCodeOf(transcript),
     wrappedLink: toBase64url(wrappedLink),
     messages: await Promise.all(messages),
   };
