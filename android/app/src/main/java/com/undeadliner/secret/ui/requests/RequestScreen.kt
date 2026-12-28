@@ -95,7 +95,8 @@ private fun UnfitText(text: String, modifier: Modifier): Unit = Docked(listOf { 
 @Composable
 private fun ListRequest(asking: Asking, question: Waiting.Question) {
     val count = asking.entries.size
-    val yes = Yes(stringResource(R.string.allow), stringResource(R.string.confirm_grant_names)) { asking.decision.grant({ giveNames(question) }, asking.onBack) }
+    val label = stringResource(R.string.allow)
+    val yes = Yes(label, "$label. ${stringResource(R.string.confirm_grant_names)}") { asking.decision.grant({ giveNames(question) }, asking.onBack) }
     RequestPage(asking, yes) { modifier ->
         Column(modifier) {
             TellingRow(R.drawable.ic_visible, pluralStringResource(R.plurals.wants_entries, count, count), stringResource(R.string.names_seen))
