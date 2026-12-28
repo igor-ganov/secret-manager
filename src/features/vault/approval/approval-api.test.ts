@@ -145,7 +145,7 @@ describe('approval api', () => {
   test('a name in use, and one that would not be read as it is written', async () => {
     const { owner } = await connected();
     expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Laptop' })).status).toBe(422);
-    for (const label of ['', ' laptop', 'laptop ', 'lap\u200btop', 'lap\ntop', 'lap\u202etop', 'a  b', 'x'.repeat(101)]) {
+    for (const label of ['', ' laptop', 'laptop ', 'lap\u200btop', 'lap\ntop', 'lap\u202etop', 'a  b', 'lap\u3164top', 'laptop\ufe0f', 'x'.repeat(101)]) {
       expect([label, (await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label })).status]).toEqual([label, 400]);
     }
     expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2', proof: 'short' })).status).toBe(400);

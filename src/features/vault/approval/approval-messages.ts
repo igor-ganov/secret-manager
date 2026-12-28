@@ -17,7 +17,7 @@ export const MAX_NAMES = 50;
 export const MAX_NAME = 200;
 
 /* Strict: the phone could not show the owner a field it does not know. */
-const savedEntry = z.strictObject(entryFields.shape);
+const savedEntry = z.strictObject({ ...entryFields.shape, name: z.string().max(MAX_NAME) });
 
 /* Milliseconds since 1970, as `Date.now()` gives them. */
 const who = { program: z.string().max(MAX_PROGRAM), reason: z.string().min(1).max(MAX_REASON), askedAt: z.int().nonnegative() };

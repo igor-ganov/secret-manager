@@ -248,6 +248,28 @@ describe('connecting a computer (AP-1)', () => {
     expect(await mine.run(['ask', 'mail', ...WHY, '--out', 'x'], () => phone.grant())).toBe(0);
   });
 
+  test('--cancel drops the connection on both sides, and says when the server could not be told', async () => {
+    const { phone, computer, confirming, linkOf, handler, site } = await build();
+    const mine = await computer();
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    await mine.run(['connect', '--no-wait']);
+    const old = linkOf(mine);
+    expect(mine.err.join()).toContain('browser');
+    const { serve } = handler;
+    handler.serve = async () => new Response(undefined, { status: 502 });
+    expect(await mine.run(['connect', '--cancel'], async () => undefined).catch(() => 'failed')).not.toBe(0);
+    expect(await mine.keychain.get(`new link ${site}`)).toBeDefined();
+    handler.serve = serve;
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    expect(await phone.confirm(old)).toBe('gone');
+    expect(await mine.keychain.get(`new link ${site}`)).toBeUndefined();
+    expect(await mine.run(['connect'], confirming(mine))).toBe(0);
+    expect(linkOf(mine)).not.toBe(old);
+    expect(await mine.run(['connect', '--cancel'])).toBe(0);
+    expect(await phone.computers()).toHaveLength(1);
+    expect(await mine.run(['connect', '--cancel', '--no-wait'])).toBe(64);
+  });
+
   test('a link ends after a day, also when the server keeps the computer waiting', async () => {
     const { phone, computer, linkOf, confirming, clock, db } = await build();
     const mine = await computer();
@@ -426,7 +448,7 @@ describe('asking (AP-2, AP-4)', () => {
     for (const words of [['ask', 'mail', '--out', 'x'], ['ask', 'mail', '--why', ' ', '--out', 'x'], ['ask', 'mail', ...WHY], ['ask', 'mail', 'b', ...WHY, '--stdout'], ['ask', ...WHY], ['ask', 'mail', '--list', ...WHY], ['get', 'mail', ...WHY], ['get', 'mail', '--stdout'], ['list'], ['save', 'x', '--stdin']]) {
       expect([words, await mine.run(words)]).toEqual([words, 64]);
     }
-    for (const words of [['ask', 'n'.repeat(201), ...WHY], ['ask', 'mail', '--why', 'r'.repeat(501)], ['ask', 'mail', '--why', 'r', '--as', 'p'.repeat(101)], ['ask', ...Array.from({ length: 51 }, (_, index) => `n${index}`), ...WHY]]) {
+    for (const words of [['ask', 'n'.repeat(201), ...WHY], ['save', 'n'.repeat(201), '--stdin', ...WHY], ['ask', 'mail', '--why', 'r'.repeat(501)], ['ask', 'mail', '--why', 'r', '--as', 'p'.repeat(101)], ['ask', ...Array.from({ length: 51 }, (_, index) => `n${index}`), ...WHY]]) {
       expect(await mine.run([...words, '--no-wait'])).toBe(64);
     }
     expect(await phone.openRequests()).toEqual([]);

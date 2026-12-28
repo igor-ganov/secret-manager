@@ -26,8 +26,8 @@ const PAGE = `<!doctype html>
 <body>
 <main>
 <h1>Connect a computer</h1>
-<p>Open this link on the phone that has the Secret application, or scan the code on the computer with the application. Nothing can be confirmed on this page.</p>
-<p>Do not send the link to anybody else.</p>
+<p>This link belongs in the Secret application on the phone of the owner, not in a browser.</p>
+<p>Do not confirm this computer. Run <code>secret vault connect --cancel</code> on it, connect it again, and scan the new code inside the application.</p>
 </main>
 </body>
 </html>

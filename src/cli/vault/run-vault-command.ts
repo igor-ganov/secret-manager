@@ -5,7 +5,7 @@ import { ENTRY_KINDS, type VaultEntry } from '../../features/vault/client/vault-
 import type { ApprovalTransport } from '../../features/vault/client/approval-transport.ts';
 import type { RemoteVault, VaultTransport } from '../../features/vault/client/vault-transport.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
-import { connectComputer } from './connect-computer.ts';
+import { cancelConnecting, connectComputer } from './connect-computer.ts';
 import { loadLink } from './computer-link.ts';
 import { holdsVaultKey, loadDevice, seenOf, unlockWith, type ConsoleDevice } from './console-device.ts';
 import { NOT_CONNECTED } from './ask-owner.ts';
@@ -54,7 +54,7 @@ type Action = (context: VaultCommandContext, args: VaultArgs) => Promise<Outcome
 
 export const VAULT_USAGE = `Usage:
   vault login | logout
-  vault connect [--no-wait]
+  vault connect [--no-wait | --cancel]
   vault ask <name>... --why <text> [--as <program>] (--out <folder> | --stdout) [--no-wait]
   vault ask --list --why <text> [--as <program>] [--no-wait]
   vault save <name> --why <text> [--as <program>] [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}] [--no-wait]
@@ -312,7 +312,11 @@ const takeBack: Action = async (context, { names: [requestId, ...more] }) =>
   requestId === undefined || more.length > 0 ? usage : withdraw(context, requestId);
 
 const connect: Action = async (context, { names, flags }) =>
-  names.length > 0 ? usage : connectComputer(context, { noWait: flags.has('no-wait') });
+  names.length > 0 || (flags.has('cancel') && flags.has('no-wait'))
+    ? usage
+    : flags.has('cancel')
+      ? cancelConnecting(context)
+      : connectComputer(context, { noWait: flags.has('no-wait') });
 
 const giveUp: Action = async (context, { names, flags }) =>
   names.length > 0 ? usage : giveUpKey(context, { noWait: flags.has('no-wait') });

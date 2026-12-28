@@ -1,5 +1,6 @@
 import type { D1Database, D1PreparedStatement } from '../../cloudflare/d1-types.ts';
 import { OPEN_MS } from './approval-messages.ts';
+import { nameKeyOf } from './name-key.ts';
 import type { ApprovalStore, AskState, StoredAsk, StoredClient } from './approval-store.ts';
 
 /* AP-4.2. */
@@ -20,8 +21,8 @@ type AskRow = { readonly answer: string; readonly createdAt: number; readonly an
 
 const IS_CONNECTED = 'EXISTS (SELECT 1 FROM vault_clients WHERE vault_id = ?1 AND client_id = ?2 AND connected_at > 0)';
 const IS_OPEN = 'answered_at = 0 AND closed_at = 0';
-const nameInUse = (label: string): string =>
-  `EXISTS (SELECT 1 FROM vault_clients AS other WHERE other.vault_id = ?1 AND other.connected_at > 0 AND LOWER(other.label) = LOWER(${label}))`;
+const nameInUse = (nameKey: string): string =>
+  `EXISTS (SELECT 1 FROM vault_clients AS other WHERE other.vault_id = ?1 AND other.connected_at > 0 AND other.name_key = ${nameKey})`;
 
 export const createApprovalStore = ({ database, now }: Dependencies): ApprovalStore => {
   const change = async (...statements: readonly D1PreparedStatement[]): Promise<boolean> =>
@@ -47,13 +48,13 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
       const added = await change(
         database
           .prepare(
-            `INSERT INTO vault_clients (vault_id, client_id, label, public_key, created_at, proof)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?8
-             WHERE NOT ${nameInUse('?3')}
+            `INSERT INTO vault_clients (vault_id, client_id, label, public_key, created_at, proof, name_key)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?8, ?9
+             WHERE NOT ${nameInUse('?9')}
              AND (SELECT COUNT(*) FROM vault_clients WHERE vault_id = ?1 AND connected_at = 0 AND created_at > ?6) < ?7
              ON CONFLICT DO NOTHING`,
           )
-          .bind(vaultId, clientId, label, publicKey, now(), now() - OPEN_MS, MAX_WAITING_CLIENTS, proof),
+          .bind(vaultId, clientId, label, publicKey, now(), now() - OPEN_MS, MAX_WAITING_CLIENTS, proof, nameKeyOf(label)),
       );
       if (added) {
         return 'ok';
@@ -63,7 +64,7 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
       if (await exists(known)) {
         return 'taken';
       }
-      return (await exists(database.prepare(`SELECT 1 WHERE ${nameInUse('?2')}`).bind(vaultId, label))) ? 'named' : 'full';
+      return (await exists(database.prepare(`SELECT 1 WHERE ${nameInUse('?2')}`).bind(vaultId, nameKeyOf(label)))) ? 'named' : 'full';
     },
 
     listClients: async (vaultId) =>
@@ -94,7 +95,7 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
           .prepare(
             `UPDATE vault_clients SET wrapped_link = ?3, connected_at = ?4
              WHERE vault_id = ?1 AND client_id = ?2 AND connected_at = 0 AND created_at > ?5
-             AND NOT ${nameInUse('vault_clients.label')}
+             AND NOT ${nameInUse('vault_clients.name_key')}
              AND (SELECT COUNT(*) FROM vault_clients WHERE vault_id = ?1 AND connected_at > 0) < ?6`,
           )
           .bind(vaultId, clientId, wrapped, now(), now() - OPEN_MS, MAX_CONNECTED),
@@ -104,7 +105,7 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
       }
       const waiting = await database
         .prepare(
-          `SELECT ${nameInUse('vault_clients.label')} AS named FROM vault_clients
+          `SELECT ${nameInUse('vault_clients.name_key')} AS named FROM vault_clients
            WHERE vault_id = ?1 AND client_id = ?2 AND connected_at = 0 AND created_at > ?3`,
         )
         .bind(vaultId, clientId, now() - OPEN_MS)
