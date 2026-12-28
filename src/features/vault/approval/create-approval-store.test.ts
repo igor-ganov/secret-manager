@@ -56,6 +56,10 @@ describe('computers that want to connect (AP-1)', () => {
     expect(await store.connect('v1', 'a', 'link')).toBe('ok');
     expect(await store.connect('v1', 'b', 'link')).toBe('named');
     expect(await store.addClient('v1', client('c', 'LAPTOP'))).toBe('named');
+    expect(await store.addClient('v1', client('c', '\uff2captop'))).toBe('named');
+    await store.addClient('v1', client('d', 'БЮРО'));
+    await store.connect('v1', 'd', 'link');
+    expect(await store.addClient('v1', client('c', 'бюро'))).toBe('named');
     expect(await store.addClient('v1', client('a', 'Laptop'))).toBe('taken');
     expect(await store.addClient('v2', client('c', 'Laptop'))).toBe('ok');
     await store.removeClient('v1', 'a');

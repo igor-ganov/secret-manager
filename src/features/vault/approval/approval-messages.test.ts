@@ -46,6 +46,7 @@ describe('approval messages (design §2)', () => {
     const wrong = [
       { ...fits, program: 'p'.repeat(101) }, { ...fits, reason: 'r'.repeat(501) }, { ...fits, names: ['n'.repeat(201)] }, { ...fits, names: [...fits.names, 'n'] },
       { ...who, action: 'save', entry: { ...entry, value: 'eA', hidden: 'x' } },
+      { ...who, action: 'save', entry: { ...entry, value: 'eA', name: 'n'.repeat(201) } },
     ];
     expect(wrong.map((message) => decodeAsk(bytes(message)))).toEqual(wrong.map(() => undefined));
     expect(decodeAnswer(bytes({ kind: 'read', items: [{ asked: 'x', entry: { ...entry, value: 'eA', later: 1 } }] }))).toBeDefined();

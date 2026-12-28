@@ -28,7 +28,7 @@ const bytesOf = (text: string): Uint8Array<ArrayBuffer> => {
 };
 
 /* The phone shows it as it is, so nothing in it may be invisible. */
-const labelOf = (text: string): string => text.replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 100).replace(/\p{Cs}$/u, '').trim() || 'Computer';
+const labelOf = (text: string): string => text.replace(/[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}]+/gu, ' ').trim().slice(0, 100).replace(/\p{Cs}$/u, '').trim() || 'Computer';
 
 const isOver = ({ now }: VaultCommandContext, { madeAt }: PendingLink): boolean => now() - madeAt >= OPEN_MS;
 
@@ -109,7 +109,7 @@ const show = ({ site, print, printError, stdoutIsTerminal }: VaultCommandContext
     print(renderQr(link));
   }
   print(link);
-  printError('Open this link on the phone, or scan it with the application there. It is for the owner only, and works once and for a day. If this program stops: secret vault connect');
+  printError('Open this link on the phone, or scan it with the application there. It is for the owner only, and works once and for a day. Scanning inside the application is safest. If the link opens in a browser, do not confirm; run secret vault connect --cancel and start again. If this program stops: secret vault connect');
 };
 
 /* Can be stopped and run again at any point: what was begun is kept in the
@@ -139,4 +139,19 @@ export const connectComputer = async (context: VaultCommandContext, { noWait }: 
     return failed(REFUSED, EXIT.refused);
   }
   return finish(context, pending, answer.vaultId, answer.wrapped);
+};
+
+/* The server first: only when it has forgotten the computer, nobody can
+   confirm the link any more. */
+export const cancelConnecting = async (context: VaultCommandContext): Promise<Outcome> => {
+  const { approvals, keychain, site, print } = context;
+  const pending = await loadPendingLink(keychain, site);
+  if (pending === undefined) {
+    print('No connection waits for an answer. A connected computer is disconnected on the phone.');
+    return succeeded;
+  }
+  await withRetries(context, () => approvals.removeClient(pending.clientId));
+  await removePendingLink(keychain, site);
+  print('The connection was dropped; its link does not work any more.');
+  return succeeded;
 };

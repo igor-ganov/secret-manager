@@ -88,7 +88,7 @@ import. It must not be stored in this vault or on a device that opens it. Losing
 `vault_manifests(vault_id, revision, manifest, superseded_at)` for replaced manifests. A write names the revision it was based on; a
 stale one gets `409`, so two devices cannot overwrite each other silently. A daily job removes versions older than
 90 days, never the current one (V-3.3). No route reads the replaced manifests: they are for repairing the index by hand after
-a hostile write.
+a hostile write, see [vault-repair.md](../../documentation/operations/vault-repair.md).
 
 ## 5. Import (V-5)
 

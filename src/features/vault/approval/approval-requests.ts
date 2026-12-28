@@ -7,7 +7,7 @@ import { MAX_SEALED } from './approval-messages.ts';
 const publicKey = z.string().regex(/^[\w-]{87}$/);
 
 /* Read as it is written: nothing invisible, no space that is not seen. */
-const label = z.string().max(100).regex(/^[^\p{C}\p{Z}]+(?: [^\p{C}\p{Z}]+)*$/u);
+const label = z.string().max(100).regex(/^[^\p{C}\p{Z}\p{Default_Ignorable_Code_Point}]+(?: [^\p{C}\p{Z}\p{Default_Ignorable_Code_Point}]+)*$/u);
 
 /* SHA-256 as base64url. The server cannot check it and only passes it on. */
 const proof = z.string().regex(/^[\w-]{43}$/);

@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS vault_clients (
   vault_id TEXT NOT NULL,
   client_id TEXT NOT NULL,
   label TEXT NOT NULL,
+  name_key TEXT NOT NULL,
   public_key TEXT NOT NULL,
   proof TEXT NOT NULL,
   wrapped_link TEXT NOT NULL DEFAULT '',
@@ -208,10 +209,14 @@ CREATE TABLE IF NOT EXISTS vault_push (
   PRIMARY KEY (vault_id, push_id)
 );
 
--- When the phones of a vault were told last, and whether something came since
--- then that they were not told about (1).
-CREATE TABLE IF NOT EXISTS vault_push_times (
-  vault_id TEXT PRIMARY KEY,
+-- When the phones of a vault were told, for the last hour, and the vaults where
+-- something came that they could not be told about yet.
+CREATE TABLE IF NOT EXISTS vault_push_sent (
+  vault_id TEXT NOT NULL,
   told_at INTEGER NOT NULL,
-  held_back INTEGER NOT NULL DEFAULT 0
+  PRIMARY KEY (vault_id, told_at)
+);
+
+CREATE TABLE IF NOT EXISTS vault_push_held (
+  vault_id TEXT PRIMARY KEY
 );

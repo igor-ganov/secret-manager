@@ -90,6 +90,9 @@ export const requestSave = (context: VaultCommandContext, args: VaultArgs, read:
     if ((await loadLink(context.keychain, context.site)) === undefined) {
       return NOT_CONNECTED;
     }
+    if (args.names.some((name) => name.length > MAX_NAME)) {
+      return TOO_LONG;
+    }
     const entry = await read();
     return 'value' in entry ? askOwner(context, { ...who, action: 'save', entry }, { form: 'one', noWait: args.flags.has('no-wait') }) : entry;
   });

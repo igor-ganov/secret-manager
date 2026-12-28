@@ -168,6 +168,10 @@ In a terminal window the link is also shown as a QR code. The phone shows the na
 finger. There is nothing to compare: the link carries a secret that the server never gets, so nobody can put another
 computer in its place. An assistant may send you the link; do not give it to anybody else. It works once and for a day.
 
+**Confirm only a connection that you have just started yourself**, or that you have just asked for: whoever knows the link
+and has your sign-in could take the place of the computer unnoticed. Scanning the code inside the application is safest. If
+the link opens in a browser instead, do not confirm: run `secret vault connect --cancel` and start again.
+
 `connect` can be stopped and run again at any time, it goes on with the same link; `--no-wait` prints it and ends at once.
 If it says that somebody else tried to connect this computer, nothing was kept, but somebody has your sign-in or the server
 is not to be trusted: look at the connected computers on the phone. A computer whose name is in use already is refused;

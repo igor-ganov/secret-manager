@@ -5,7 +5,7 @@ import { fromBase64url, toBase64url } from '../../crypto/base64url.ts';
 import { isRecord } from '../../http-api/guards/is-record.ts';
 import { createDeviceKeyPair, exportDevicePublicKey } from '../crypto/device-wrapping.ts';
 import { createPushNotifier } from './create-push-notifier.ts';
-import { createPushStore, MAX_PHONES, QUIET_MS } from './create-push-store.ts';
+import { createPushStore, MAX_PER_HOUR, MAX_PHONES, QUIET_MS } from './create-push-store.ts';
 import { encryptPush } from './encrypt-push.ts';
 import { isPushEndpoint } from './push-endpoint.ts';
 import { importVapidKey } from './vapid-key.ts';
@@ -98,14 +98,16 @@ const build = async (answer: (url: string) => Promise<Response>) => {
 describe('telling the phones (AP-3.1)', () => {
   test('every phone gets the same empty news, and nothing about the request', async () => {
     const { store, sent, notify, phone } = await build(async () => new Response(undefined, { status: 201 }));
-    await store.save('v1', await phone('a'));
-    await store.save('v1', await phone('b'));
+    /* Long, as the headers hold random text. */
+    const vaultId = 'vault-00000000000001';
+    await store.save(vaultId, await phone('a'));
+    await store.save(vaultId, await phone('b'));
     await store.save('v2', await phone('c'));
-    await notify('v1');
+    await notify(vaultId);
     expect(sent.map(({ url }) => url).sort()).toEqual([`${ENDPOINT}a`, `${ENDPOINT}b`]);
     const { init } = sent[0] ?? {};
     expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { ttl: '3600', urgency: 'high', 'content-encoding': 'aes128gcm' } });
-    expect(JSON.stringify(init?.headers)).not.toContain('v1');
+    expect(JSON.stringify(init?.headers)).not.toContain(vaultId);
   });
 
   test('at most once in 30 seconds for a vault; what was held back is made up for once', async () => {
@@ -128,6 +130,25 @@ describe('telling the phones (AP-3.1)', () => {
     expect(sent).toHaveLength(3);
     await notifier.tell('v1');
     expect(sent).toHaveLength(4);
+  });
+
+  test('at most 20 in any hour; the next one follows when there is room', async () => {
+    const { store, sent, clock, notifier, phone } = await build(async () => new Response(undefined, { status: 201 }));
+    await store.save('v1', await phone('a'));
+    const start = clock.time;
+    while (sent.length < MAX_PER_HOUR && clock.time < start + 60 * 60 * 1000) {
+      await notifier.tell('v1');
+      clock.time += QUIET_MS;
+    }
+    expect(sent).toHaveLength(MAX_PER_HOUR);
+    await notifier.tell('v1');
+    clock.time = start + 60 * 60 * 1000 - 1;
+    await notifier.tellLate('v1');
+    expect(sent).toHaveLength(MAX_PER_HOUR);
+    clock.time += 1;
+    await notifier.tellLate('v1');
+    await notifier.tell('v1');
+    expect(sent).toHaveLength(MAX_PER_HOUR + 1);
   });
 
   test('an address the service does not know any more is deleted, one that fails for now is kept', async () => {

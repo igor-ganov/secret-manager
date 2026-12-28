@@ -41,7 +41,7 @@ describe('which handler answers', () => {
     expect(answer.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(answer.headers.get('content-security-policy')).toBe("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     expect([answer.headers.get('referrer-policy'), answer.headers.get('cache-control')]).toEqual(['no-referrer', 'no-store']);
-    expect(text).toContain('Open this link on the phone');
+    expect(text).toContain('secret vault connect --cancel');
     expect(text).not.toMatch(/<script|<link|<img|<style|src=|href=|\son\w+=/i);
   });
 

@@ -40,9 +40,11 @@ answer = { kind: "refused" }
 
 - `askedAt` is in milliseconds since 1970. An unknown field is ignored; only in the `entry` of a `save` ask it makes the
   whole ask invalid, as the phone could not show it to the owner. In an answer it is kept.
-- At most 100 characters of `program`, 500 of `reason`, and 50 `names` of 200 characters each, counted in UTF-16 units. An
+- At most 100 characters of `program`, 500 of `reason`, and 50 `names` of 200 characters each; the name of a `save` entry has
+  200 too, counted in UTF-16 units. An
   ask beyond that is invalid.
-- Both sides show a text from the other without its control and formatting characters (`\p{Cc}`, `\p{Cf}`).
+- Both sides show a text from the other without its control and formatting characters and what is not drawn
+  (`\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, `\p{Default_Ignorable_Code_Point}`).
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
   the owner chose an entry with another name.
 - `save` carries every field of an entry, so one that the computer did not name is empty (`description`, `group`) or absent
@@ -72,24 +74,32 @@ answer = { kind: "refused" }
   compare on two screens.
 - S works for one connection: for 24 hours, and only until the computer has its link. The row takes one link only.
 - The phone may list the computers that wait, but cannot confirm one without its link.
-- A name that a connected computer has already is refused, whatever the case of its letters, so that no request can come
-  under a familiar name. A name holds no invisible characters and no spaces but single ones between words.
+- A name that a connected computer has already is refused, so that no request can come under a familiar name. Names are
+  compared by a key made in JavaScript: NFKC, lower case. A name holds no invisible characters and no spaces but single ones
+  between words.
 - When the wrapping does not open, the link was refused, or a day has passed, the computer forgets its pending connection and
   removes its row.
 
-What is left: whoever has the link and a sign-in of the owner can connect their own key in place of the computer, so the
-link must go to the owner only. The page `/connect` runs no script and does not read S, but the server delivers the page: if
-the link opens in a browser instead of the application, a hostile server could deliver another page and read S. The
-application claims the address (`/.well-known/assetlinks.json`), so this needs a phone on which it does not hold the claim.
+What is left: S protects only as long as nobody else has it. Somebody with S and either a sign-in of the owner or the server
+can put a row with a public key of their own and a right proof under the same client id. The owner sees the expected name
+and confirms, the attacker gets the real link key, wraps it again for the computer, and from then on reads the asks and the
+answers. Neither the phone nor the computer notices. So:
+
+- The link goes to the owner only, and the owner confirms only a connection that was started just now and by them.
+- `/connect` runs no script and does not read S, but a hostile server can deliver another page, and it also controls
+  `/.well-known/assetlinks.json`, on which Android bases its decision to open the application. The claim is therefore no
+  protection against the server. If the link opens in a browser, S may be known: the page and the console say not to confirm,
+  but to drop the connection (`connect --cancel`) and to start again.
+- Scanning the code inside the application never hands S to a browser and is the safest way.
 
 The page and the claim are answered by the Worker, the page with `default-src 'none'`. The claim names the package
 `com.undeadliner.secret` and the SHA-256 of the certificate that signs the released application.
 
 ## 4. Server
 
-Tables: `vault_clients(vault_id, client_id, label, public_key, proof, wrapped_link, created_at, connected_at)`,
+Tables: `vault_clients(vault_id, client_id, label, name_key, public_key, proof, wrapped_link, created_at, connected_at)`,
 `vault_asks(vault_id, request_id, client_id, ask, answer, created_at, answered_at, closed_at)` and
-`vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`, `vault_push_times(vault_id, told_at, held_back)`, and
+`vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`, `vault_push_sent(vault_id, told_at)`, `vault_push_held(vault_id)`, and
 `vault_manifests(vault_id, revision, manifest, superseded_at)` for replaced manifests. A time that has not come yet is 0.
 
 | Route under `/api/vault` | Who | Body | Answer |
@@ -116,7 +126,8 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, proof, wrapped_li
   closed, so that nobody writes without an end by asking and taking back. And at most 8,000,000 characters of asks and
   answers; a text counts until it is deleted, by the computer that collects it or by the sweep.
 - No route answers for the phone, and without VK nobody can read an entry or make an answer that opens. A sign-in alone
-  can still disturb: it can connect nothing, but it can take requests back, disconnect computers, use up the one answer of a
+  can still disturb: it can mark waiting or made-up computers as connected with bytes that open nowhere, and so use up the
+  20 places and names, take requests back, disconnect computers, use up the one answer of a
   request with bytes that do not open, and, as before, remove keys and overwrite the vault's rows. Earlier versions of
   entries and manifests stay for 90 days for that case.
 - Known limit: every client of the vault gets the same access token from the SSO, so a computer's sign-in reaches the
@@ -142,7 +153,7 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
   it is stored and again when it is used, and no redirect is followed.
 - Without the key the vault works and the phone shows requests when it is opened. A failed notification never fails the
   ask. A subscription answered with 404 or 410 is deleted.
-- At most one notification in 30 seconds for a vault. One that is held back is noted, and sent when the time has passed: as
+- At most one notification in 30 seconds and 20 in any hour for a vault. One that is held back is noted, and sent when there is room again: as
   soon as a computer looks whether its still open request or connection was answered, or else by the scheduled job, which
   runs every 15 minutes, while an ask is open. So a request sent with `--no-wait` is announced too.
 
@@ -152,7 +163,7 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 ## 6. Console
 
-`connect`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
+`connect [--cancel]`, `ask <name…> --why <text> --out <folder>`, `ask --list --why`, `save <name> … --why`, `answer [<request id>]`,
 `withdraw <request id>`, `give-up-key`. `get`, `list` and `set` on a connected computer are the same requests with one entry.
 `--as <program>` names who asks. `--no-wait` ends at once. The commands and all exit codes: `documentation/user/cli.md`.
 
