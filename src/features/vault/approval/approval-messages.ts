@@ -6,6 +6,9 @@ type Bytes = Uint8Array<ArrayBuffer>;
 /* One sealed message, written as base64url; the limit of an entry. */
 export const MAX_SEALED = 1_900_000;
 
+/* How long a computer that wants to connect, and an ask, wait for the owner (AP-2.4). */
+export const OPEN_MS = 24 * 60 * 60 * 1000;
+
 /* What the owner has to read stays readable. Counted in UTF-16 units, as both
    JavaScript and Kotlin count. */
 export const MAX_PROGRAM = 100;

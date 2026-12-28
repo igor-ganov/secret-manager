@@ -6,7 +6,7 @@ const TIMEOUT_MS = 60_000;
 
 const link = z.object({ vaultId: z.string(), wrapped: z.string() });
 const clients = z.object({
-  clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), createdAt: z.number(), connectedAt: z.number() })),
+  clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), proof: z.string(), createdAt: z.number(), connectedAt: z.number() })),
 });
 const askState = z.discriminatedUnion('state', [
   z.object({ state: z.literal('waiting') }),
@@ -20,12 +20,15 @@ export const createApprovalTransport = (options: HttpCallerOptions): ApprovalTra
   const call = createHttpCaller({ timeoutMs: TIMEOUT_MS, ...options });
   return {
     requestLink: async (client) => {
-      const { status } = await call('POST', '/clients', [201, 409, 429], client);
-      return status === 201 ? 'ok' : status === 409 ? 'taken' : 'full';
+      const { status } = await call('POST', '/clients', [201, 409, 422, 429], client);
+      return status === 201 ? 'ok' : status === 409 ? 'taken' : status === 422 ? 'named' : 'full';
     },
     findLink: async (clientId) => {
       const response = await call('GET', pathOf('clients', clientId), [200, 404]);
       return response.status === 404 ? undefined : link.parse(await response.json());
+    },
+    removeClient: async (clientId) => {
+      await call('DELETE', pathOf('clients', clientId), [204, 404]);
     },
     listClients: async () => clients.parse(await (await call('GET', '/clients', [200])).json()).clients,
     sendAsk: async (ask) => {

@@ -26,7 +26,3 @@ export const exportLinkKey = async (linkKey: CryptoKey): Promise<Bytes> =>
    and the vectors. A computer never derives a link key, it is given one. */
 export const deriveLinkKey = async (vaultKey: Bytes, { vaultId, clientId, label }: LinkPlace): Promise<CryptoKey> =>
   importLinkKey(await derive(vaultKey, bindContext('vault/link/v1', vaultId, clientId, label), 256));
-
-/* TODO-CHECK */
-export const linkCheckOf = async (linkKey: CryptoKey, { vaultId, clientId }: Omit<LinkPlace, 'label'>): Promise<string> =>
-  Buffer.from(await derive(await exportLinkKey(linkKey), bindContext('vault/link-check/v1', vaultId, clientId), 32)).toString('hex');

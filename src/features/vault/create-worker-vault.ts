@@ -2,7 +2,7 @@ import type { D1Database } from '../cloudflare/d1-types.ts';
 import type { RequestHandler } from '../app/create-app-request-handler.ts';
 import { createSsoAccess } from './access/create-sso-access.ts';
 import { createVaultApi } from './api/create-vault-api.ts';
-import { createApprovalRoutes } from './approval/approval-routes.ts';
+import { createApprovalRoutes, type OwnerNotifier } from './approval/approval-routes.ts';
 import { createApprovalStore } from './approval/create-approval-store.ts';
 import { createPushNotifier } from './push/create-push-notifier.ts';
 import { createPushStore } from './push/create-push-store.ts';
@@ -25,6 +25,8 @@ export type WorkerVault = {
   readonly sweep: () => Promise<void>;
 };
 
+const SILENT: OwnerNotifier = { tell: async () => undefined, tellLate: async () => undefined };
+
 /* Without the first three settings there is no vault at all: a forgotten one
    must not open it to anybody. */
 export const createWorkerVault = (
@@ -45,8 +47,8 @@ export const createWorkerVault = (
   let api: Promise<RequestHandler> | undefined;
   const createApi = async (): Promise<RequestHandler> => {
     const key = await importVapidKey(VAPID_PRIVATE_KEY);
-    const notifyOwner = key === undefined ? async () => undefined : createPushNotifier({ store: push, key, subject, fetch: send, now });
-    const more = createApprovalRoutes({ store: approvals, push, pushKey: key?.publicKey, notifyOwner });
+    const notifier = key === undefined ? SILENT : createPushNotifier({ store: push, key, subject, fetch: send, now });
+    const more = createApprovalRoutes({ store: approvals, push, pushKey: key?.publicKey, notifier });
     return createVaultApi({ store, access, more });
   };
 

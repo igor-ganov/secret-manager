@@ -38,7 +38,11 @@ answer = { kind: "refused" }
        | { kind: "saved", name }
 ```
 
-- `askedAt` is in milliseconds since 1970. An unknown field is ignored, except inside `entry`, where it is kept.
+- `askedAt` is in milliseconds since 1970. An unknown field is ignored; only in the `entry` of a `save` ask it makes the
+  whole ask invalid, as the phone could not show it to the owner. In an answer it is kept.
+- At most 100 characters of `program`, 500 of `reason`, and 50 `names` of 200 characters each, counted in UTF-16 units. An
+  ask beyond that is invalid.
+- Both sides show a text from the other without its control and formatting characters (`\p{Cc}`, `\p{Cf}`).
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
   the owner chose an entry with another name.
 - `save` carries every field of an entry, so one that the computer did not name is empty (`description`, `group`) or absent
@@ -68,29 +72,36 @@ answer = { kind: "refused" }
   compare on two screens.
 - S works for one connection: for 24 hours, and only until the computer has its link. The row takes one link only.
 - The phone may list the computers that wait, but cannot confirm one without its link.
-- A name that a connected computer has already is refused, so that no request can come under a familiar name.
+- A name that a connected computer has already is refused, whatever the case of its letters, so that no request can come
+  under a familiar name. A name holds no invisible characters and no spaces but single ones between words.
+- When the wrapping does not open, the link was refused, or a day has passed, the computer forgets its pending connection and
+  removes its row.
 
 What is left: whoever has the link and a sign-in of the owner can connect their own key in place of the computer, so the
 link must go to the owner only. The page `/connect` runs no script and does not read S, but the server delivers the page: if
 the link opens in a browser instead of the application, a hostile server could deliver another page and read S. The
 application claims the address (`/.well-known/assetlinks.json`), so this needs a phone on which it does not hold the claim.
 
+The page and the claim are answered by the Worker, the page with `default-src 'none'`. The claim names the package
+`com.undeadliner.secret` and the SHA-256 of the certificate that signs the released application.
+
 ## 4. Server
 
 Tables: `vault_clients(vault_id, client_id, label, public_key, proof, wrapped_link, created_at, connected_at)`,
 `vault_asks(vault_id, request_id, client_id, ask, answer, created_at, answered_at, closed_at)` and
-`vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`. A time that has not come yet is 0.
+`vault_push(vault_id, push_id, endpoint, p256dh, auth, updated_at)`, `vault_push_times(vault_id, told_at, held_back)`, and
+`vault_manifests(vault_id, revision, manifest, superseded_at)` for replaced manifests. A time that has not come yet is 0.
 
 | Route under `/api/vault` | Who | Body | Answer |
 | --- | --- | --- | --- |
 | `POST /clients` | computer | `{clientId, label, publicKey, proof}` | `201 {vaultId}`; `409` the id is taken; `422` a connected computer has this name; `429` |
 | `GET /clients` | phone | | `{clients: [{clientId, label, publicKey, proof, createdAt, connectedAt}]}` |
 | `GET /clients/:id` | computer | | `{vaultId, wrapped}`, `wrapped` is `""` while it waits; `404` refused, ended or disconnected |
-| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` not waiting any more, or its name was given to another one; `429` too many computers |
-| `DELETE /clients/:id` | phone | | `204`; refuses a waiting computer, disconnects a connected one, its asks go too |
+| `PUT /clients/:id/link` | phone | `{wrapped}` | `204`; `409` not waiting any more; `422` its name was given to another one; `429` too many computers |
+| `DELETE /clients/:id` | both | | `204`; refuses a waiting computer, disconnects a connected one, its asks go too |
 | `POST /asks` | computer | `{requestId, clientId, ask}` | `204`; `404` the computer is not connected; `409` the id was used; `429` |
-| `GET /asks` | phone | | `{asks: [{requestId, clientId, ask, createdAt}]}`, the open ones, oldest first |
-| `PUT /asks/:id/answer` | phone | `{answer}` | `204` once; `409` afterwards and for one that is not open |
+| `GET /asks` | phone | | `{asks: [{requestId, clientId, ask, createdAt}]}`, the open ones, oldest first; together at most 8,000,000 characters, the largest are left out first |
+| `PUT /asks/:id/answer` | phone | `{answer}` | `204` once; `409` afterwards and for one that is not open; `429` no room for this answer now |
 | `GET /asks/:id` | computer | | `{state: "waiting"}`, `{state: "answered", answer}` or `{state: "ended"}`; `404` unknown |
 | `DELETE /asks/:id` | computer | | `204`: "I have it", or "no longer needed" |
 | `GET /push` | phone | | `{publicKey}` of the server's VAPID key; `{}` while there are no notifications |
@@ -99,10 +110,11 @@ Tables: `vault_clients(vault_id, client_id, label, public_key, proof, wrapped_li
 
 - All of them stand behind the same owner-only access as the rest of the vault. Ids are 1 to 64 characters of base64url,
   made by the client; everything sealed is base64url. `wrapped`, `ask` and `answer` are the sealed bytes.
-- At most 5 open connections and 20 connected computers. For each computer at most 20 requests and 8,000,000 characters
-  of asks and answers; both count until the sweep has cleared them, also the answered and the closed ones, so that nobody
-  fills the database by asking and taking back. Beyond that `429`. An open connection and an open ask end after 24 hours.
-  At most 10 phones.
+- At most 5 open connections and 20 connected computers. Beyond that `429`. An open connection and an open ask end after 24
+  hours. At most 10 phones.
+- For each computer at most 20 requests: one counts while it is open or its answer waits, and for 10 minutes after it was
+  closed, so that nobody writes without an end by asking and taking back. And at most 8,000,000 characters of asks and
+  answers; a text counts until it is deleted, by the computer that collects it or by the sweep.
 - No route answers for the phone, and without VK nobody can read an entry or make an answer that opens. A sign-in alone
   can still disturb: it can connect nothing, but it can take requests back, disconnect computers, use up the one answer of a
   request with bytes that do not open, and, as before, remove keys and overwrite the vault's rows. Earlier versions of
@@ -130,6 +142,9 @@ itself. It is sent for a new ask and for a new computer. Adapter: standard Web P
   it is stored and again when it is used, and no redirect is followed.
 - Without the key the vault works and the phone shows requests when it is opened. A failed notification never fails the
   ask. A subscription answered with 404 or 410 is deleted.
+- At most one notification in 30 seconds for a vault. One that is held back is noted, and sent when the time has passed and
+  a computer looks whether its still open request or connection was answered. A request sent with `--no-wait` in these 30
+  seconds is therefore announced only when somebody looks for its answer; the phone lists it in any case.
 
 Rejected: a permanent connection from the phone (battery, killed by the system), a message in Telegram (a second place to
 look at; the owner asked for the application), a UnifiedPush distributor of its own (another application to install), the
@@ -142,18 +157,21 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 `--as <program>` names who asks. `--no-wait` ends at once. The commands and all exit codes: `documentation/user/cli.md`.
 
 - Kept in the password store, one item each: the link (`vaultId`, `clientId`, LK); a pending connection with its private
-  key; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
+  key and S; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
 - A request is kept before it is sent, and the server is told "I have it" only after the values are in their files, so a
   killed program can be continued by `answer` at any point. An id that is taken means that the first attempt arrived.
 - While waiting, a broken connection and a server error are waited through; a sign-in that ended (`401`) is not.
-- The link is read back from the password store before the private key is deleted.
+- The link is read back from the password store before the private key and S are deleted.
 - A computer whose link the server does not know any more forgets it and connects anew.
-- `give-up-key` refuses while no other device can open the vault. The server keeps the removed copy for 90 days, sealed for
-  a key that this computer has deleted. The vault key itself is not changed.
+- `give-up-key` refuses while no other device can open the vault. It also removes a key of which this computer does not know
+  whether the server took it; the warning on every use counts such a key too. The server keeps the removed copy for 90 days, sealed for
+  a key that this computer has deleted. The vault key itself is not changed,
+  so a copy of it that was taken earlier stays valid.
 
 ## 7. Testing
 
-- Vectors for LK, ask, answer and the wrapped link, made by the TypeScript and opened by the Kotlin, and back.
+- Vectors for LK, ask, answer, the link, its proof and the wrapped link, made by the TypeScript and opened by the Kotlin, and back.
 - API with `fakeIssuer()`: a stranger, an unconnected client, a second answer, an expired ask, limits.
-- End to end: real console against a real Worker with a scripted phone, granting, refusing, granting in part, saving.
+- End to end: real console against a real Worker with a scripted phone, granting, refusing, granting in part, saving; a link put in by
+  somebody with the sign-in, a swapped public key, a proof used again, a link used twice.
 - Phone: the real application in an emulator, checked on screenshots in both languages, themes and at 200 % text.

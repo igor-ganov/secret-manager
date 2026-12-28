@@ -2,12 +2,14 @@ export type StoredClient = {
   readonly clientId: string;
   readonly label: string;
   readonly publicKey: string;
+  /* Made with the secret of the computer's link, which the server never sees. */
+  readonly proof: string;
   readonly createdAt: number;
   /* 0 while it waits for the owner. */
   readonly connectedAt: number;
 };
 
-export type NewClient = Pick<StoredClient, 'clientId' | 'label' | 'publicKey'>;
+export type NewClient = Pick<StoredClient, 'clientId' | 'label' | 'publicKey' | 'proof'>;
 
 export type NewAsk = { readonly requestId: string; readonly clientId: string; readonly ask: string };
 
@@ -21,18 +23,20 @@ export type AskState =
 
 /* Opaque rows only: links, asks and answers are sealed text. */
 export type ApprovalStore = {
-  readonly addClient: (vaultId: string, client: NewClient) => Promise<'ok' | 'taken' | 'full'>;
+  /* `named`: a connected computer has this name. */
+  readonly addClient: (vaultId: string, client: NewClient) => Promise<'ok' | 'taken' | 'named' | 'full'>;
   readonly listClients: (vaultId: string) => Promise<readonly StoredClient[]>;
   /* The wrapped link key, `''` while the computer waits. */
   readonly findLink: (vaultId: string, clientId: string) => Promise<string | undefined>;
-  /* Once: `false` for a computer that does not wait. */
-  readonly connect: (vaultId: string, clientId: string, wrapped: string) => Promise<boolean>;
+  /* Once: afterwards the computer does not wait any more. */
+  readonly connect: (vaultId: string, clientId: string, wrapped: string) => Promise<'ok' | 'not-waiting' | 'named' | 'full'>;
   readonly removeClient: (vaultId: string, clientId: string) => Promise<boolean>;
   readonly addAsk: (vaultId: string, ask: NewAsk) => Promise<'ok' | 'not-connected' | 'taken' | 'full'>;
+  /* Oldest first. The largest are left out while all together are too large for one answer. */
   readonly listOpenAsks: (vaultId: string) => Promise<readonly StoredAsk[]>;
   readonly findAsk: (vaultId: string, requestId: string) => Promise<AskState | undefined>;
-  /* Once: `false` for an ask that is not open. */
-  readonly answer: (vaultId: string, requestId: string, answer: string) => Promise<boolean>;
+  /* Once: afterwards the ask is not open any more. */
+  readonly answer: (vaultId: string, requestId: string, answer: string) => Promise<'ok' | 'not-open' | 'full'>;
   readonly closeAsk: (vaultId: string, requestId: string) => Promise<void>;
   readonly sweep: () => Promise<void>;
 };

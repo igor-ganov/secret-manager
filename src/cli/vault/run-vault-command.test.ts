@@ -139,6 +139,20 @@ describe('secret vault … (V-4)', () => {
     expect(await other.run('recover')).toBe(0);
   });
 
+  test('a creation whose confirmation got lost can be finished', async () => {
+    const world = build({ terminal: false });
+    const mine = world.device();
+    const { create } = world.transport;
+    Object.assign(world.transport, { create: async (made: Parameters<typeof create>[0]) => { await create(made); throw new Error('offline'); } });
+    expect(await mine.run('create', '--recovery-on-phone').catch(() => 'failed')).toBe('failed');
+    Object.assign(world.transport, { create });
+    expect(await mine.run('create', '--recovery-on-phone')).toBe(0);
+    await mine.run('get', 'Recovery key', '--out', 'paper.txt');
+    const other = world.device('new one');
+    other.hidden.push(new TextDecoder().decode(world.disk.get('paper.txt')));
+    expect(await other.run('recover')).toBe(0);
+  });
+
   test('a creation the server refused can be repeated', async () => {
     const { device, transport } = build();
     const mine = device();

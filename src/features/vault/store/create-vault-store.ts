@@ -91,6 +91,12 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
         .batch([
         ...changes.flatMap(statementsOf(vaultId, base)),
         database
+          .prepare(
+            `INSERT INTO vault_manifests (vault_id, revision, manifest, superseded_at)
+             SELECT vault_id, revision, manifest, ?3 FROM vaults WHERE vault_id = ?1 AND revision = ?2`,
+          )
+          .bind(vaultId, base, now()),
+        database
           .prepare('UPDATE vaults SET revision = revision + 1, manifest = ?3 WHERE vault_id = ?1 AND revision = ?2')
           .bind(vaultId, base, manifest),
       ])
@@ -157,6 +163,7 @@ export const createVaultStore = ({ database, now }: Dependencies): VaultStore =>
     sweep: async () => {
       await database.batch([
         database.prepare('DELETE FROM vault_entries WHERE superseded_at > 0 AND superseded_at < ?1').bind(now() - HISTORY_MS),
+        database.prepare('DELETE FROM vault_manifests WHERE superseded_at < ?1').bind(now() - HISTORY_MS),
         database.prepare('DELETE FROM vault_key_copies WHERE removed_at > 0 AND removed_at < ?1').bind(now() - HISTORY_MS),
         database.prepare("DELETE FROM vault_key_copies WHERE kind = 'pairing' AND created_at <= ?1").bind(now() - PAIRING_MS),
         database.prepare("DELETE FROM vault_key_copies WHERE kind = 'request' AND created_at <= ?1").bind(now() - REQUEST_MS),

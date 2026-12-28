@@ -1,15 +1,16 @@
 import { fromBase64url, randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { decodeAnswer, encodeAsk, type Answer, type Ask } from '../../src/features/vault/approval/approval-messages.ts';
-import type { NotifyOwner } from '../../src/features/vault/approval/approval-routes.ts';
+import type { OwnerNotifier } from '../../src/features/vault/approval/approval-routes.ts';
 import type { ApprovalStore } from '../../src/features/vault/approval/approval-store.ts';
 import { askHashOf, openAnswer, sealAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
-import { createDeviceKeyPair, exportDevicePublicKey, unwrapForDevice } from '../../src/features/vault/crypto/device-wrapping.ts';
-import { fingerprintOf } from '../../src/features/vault/crypto/fingerprint.ts';
-import { linkCheckOf } from '../../src/features/vault/crypto/link-key.ts';
+import { createDeviceKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
+import { formatConnectLink } from '../../src/features/vault/crypto/connect-link.ts';
+import { CONNECT_SECRET_BYTES, proveConnect } from '../../src/features/vault/crypto/connect-proof.ts';
+import { unwrapLinkKey } from '../../src/features/vault/crypto/link-wrapping.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
-type Dependencies = { readonly store: ApprovalStore; readonly notify: NotifyOwner; readonly vaultId: string };
-type Computer = { readonly clientId: string; readonly label: string; readonly pair: CryptoKeyPair };
+type Dependencies = { readonly store: ApprovalStore; readonly notify: OwnerNotifier['tell']; readonly vaultId: string };
+type Computer = { readonly clientId: string; readonly label: string; readonly pair: CryptoKeyPair; readonly secret: Uint8Array<ArrayBuffer> };
 type Asked = { readonly requestId: string; readonly computer: Computer; readonly action: string; readonly hash: string };
 
 const HOUR = 60 * 60 * 1000;
@@ -27,18 +28,21 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
   const computers: Computer[] = [];
   const asked: Asked[] = [];
 
-  const linkOf = async ({ clientId, pair }: Computer): Promise<CryptoKey | undefined> => {
+  const linkOf = async ({ clientId, pair, secret }: Computer): Promise<CryptoKey | undefined> => {
     const wrapped = (await store.findLink(vaultId, clientId)) ?? '';
-    return wrapped === '' ? undefined : unwrapForDevice(vaultId, pair, fromBase64url(wrapped), 'link');
+    return wrapped === '' ? undefined : unwrapLinkKey({ vaultId, clientId, connectSecret: secret }, pair, fromBase64url(wrapped));
   };
 
   const connect = async (query: URLSearchParams): Promise<unknown> => {
-    const computer = { clientId: randomBase64url(12), label: query.get('label') ?? 'Test computer', pair: await createDeviceKeyPair() };
-    const publicKey = await exportDevicePublicKey(computer.pair);
-    const outcome = await store.addClient(vaultId, { clientId: computer.clientId, label: computer.label, publicKey: toBase64url(publicKey) });
+    const computer = { clientId: randomBase64url(12), label: query.get('label') ?? 'Test computer', pair: await createDeviceKeyPair(), secret: crypto.getRandomValues(new Uint8Array(CONNECT_SECRET_BYTES)) };
+    const { clientId, label, secret } = computer;
+    const claim = { clientId, label, publicKey: toBase64url(await exportDevicePublicKey(computer.pair)) };
+    /* `forged`: a computer that does not know the secret of the link, which the phone has to refuse. */
+    const proof = await proveConnect(query.has('forged') ? new Uint8Array(CONNECT_SECRET_BYTES) : secret, claim);
+    const outcome = await store.addClient(vaultId, { ...claim, proof });
     computers.push(computer);
     await notify(vaultId);
-    return { outcome, clientId: computer.clientId, fingerprint: await fingerprintOf(publicKey) };
+    return { outcome, clientId, link: formatConnectLink('https://secret.undeadliner.com', { clientId, secret }) };
   };
 
   const messageOf = (action: string, query: URLSearchParams): Ask => {
@@ -86,8 +90,9 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
   const state = async (): Promise<unknown> => ({
     computers: await Promise.all(
       computers.map(async (computer) => {
-        const linkKey = await linkOf(computer);
-        return { label: computer.label, clientId: computer.clientId, check: linkKey === undefined ? 'not connected' : await linkCheckOf(linkKey, { vaultId, clientId: computer.clientId }) };
+        const wrapped = await store.findLink(vaultId, computer.clientId);
+        const state = wrapped === undefined ? 'gone' : wrapped === '' ? 'waiting' : (await linkOf(computer)) === undefined ? 'DOES NOT OPEN' : 'connected';
+        return { label: computer.label, clientId: computer.clientId, state };
       }),
     ),
     asks: await Promise.all(asked.map(answerOf)),

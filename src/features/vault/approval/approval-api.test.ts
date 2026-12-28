@@ -15,7 +15,7 @@ const CALLBACK = 'https://secret.test/callback';
 const OWNER = { sub: 'owner' } as const;
 const VAULT = 'vault-00000000000001';
 const POINT = 'B'.repeat(87);
-const COMPUTER = { clientId: 'c1', label: 'laptop', publicKey: POINT } as const;
+const COMPUTER = { clientId: 'c1', label: 'laptop', publicKey: POINT, proof: 'P'.repeat(43) } as const;
 const ASK = { requestId: 'r1', clientId: 'c1', ask: 'c2VhbGVk' } as const;
 const ADDRESS = { pushId: 'p1', endpoint: 'https://fcm.googleapis.com/fcm/send/x', p256dh: POINT, auth: 'A'.repeat(22) } as const;
 
@@ -25,6 +25,7 @@ const build = async () => {
   const database = createSqliteD1(db);
   const issuer = await fakeIssuer({ user: OWNER, resources: [AUDIENCE] });
   const told: string[] = [];
+  const late: string[] = [];
   const work: Promise<unknown>[] = [];
   const now = () => 1000;
   const api = createVaultApi({
@@ -34,7 +35,7 @@ const build = async () => {
       store: createApprovalStore({ database, now }),
       push: createPushStore({ database, now }),
       pushKey: 'server-key',
-      notifyOwner: async (vaultId) => void told.push(vaultId),
+      notifier: { tell: async (vaultId) => void told.push(vaultId), tellLate: async (vaultId) => void late.push(vaultId) },
     }),
   });
   const headersOf = async (user: FakeUser): Promise<Record<string, string>> => {
@@ -60,7 +61,7 @@ const build = async () => {
     );
   const owner = as(await headersOf(OWNER));
   await owner('POST', '', { vaultId: VAULT, manifest: 'bTA', keys: [{ keyId: 'k1', kind: 'recovery', label: 'paper', wrapped: 'dzE' }] });
-  return { owner, stranger: as(await headersOf({ sub: 'member' })), nobody: as({}), told, work };
+  return { owner, stranger: as(await headersOf({ sub: 'member' })), nobody: as({}), told, late, work };
 };
 
 const connected = async () => {
@@ -121,6 +122,34 @@ describe('approval api', () => {
     expect(await (await owner('GET', '/asks/r1')).json()).toEqual({ state: 'ended' });
     expect((await owner('GET', '/asks/r9')).status).toBe(404);
     expect((await owner('PUT', '/asks/r9/answer', { answer: 'eA' })).status).toBe(409);
+  });
+
+  test('a computer that still waits makes up for a notification that was held back', async () => {
+    const { owner, late, work } = await build();
+    await owner('POST', '/clients', COMPUTER);
+    await owner('GET', '/clients/c1');
+    await Promise.all(work);
+    expect(late).toHaveLength(1);
+    await owner('PUT', '/clients/c1/link', { wrapped: 'bGluaw' });
+    await owner('GET', '/clients/c1');
+    await owner('POST', '/asks', ASK);
+    await owner('GET', '/asks/r1');
+    await Promise.all(work);
+    expect(late).toHaveLength(2);
+    await owner('DELETE', '/asks/r1');
+    await owner('GET', '/asks/r1');
+    await Promise.all(work);
+    expect(late).toHaveLength(2);
+  });
+
+  test('a name in use, and one that would not be read as it is written', async () => {
+    const { owner } = await connected();
+    expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Laptop' })).status).toBe(422);
+    for (const label of ['', ' laptop', 'laptop ', 'lap\u200btop', 'lap\ntop', 'lap\u202etop', 'a  b', 'x'.repeat(101)]) {
+      expect([label, (await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label })).status]).toEqual([label, 400]);
+    }
+    expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2', proof: 'short' })).status).toBe(400);
+    expect((await owner('POST', '/clients', { ...COMPUTER, clientId: 'c2', label: 'Büro 2' })).status).toBe(201);
   });
 
   test('a computer that is not connected cannot ask; too many are told apart', async () => {

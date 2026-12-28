@@ -19,7 +19,7 @@ Every task starts with a failing test.
 - [ ] 8. Site: unlock, list, groups, search, edit, history, recovery key — V-3, V-2.4 — e2e
 - [x] 9. Import, export, offline opening, recovery with the paper key — V-5, V-2.4, design §6 — `import-entries.test.ts`, `run-vault-command.test.ts`
 - [x] 10. Security review of the whole stage before any real key goes in — V-1, V-2: nine findings fixed, each with a test
-- [ ] 10a. Left from the review: a fork of the history shown to two devices, keeping replaced manifests, one read for the
+- [ ] 10a. Left from the review: a fork of the history shown to two devices, one read for the
   whole state, a content policy for `/s/` pages — design §2
 - [ ] 11. Release through the pipeline; move existing saved keys; delete the plain rows after read-back — V-6
 - [ ] 12. Import of the owner's existing keys, verified — V-5.3

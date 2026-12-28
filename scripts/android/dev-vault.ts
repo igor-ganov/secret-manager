@@ -8,10 +8,11 @@
      POST /dev/approve/wrong   the same with a key that does not fit
      POST /dev/drop       the server forgets the requests, as after an hour
      POST /dev/change     another device adds an entry
-     POST /dev/connect    a computer asks to connect (?label=)
+     POST /dev/connect    a computer asks to connect (?label=); answers with its link,
+                          with ?forged= one whose proof is wrong
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
-     GET  /dev/asked      its check code, and the answers as it reads them
+     GET  /dev/asked      the computers, and the answers as they read them
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';
 import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
@@ -60,7 +61,7 @@ const vault = createWorkerVault({ DB, SSO_ISSUER: issuer.issuer, VAULT_AUDIENCE:
 if (vapid === undefined) {
   throw new Error('The key for notifications could not be made.');
 }
-const notify = createPushNotifier({ store: createPushStore({ database: DB, now: Date.now }), key: vapid, subject: 'https://secret.example.test', now: Date.now, fetch: send });
+const { tell: notify } = createPushNotifier({ store: createPushStore({ database: DB, now: Date.now }), key: vapid, subject: 'https://secret.example.test', now: Date.now, fetch: send });
 
 const vaultId = randomBase64url(18);
 const vaultKey = await createVaultKey();

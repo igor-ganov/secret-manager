@@ -159,15 +159,19 @@ and you confirm with your finger. Only the computer that asked can open the answ
 ```text
 > secret vault login
 > secret vault connect
-Fingerprint: 0A1B 2C3D
-Confirm this computer in the application on the phone, if it shows the same fingerprint. …
+https://secret.undeadliner.com/connect#v1.…
+Open this link on the phone, or scan it with the application there. …
 This computer is connected: it can ask, and the owner answers on the phone.
-Check code: 4E5F 6071
 ```
 
-Compare both codes with the phone: the fingerprint before you confirm, the check code after it. A different check code
-means that somebody stands between the two; disconnect the computer on the phone. Until the codes are compared, do not save
-anything from this computer. `connect` can be stopped and run again at any time, it goes on where it was.
+In a terminal window the link is also shown as a QR code. The phone shows the name of the computer, and you confirm with your
+finger. There is nothing to compare: the link carries a secret that the server never gets, so nobody can put another
+computer in its place. An assistant may send you the link; do not give it to anybody else. It works once and for a day.
+
+`connect` can be stopped and run again at any time, it goes on with the same link; `--no-wait` prints it and ends at once.
+If it says that somebody else tried to connect this computer, nothing was kept, but somebody has your sign-in or the server
+is not to be trusted: look at the connected computers on the phone. A computer whose name is in use already is refused;
+disconnect the old one first.
 
 ### Asking
 
@@ -183,6 +187,8 @@ anything from this computer. `connect` can be stopped and run again at any time,
 | `secret vault devices` | who can open the vault, and which computers can ask |
 | `secret vault login`, `logout` | sign in through the browser, or forget the sign-in |
 
+- `--why` takes up to 500 characters, `--as` 100; one request names at most 50 entries.
+- One computer can have 20 requests at a time; one that is closed counts for 10 minutes more.
 - `--as <program>` says who asks, for example the name of an assistant. It is shown on the phone as it is given.
 - `--no-wait` prints the id of the request and ends at once with exit code 4; `answer <request>` collects the answer.
   Without it the command waits, through a broken connection and a sleeping computer too. The id is printed on the error
@@ -224,6 +230,10 @@ its commands work without a request:
 | `secret vault import <plan> --vault <vault>` | save many files by a plan without values |
 | `secret vault export <file>` | a sealed copy of everything; asks for the recovery key and proves that the copy opens with it, without the server or the SSO |
 
+`give-up-key` deletes the key of this computer here and on the server. It does not change the key of the vault: a copy that a
+program, a backup or a person took from this computer earlier stays valid and still opens the vault. If you have reason to
+think so, replace the passwords themselves.
+
 `import` names each line it left out, also those meant for another vault, and fails unless the rest is saved.
 `secret vault open-export <file> [<name> --out <file>]` lists such a copy, or takes one value out of it, on any computer.
 
@@ -234,7 +244,7 @@ For the day no phone is left, these still work, but only with `--holds-vault-key
 | `secret vault create` | make the vault; shows the recovery key once, to be written on paper |
 | `secret vault create --recovery-on-phone` | the same without showing the key: it waits in the vault, to be read on the phone and written on paper |
 | `secret vault recover` | connect a computer with the recovery key from the paper |
-| `secret vault approve [<fingerprint>]` | let in a phone that signed in and waits; it shows the same fingerprint |
+| `secret vault approve [<fingerprint>]` | let in a phone that signed in and waits; it shows the same fingerprint, five groups of four characters |
 | `secret vault pair` | connect a phone: shows a code to scan, valid for 5 minutes and one phone |
 
 `create` and `pair` work only in a terminal window: what they show opens the vault, so no program may record it.

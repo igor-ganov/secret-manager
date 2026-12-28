@@ -157,6 +157,18 @@ CREATE TABLE IF NOT EXISTS vault_entries (
 
 CREATE INDEX IF NOT EXISTS vault_entries_superseded ON vault_entries (superseded_at);
 
+-- Replaced manifests: the list of entries as it was before a write. The sweep
+-- removes one 90 days after it was replaced, like the entry versions.
+CREATE TABLE IF NOT EXISTS vault_manifests (
+  vault_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  manifest TEXT NOT NULL,
+  superseded_at INTEGER NOT NULL,
+  PRIMARY KEY (vault_id, revision)
+);
+
+CREATE INDEX IF NOT EXISTS vault_manifests_superseded ON vault_manifests (superseded_at);
+
 -- Vault approval (specs/vault-approval): computers without the vault key and
 -- what they ask. Sealed like the rest; a time that has not come yet is 0.
 CREATE TABLE IF NOT EXISTS vault_clients (
@@ -164,6 +176,7 @@ CREATE TABLE IF NOT EXISTS vault_clients (
   client_id TEXT NOT NULL,
   label TEXT NOT NULL,
   public_key TEXT NOT NULL,
+  proof TEXT NOT NULL,
   wrapped_link TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   connected_at INTEGER NOT NULL DEFAULT 0,
@@ -193,4 +206,12 @@ CREATE TABLE IF NOT EXISTS vault_push (
   auth TEXT NOT NULL,
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (vault_id, push_id)
+);
+
+-- When the phones of a vault were told last, and whether something came since
+-- then that they were not told about (1).
+CREATE TABLE IF NOT EXISTS vault_push_times (
+  vault_id TEXT PRIMARY KEY,
+  told_at INTEGER NOT NULL,
+  held_back INTEGER NOT NULL DEFAULT 0
 );

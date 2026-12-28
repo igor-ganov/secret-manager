@@ -6,7 +6,13 @@ import { MAX_SEALED } from './approval-messages.ts';
 /* An uncompressed P-256 point is 65 bytes, which is 87 characters. */
 const publicKey = z.string().regex(/^[\w-]{87}$/);
 
-export const connectRequest = z.strictObject({ clientId: id, label: z.string().min(1).max(100), publicKey });
+/* Read as it is written: nothing invisible, no space that is not seen. */
+const label = z.string().max(100).regex(/^[^\p{C}\p{Z}]+(?: [^\p{C}\p{Z}]+)*$/u);
+
+/* SHA-256 as base64url. The server cannot check it and only passes it on. */
+const proof = z.string().regex(/^[\w-]{43}$/);
+
+export const connectRequest = z.strictObject({ clientId: id, label, publicKey, proof });
 
 export const linkRequest = z.strictObject({ wrapped: sealed(1000) });
 

@@ -1,4 +1,4 @@
-import type { Ask } from '../../features/vault/approval/approval-messages.ts';
+import { MAX_NAME, MAX_NAMES, MAX_PROGRAM, MAX_REASON, type Ask } from '../../features/vault/approval/approval-messages.ts';
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { askOwner, collectAnswer, NOT_CONNECTED } from './ask-owner.ts';
@@ -9,12 +9,11 @@ import { findAsk, forgetAsk, listAsks, type Destination, type SentAsk } from './
 import { tableRow } from './table-row.ts';
 import { withRetries } from './wait-for-owner.ts';
 
-const MOST_NAMES = 50;
-const LONGEST_REASON = 1000;
-const LONGEST_PROGRAM = 100;
-
 const NO_REASON = failed('Say why: --why <text>. The owner reads it before answering.', EXIT.usage);
-const TOO_LONG = failed('At most 50 names, 1000 characters of a reason and 100 of a program name.', EXIT.usage);
+const TOO_LONG = failed(
+  `At most ${MAX_NAMES} names of ${MAX_NAME} characters, ${MAX_REASON} characters of a reason and ${MAX_PROGRAM} of a program name.`,
+  EXIT.usage,
+);
 const NO_PLACE = failed('Say where the values go: --out <path>, or --stdout for a single one. They are never shown unasked.', EXIT.usage);
 const FILE_EXISTS = failed('That file exists already; nobody was asked.', EXIT.rejected);
 const NO_FOLDER = failed('That folder cannot be made; nobody was asked.', EXIT.rejected);
@@ -28,7 +27,7 @@ const whoOf = ({ now }: VaultCommandContext, { options }: VaultArgs): Who | Outc
   if (reason === '') {
     return NO_REASON;
   }
-  return reason.length > LONGEST_REASON || program.length > LONGEST_PROGRAM ? TOO_LONG : { reason, program, askedAt: now() };
+  return reason.length > MAX_REASON || program.length > MAX_PROGRAM ? TOO_LONG : { reason, program, askedAt: now() };
 };
 
 const isOutcome = (value: Who | Outcome): value is Outcome => 'kind' in value;
@@ -69,7 +68,7 @@ export const requestRead = (context: VaultCommandContext, args: VaultArgs, form:
     const names = [...new Set(args.names)];
     const noWait = args.flags.has('no-wait');
     const given = destinationOf(context, args, form);
-    if (names.length > MOST_NAMES) {
+    if (names.length > MAX_NAMES || names.some((name) => name.length > MAX_NAME)) {
       return TOO_LONG;
     }
     if (given?.kind === 'stdout' && names.length > 1) {

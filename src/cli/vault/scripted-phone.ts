@@ -8,11 +8,12 @@ import { createSeenRevision } from '../../features/vault/client/seen-revision.ts
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { openAsk, sealAnswer } from '../../features/vault/crypto/approval-sealing.ts';
 import { createVaultKey } from '../../features/vault/crypto/create-vault-key.ts';
-import { wrapForDevice } from '../../features/vault/crypto/device-wrapping.ts';
-import { fingerprintOf } from '../../features/vault/crypto/fingerprint.ts';
-import { deriveLinkKey, linkCheckOf } from '../../features/vault/crypto/link-key.ts';
+import { parseConnectLink } from '../../features/vault/crypto/connect-link.ts';
+import { isConnectProof } from '../../features/vault/crypto/connect-proof.ts';
+import { deriveLinkKey } from '../../features/vault/crypto/link-key.ts';
+import { wrapLinkKey } from '../../features/vault/crypto/link-wrapping.ts';
 
-const clients = z.object({ clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), connectedAt: z.number() })) });
+const clients = z.object({ clients: z.array(z.object({ clientId: z.string(), label: z.string(), publicKey: z.string(), proof: z.string(), connectedAt: z.number() })) });
 const asks = z.object({ asks: z.array(z.object({ requestId: z.string(), clientId: z.string(), ask: z.string() })) });
 
 export type OpenRequest = { readonly requestId: string; readonly clientId: string; readonly sealed: string; readonly ask: Ask };
@@ -20,7 +21,7 @@ export type OpenRequest = { readonly requestId: string; readonly clientId: strin
 type Options = { readonly url: string; readonly accessToken: () => Promise<string> };
 
 /* The owner's phone for tests: the vault key and the same HTTP API, without a
-   screen. Every call of `confirm…` and `answer…` stands for a finger. */
+   screen. Every call of `confirm` and `answer…` stands for a finger. */
 export const createScriptedPhone = async ({ url, accessToken }: Options) => {
   const vaultKey = await createVaultKey();
   const rawKey = new Uint8Array(await crypto.subtle.exportKey('raw', vaultKey));
@@ -102,24 +103,27 @@ export const createScriptedPhone = async ({ url, accessToken }: Options) => {
         { keyId: 'phone', kind: 'device', label: 'My phone', wrapped: 'cGhvbmU' },
       ]),
 
-    waitingComputers: async () =>
-      Promise.all(
-        (await listClients())
-          .filter(({ connectedAt }) => connectedAt === 0)
-          .map(async ({ clientId, label, publicKey }) => ({ clientId, label, fingerprint: await fingerprintOf(fromBase64url(publicKey)) })),
-      ),
+    waitingComputers: async () => (await listClients()).filter(({ connectedAt }) => connectedAt === 0),
 
-    /* The check codes the phone shows afterwards. */
-    confirmComputers: async (): Promise<readonly string[]> => {
-      const waiting = (await listClients()).filter(({ connectedAt }) => connectedAt === 0);
-      return Promise.all(
-        waiting.map(async ({ clientId, label, publicKey }) => {
-          const linkKey = await deriveLinkKey(rawKey, { vaultId, clientId, label });
-          const wrapped = await wrapForDevice(vaultId, fromBase64url(publicKey), linkKey, 'link');
-          await call('PUT', `/clients/${clientId}/link`, [204], { wrapped: toBase64url(wrapped ?? new Uint8Array()) });
-          return linkCheckOf(linkKey, { vaultId, clientId });
-        }),
-      );
+    /* `link`: what the computer shows, opened on the phone. */
+    confirm: async (link: string): Promise<'connected' | 'no link' | 'refused' | 'gone'> => {
+      const shown = parseConnectLink(link);
+      if (shown === undefined) {
+        return 'no link';
+      }
+      const { clientId, secret } = shown;
+      const client = (await listClients()).find((one) => one.clientId === clientId);
+      if (client === undefined) {
+        return 'gone';
+      }
+      const { label, publicKey, proof } = client;
+      if (!(await isConnectProof(secret, { clientId, label, publicKey }, proof))) {
+        return 'refused';
+      }
+      const linkKey = await deriveLinkKey(rawKey, { vaultId, clientId, label });
+      const wrapped = await wrapLinkKey({ vaultId, clientId, connectSecret: secret }, fromBase64url(publicKey), linkKey);
+      const { status } = await call('PUT', `/clients/${clientId}/link`, [204, 409], { wrapped: toBase64url(wrapped ?? new Uint8Array()) });
+      return status === 204 ? 'connected' : 'gone';
     },
 
     disconnect: async (clientId: string) => void (await call('DELETE', `/clients/${clientId}`, [204])),

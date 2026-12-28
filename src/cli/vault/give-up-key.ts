@@ -1,6 +1,6 @@
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { connectComputer } from './connect-computer.ts';
-import { hasDevice, loadDevice, removeDevice } from './console-device.ts';
+import { loadDevices, removeDevice } from './console-device.ts';
 import { hasWaitingRecovery } from './create-vault.ts';
 import type { VaultCommandContext } from './run-vault-command.ts';
 
@@ -12,8 +12,8 @@ const KEPT = 'The server did not remove the key of this computer. Nothing was ch
    repeated from any point. */
 export const giveUpKey = async (context: VaultCommandContext, options: { readonly noWait: boolean }): Promise<Outcome> => {
   const { transport, keychain, site, print } = context;
-  const device = (await hasDevice(keychain, site)) ? await loadDevice(keychain, site) : undefined;
-  if (device === undefined) {
+  const mine = new Set((await loadDevices(keychain, site)).map(({ keyId }) => keyId));
+  if (mine.size === 0) {
     print('This computer holds no vault key.');
     return succeeded;
   }
@@ -21,18 +21,19 @@ export const giveUpKey = async (context: VaultCommandContext, options: { readonl
     return failed(RECOVERY_WAITS, EXIT.rejected);
   }
   const keys = (await transport.load())?.keys ?? [];
-  if (!keys.some(({ kind, keyId }) => (kind === 'device' || kind === 'passkey') && keyId !== device.keyId)) {
+  if (!keys.some(({ kind, keyId }) => (kind === 'device' || kind === 'passkey') && !mine.has(keyId))) {
     return failed(ALONE, EXIT.rejected);
   }
   const connected = await connectComputer(context, options);
   if (connected.kind !== 'ok') {
     return connected;
   }
-  const isListed = keys.some(({ keyId }) => keyId === device.keyId);
-  if (isListed && !(await transport.removeKey(device.keyId))) {
-    return failed(KEPT, EXIT.rejected);
+  for (const { keyId } of keys.filter((key) => mine.has(key.keyId))) {
+    if (!(await transport.removeKey(keyId))) {
+      return failed(KEPT, EXIT.rejected);
+    }
   }
   await removeDevice(keychain, site);
-  print('This computer no longer holds the key of the vault.');
+  print('This computer no longer holds the key of the vault. The key itself is the same as before: a copy that somebody took earlier still opens the vault.');
   return succeeded;
 };

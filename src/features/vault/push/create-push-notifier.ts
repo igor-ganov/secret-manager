@@ -1,4 +1,4 @@
-import type { NotifyOwner } from '../approval/approval-routes.ts';
+import type { OwnerNotifier } from '../approval/approval-routes.ts';
 import { encryptPush } from './encrypt-push.ts';
 import { isPushEndpoint } from './push-endpoint.ts';
 import type { PushAddress, PushStore } from './push-store.ts';
@@ -19,7 +19,7 @@ const TIMEOUT_MS = 10_000;
 /* The service does not know this address any more. */
 const GONE: ReadonlySet<number> = new Set([404, 410]);
 
-export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependencies): NotifyOwner => {
+export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependencies): OwnerNotifier => {
   const send = async (address: PushAddress): Promise<number> => {
     const response = await fetch(address.endpoint, {
       method: 'POST',
@@ -51,8 +51,12 @@ export const createPushNotifier = ({ store, key, subject, fetch, now }: Dependen
     }
   };
 
-  return async (vaultId) => {
-    const addresses = await store.list(vaultId).catch(() => []);
-    await Promise.all(addresses.map((address) => tell(vaultId, address)));
-  };
+  const tellAll =
+    (mayTell: (vaultId: string) => Promise<boolean>) =>
+    async (vaultId: string): Promise<void> => {
+      const addresses = await mayTell(vaultId).then((may) => (may ? store.list(vaultId) : [])).catch(() => []);
+      await Promise.all(addresses.map((address) => tell(vaultId, address)));
+    };
+
+  return { tell: tellAll(store.mayTell), tellLate: tellAll(store.mayTellLate) };
 };

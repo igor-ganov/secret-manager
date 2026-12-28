@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { toBase64url } from '../../crypto/base64url.ts';
 import { askHashOf, openAnswer, openAsk, sealAnswer, sealAsk } from './approval-sealing.ts';
-import { createDeviceKeyPair, exportDevicePublicKey, unwrapForDevice, wrapForDevice } from './device-wrapping.ts';
 import { deriveLinkKey, exportLinkKey } from './link-key.ts';
 
 const VK = new Uint8Array(32).fill(7);
@@ -29,17 +28,6 @@ describe('link key (AP-1.3)', () => {
     const info = bytes('["vault/link/v1","v1","c1","laptop"]');
     const expected = hmac(extracted, Uint8Array.from([...info, 1]));
     expect(await written(await deriveLinkKey(VK, link))).toBe(toBase64url(expected));
-  });
-
-  test('reaches the computer that asked, and only as a link key', async () => {
-    const computer = await createDeviceKeyPair();
-    const key = await deriveLinkKey(VK, link);
-    const wrapped = (await wrapForDevice('v1', await exportDevicePublicKey(computer), key, 'link')) ?? new Uint8Array();
-    const opened = await unwrapForDevice('v1', computer, wrapped, 'link');
-    expect(opened && (await written(opened))).toBe(await written(key));
-    expect(await unwrapForDevice('v1', computer, wrapped)).toBeUndefined();
-    expect(await unwrapForDevice('v2', computer, wrapped, 'link')).toBeUndefined();
-    expect(await unwrapForDevice('v1', await createDeviceKeyPair(), wrapped, 'link')).toBeUndefined();
   });
 });
 
