@@ -121,13 +121,14 @@ class Approver(
 
     /**
      * [seen] is what the page showed. The provider makes and shows the link; the computer hears that it was made, and only when the
-     * provider says so (AP-7.4).
+     * provider says so (AP-7.4). When the owner went for another link and came back without one, the earlier one is no answer.
      */
     suspend fun memberLink(question: Waiting.Question, request: String, seen: LinkWish): AnswerOutcome {
         if (seen.canMake && !phone.openLinkPage(request)) return AnswerOutcome.NotSignedIn(AgentCode.NoBrowser)
         val now = phone.linkWish(request) ?: return AnswerOutcome.Ended
         val record = recordOf(question).copy(given = listOf(now.member, now.app), isGranted = true)
-        return if (now.isMade) phone.alone { send(question, Answer.LinkMade, record) } else AnswerOutcome.OwnerRefused
+        val isNew = !seen.canMake || now.made != seen.made
+        return if (now.isMade && isNew) phone.alone { send(question, Answer.LinkMade, record) } else AnswerOutcome.OwnerRefused
     }
 
     private fun signedIn(question: Waiting.Question, chosen: Action.SignIn): Answered {

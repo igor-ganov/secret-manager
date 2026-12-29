@@ -228,6 +228,16 @@ class ApproverTest {
     }
 
     @Test
+    fun `closing the page without another link does not count as one`() = runTest {
+        val (question, _) = question(linkJson)
+        wishes = { made }
+        assertEquals(AnswerOutcome.OwnerRefused, approver.memberLink(question, LINK_REQUEST, made))
+        assertEquals(0, server.calls)
+        wishes = { made.copy(made = MadeLink(made.made!!.at + 60, "open")) }
+        assertEquals(AnswerOutcome.Done, approver.memberLink(question, LINK_REQUEST, made))
+    }
+
+    @Test
     fun `a link that was made before is told without opening the page again`() = runTest {
         val (question, _) = question(linkJson)
         wishes = { made.copy(canMake = false) }
