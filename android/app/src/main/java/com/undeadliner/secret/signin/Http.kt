@@ -21,8 +21,11 @@ typealias Http = suspend (HttpRequest) -> HttpAnswer
 private const val CONNECT_MS = 10_000
 private const val READ_MS = 30_000
 
-fun formOf(fields: Map<String, String>): String =
-    fields.entries.joinToString("&") { (name, value) -> "${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}" }
+fun formOf(fields: Map<String, String>): String = formOf(fields.toList())
+
+/** A name may be there more than once. */
+fun formOf(fields: List<Pair<String, String>>): String =
+    fields.joinToString("&") { (name, value) -> "${URLEncoder.encode(name, "UTF-8")}=${URLEncoder.encode(value, "UTF-8")}" }
 
 private fun HttpURLConnection.send(request: HttpRequest): HttpAnswer {
     requestMethod = request.method

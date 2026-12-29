@@ -12,7 +12,7 @@ export type Destination =
 export type SentAsk = {
   readonly requestId: string;
   readonly askHash: string;
-  readonly action: 'read' | 'list' | 'save';
+  readonly action: 'read' | 'list' | 'save' | 'sign-in';
   /* `one`: asked with `get`, so the answer is one value. */
   readonly form: 'one' | 'many';
   readonly names: number;
@@ -30,7 +30,7 @@ const destination = z.discriminatedUnion('kind', [
 const stored = z.object({
   requestId: z.string(),
   askHash: z.string(),
-  action: z.enum(['read', 'list', 'save']),
+  action: z.enum(['read', 'list', 'save', 'sign-in']),
   form: z.enum(['one', 'many']),
   names: z.number(),
   sentAt: z.number(),

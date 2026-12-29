@@ -16,6 +16,7 @@ import androidx.core.net.toUri
 import com.undeadliner.secret.MainActivity
 import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.Confirming
+import com.undeadliner.secret.signin.SignInWait
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
@@ -116,16 +117,21 @@ class FrontActivity(private val context: Context) {
 
     /** `false` when the phone has no browser. */
     suspend fun openBrowser(url: String): Boolean = try {
+        val activity = front.filterNotNull().first()
+        SignInWait.start(context)
         CustomTabsIntent.Builder()
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .setBookmarksButtonEnabled(false)
             .setDownloadButtonEnabled(false)
             .build()
-            .launchUrl(front.filterNotNull().first(), url.toUri())
+            .launchUrl(activity, url.toUri())
         true
     } catch (_: ActivityNotFoundException) {
         false
     }
+
+    /** The sign-in is over, whatever came of it. */
+    fun browserDone(): Unit = SignInWait.stop(context)
 
     /** The browser's tab is above our window in the same task; this takes it away. */
     fun returnToFront(): Unit = context.startActivity(

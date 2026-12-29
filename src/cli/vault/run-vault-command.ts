@@ -19,7 +19,7 @@ import type { Keychain } from './keychain.ts';
 import { WRONG_PAPER, recoverVault } from './recover-vault.ts';
 import { pairDevice } from './pair-device.ts';
 import { parseVaultArgs, type VaultArgs } from './parse-vault-args.ts';
-import { collect, requestList, requestRead, requestSave, withdraw } from './request-actions.ts';
+import { collect, requestList, requestRead, requestSave, requestSignIn, withdraw } from './request-actions.ts';
 import { tableRow } from './table-row.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -60,6 +60,7 @@ export const VAULT_USAGE = `Usage:
   vault ask <name>... --why <text> [--as <program>] (--out <folder> | --stdout) [--no-wait]
   vault ask --list --why <text> [--as <program>] [--no-wait]
   vault save <name> --why <text> [--as <program>] [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}] [--no-wait]
+  vault sign-in <service>... --challenge <S256> --why <text> [--as <program>] (--out <file> | --stdout) [--no-wait]
   vault answer [<request>] [--out <path> | --stdout] [--no-wait]
   vault withdraw <request>
   vault get <name> --why <text> [--out <file> | --stdout] [--no-wait]
@@ -468,6 +469,7 @@ const ACTIONS = new Map<string, Action>([
   ['ask', ask],
   ['answer', answer],
   ['save', save],
+  ['sign-in', requestSignIn],
   ['withdraw', takeBack],
   ['give-up-key', giveUp],
   ['create', create],

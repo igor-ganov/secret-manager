@@ -22,11 +22,18 @@ const asks = z.object({ asks: z.array(z.object({ requestId: z.string(), clientId
 
 export type OpenRequest = { readonly requestId: string; readonly clientId: string; readonly sealed: string; readonly ask: Ask };
 
-type Options = { readonly url: string; readonly accessToken: () => Promise<string> };
+type SignInAsk = Extract<Ask, { action: 'sign-in' }>;
+
+type Options = {
+  readonly url: string;
+  readonly accessToken: () => Promise<string>;
+  /* The owner at the identity provider: a one-time code for this challenge and these services. */
+  readonly signIn?: (ask: SignInAsk) => Promise<string>;
+};
 
 /* The owner's phone for tests: the vault key and the same HTTP API, without a
    screen. Every call of `connectStep`, `confirm` and `answer…` stands for a finger. */
-export const createScriptedPhone = async ({ url, accessToken }: Options) => {
+export const createScriptedPhone = async ({ url, accessToken, signIn = async ({ codeChallenge }) => `code for ${codeChallenge}` }: Options) => {
   const vaultKey = await createVaultKey();
   const rawKey = new Uint8Array(await crypto.subtle.exportKey('raw', vaultKey));
   const vaultId = randomBase64url(18);
@@ -88,6 +95,8 @@ export const createScriptedPhone = async ({ url, accessToken }: Options) => {
       case 'save':
         await put(ask.entry);
         return { kind: 'saved', name: ask.entry.name };
+      case 'sign-in':
+        return { kind: 'signed-in', code: await signIn(ask) };
     }
   };
 

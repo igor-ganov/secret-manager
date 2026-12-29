@@ -48,8 +48,8 @@ import com.undeadliner.secret.ui.SCREEN_PADDING
 import com.undeadliner.secret.ui.textOf
 import kotlinx.coroutines.delay
 
-/** The yes of a page. [spoken] says to TalkBack what will happen: the rows that show it may be off the screen. */
-class Yes(val label: String, val spoken: String = label, val isReady: Boolean = true, val done: Int = R.string.answer_allowed, val onPress: () -> Unit)
+/** The yes of a page; [icon] is the finger where the press itself asks for it. [spoken] says to TalkBack what will happen: the rows that show it may be off the screen. */
+class Yes(val label: String, val spoken: String = label, val isReady: Boolean = true, val done: Int = R.string.answer_allowed, val icon: Int = R.drawable.ic_fingerprint, val onPress: () -> Unit)
 
 private val BUTTON_HEIGHT = 56.dp
 
@@ -121,7 +121,7 @@ private fun YesButton(yes: Yes, decision: Decision) {
         if (decision.isBusy) {
             CircularProgressIndicator(Modifier.size(24.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
         } else {
-            Glyph(R.drawable.ic_fingerprint, Modifier.size(24.dp))
+            Glyph(yes.icon, Modifier.size(24.dp))
         }
         Text(yes.label, Modifier.padding(start = 12.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
     }

@@ -266,7 +266,7 @@
     <string name="block_screenshots">Block screenshots</string>
     <string name="block_screenshots_text">The list of recent applications hides the vault in any case.</string>
     <string name="requests_looking">Looking for requests</string>
-    <string name="push_request">A computer asks for a password</string>
+    <string name="push_request">A computer waits for your answer</string>
     <string name="push_computer">A new computer wants to connect</string>
     <string name="computer_waits">Compare the code and connect it.</string>
     <string name="code_coming">Waiting for the code of the computer</string>
@@ -278,4 +278,16 @@
     <string name="code_silent">The computer has not answered three times, so the phone has refused the request. Start again on the computer.</string>
     <string name="notice_covered">Another window lies over this one. Close it and press again.</string>
     <string name="code_same">Does the computer show the same code?</string>
+    <plurals name="asks_sign_in">
+        <item quantity="one">%1$s asks to sign in to %2$d\u00a0service</item>
+        <item quantity="other">%1$s asks to sign in to %2$d\u00a0services</item>
+    </plurals>
+    <string name="go_to_sign_in">Go to the sign-in</string>
+    <string name="sign_in_next">The sign-in page comes next</string>
+    <string name="sign_in_next_text">It shows the same list and for how long. Confirm there with your finger.</string>
+    <string name="sign_in_own">The computer gets a sign-in of its own</string>
+    <string name="sign_in_own_text">Not your passkey, not your session, and none of your passwords.</string>
+    <string name="channel_sign_in">Browser sign-in</string>
+    <string name="sign_in_waits">The browser is open for a sign-in</string>
+    <string name="answered_signed_in">Signed in to: %1$s</string>
 </resources>

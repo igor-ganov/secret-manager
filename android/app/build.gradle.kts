@@ -20,10 +20,12 @@ android {
         applicationId = "com.undeadliner.secret"
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.1"
+        versionCode = 5
+        versionName = "0.3.0"
         buildConfigField("String", "SITE", quoted("https://secret.undeadliner.com"))
         buildConfigField("String", "ISSUER", quoted("https://auth.undeadliner.com"))
+        /* The provider's client for programs, not for this application. */
+        buildConfigField("String", "AGENT_CLIENT_ID", quoted("agent"))
         buildConfigField("String", "REPOSITORY", quoted(repository))
         buildConfigField("String", "RELEASES", quoted("https://api.github.com/repos/$repository/releases?per_page=30"))
     }

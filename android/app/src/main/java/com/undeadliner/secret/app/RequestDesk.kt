@@ -1,5 +1,6 @@
 package com.undeadliner.secret.app
 
+import com.undeadliner.secret.approval.Action
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Answered
 import com.undeadliner.secret.approval.Approver
@@ -15,6 +16,7 @@ import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
 import com.undeadliner.secret.crypto.ConnectClaim
+import com.undeadliner.secret.signin.AgentCode
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
@@ -50,6 +52,9 @@ data class Inbox(
 /** Asks the owner; an unlock a moment ago may be the answer. */
 typealias AskOwner = suspend (what: Confirming, about: String) -> Boolean
 
+/** Opens the sign-in page and comes back with its answer. */
+typealias LetIn = suspend (Action.SignIn) -> AgentCode
+
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
 /** The requests of one unlocked vault; it ends with the lock. */
@@ -58,6 +63,7 @@ class RequestDesk(
     private val session: OpenSession,
     private val scope: CoroutineScope,
     private val askOwner: AskOwner,
+    private val letIn: LetIn,
     private val saveEntries: SaveEntries,
 ) {
     private val vaultId = session.device.vaultId
@@ -72,6 +78,8 @@ class RequestDesk(
 
     private val phone = object : ApprovingPhone {
         override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { askOwner(what, about) }
+
+        override suspend fun codeFor(action: Action.SignIn): AgentCode = letIn(action)
 
         /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {
@@ -146,4 +154,13 @@ private fun noticeOf(outcome: AnswerOutcome): Notice? = when (outcome) {
     AnswerOutcome.Changed -> Notice.Changed
     AnswerOutcome.BadKey -> Notice.BadComputerKey
     is AnswerOutcome.NotSaved -> noticeOf(outcome.why) ?: Notice.NotSaved
+    is AnswerOutcome.NotSignedIn -> noticeOf(outcome.why)
+}
+
+private fun noticeOf(why: AgentCode): Notice? = when (why) {
+    is AgentCode.Given -> null
+    AgentCode.Refused -> Notice.SignInRefused
+    AgentCode.TimedOut -> Notice.SignInTimedOut
+    AgentCode.Closed -> Notice.NotConfirmed
+    AgentCode.NoBrowser -> Notice.NoBrowser
 }

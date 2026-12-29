@@ -1,4 +1,4 @@
-const WITH_VALUE = ['group', 'about', 'login', 'address', 'expires', 'kind', 'file', 'out', 'vault', 'why', 'as', 'name'] as const;
+const WITH_VALUE = ['group', 'about', 'login', 'address', 'expires', 'kind', 'file', 'out', 'vault', 'why', 'as', 'name', 'challenge'] as const;
 const FLAGS = ['stdin', 'stdout', 'recovery-on-phone', 'holds-vault-key', 'list', 'no-wait', 'cancel'] as const;
 
 type ValueOption = (typeof WITH_VALUE)[number];

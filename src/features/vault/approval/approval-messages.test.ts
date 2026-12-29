@@ -7,16 +7,21 @@ const entry = {
 } as const;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 
+const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+const SERVICES = ['https://one.example/api', 'https://two.example'] as const;
+
 const asks: readonly Ask[] = [
   { ...who, action: 'read', names: ['router', 'ключ'] },
   { ...who, action: 'list' },
   { ...who, action: 'save', entry },
+  { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES },
 ];
 const answers: readonly Answer[] = [
   { kind: 'refused' },
   { kind: 'read', items: [{ asked: 'rooter', entry }, { asked: 'mail', refused: true }, { asked: 'big', tooLarge: true }] },
   { kind: 'list', items: [{ name: 'router', group: 'home', description: 'admin page', kind: 'password' }] },
   { kind: 'saved', name: 'router' },
+  { kind: 'signed-in', code: 'one-time' },
 ];
 
 describe('approval messages (design §2)', () => {
@@ -50,6 +55,30 @@ describe('approval messages (design §2)', () => {
     ];
     expect(wrong.map((message) => decodeAsk(bytes(message)))).toEqual(wrong.map(() => undefined));
     expect(decodeAnswer(bytes({ kind: 'read', items: [{ asked: 'x', entry: { ...entry, value: 'eA', later: 1 } }] }))).toBeDefined();
+  });
+
+  test.each([
+    ['no service', { resources: [] }],
+    ['more than 20 services', { resources: Array.from({ length: 21 }, (_, at) => `https://s${at}.example`) }],
+    ['the same service twice', { resources: ['https://one.example', 'https://one.example'] }],
+    ['an address that is not https', { resources: ['http://one.example'] }],
+    ['a user in the address', { resources: ['https://one.example@two.example'] }],
+    ['a port', { resources: ['https://one.example:8443'] }],
+    ['a query', { resources: ['https://one.example/?next=x'] }],
+    ['an empty query', { resources: ['https://one.example/api?'] }],
+    ['a fragment', { resources: ['https://one.example/#x'] }],
+    ['an address a parser would write in another way', { resources: ['https://ONE.example/a/../b'] }],
+    ['letters that only look like others', { resources: ['https://\u043Ene.example'] }],
+    ['an address that is too long', { resources: [`https://one.example/${'a'.repeat(200)}`] }],
+    ['a challenge of another length', { codeChallenge: CHALLENGE.slice(1) }],
+    ['a challenge with other characters', { codeChallenge: `${CHALLENGE.slice(1)}=` }],
+  ])('refuses a sign-in with %s (AP-6.2)', (_name, wrong) => {
+    expect(decodeAsk(bytes({ ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES, ...wrong }))).toBeUndefined();
+  });
+
+  test('refuses an answer to a sign-in without a code', () => {
+    expect(decodeAnswer(bytes({ kind: 'signed-in', code: '' }))).toBeUndefined();
+    expect(decodeAnswer(bytes({ kind: 'signed-in', code: 'c'.repeat(2_001) }))).toBeUndefined();
   });
 
   test('refuses an answer of an unknown kind, an item without an outcome and broken JSON', () => {

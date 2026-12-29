@@ -11,6 +11,7 @@
      POST /dev/connect    a computer asks to connect (?label=) and answers the phone;
                           ?forged= with a wrong commitment, ?silent= not at all
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
+                          sign-in (?services=https://a,https://b),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
      GET  /dev/asked      the computers with their codes, and the answers as they read them
      GET  /dev/releases   a newer version of the application
@@ -34,7 +35,7 @@ import { createPushNotifier } from '../../src/features/vault/push/create-push-no
 import { createPushStore } from '../../src/features/vault/push/create-push-store.ts';
 import { importVapidKey } from '../../src/features/vault/push/vapid-key.ts';
 import { createVaultStore } from '../../src/features/vault/store/create-vault-store.ts';
-import { createDevComputer } from './dev-computer.ts';
+import { createDevComputer, DEV_SERVICES } from './dev-computer.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 import { wrapForPairing } from './wrap-for-pairing.ts';
 
@@ -48,7 +49,7 @@ db.exec(await Bun.file(new URL('../../schema.sql', import.meta.url)).text());
 const DB = createSqliteD1(db);
 const store = createVaultStore({ database: DB, now: Date.now });
 
-const { issuer } = await serveFakeIssuer({ port: ISSUER_PORT, user: { sub: OWNER }, resources: [`${SITE}/api/vault`] });
+const { issuer } = await serveFakeIssuer({ port: ISSUER_PORT, user: { sub: OWNER }, resources: [`${SITE}/api/vault`, ...DEV_SERVICES] });
 /* A key for this run only: an application that subscribed before subscribes again. */
 const signing = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const VAPID_PRIVATE_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', signing.privateKey));

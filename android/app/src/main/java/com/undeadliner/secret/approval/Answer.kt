@@ -24,6 +24,7 @@ sealed interface Answer {
     data class Read(val items: List<ReadItem>) : Answer
     data class Names(val entries: List<OpenedEntry>) : Answer
     data class Saved(val name: String) : Answer
+    data class SignedIn(val code: String) : Answer
 }
 
 private val YES = JsonPrimitive(true)
@@ -51,6 +52,7 @@ fun encodeAnswer(answer: Answer): ByteArray = when (answer) {
     is Answer.Read -> json("kind" to JsonPrimitive("read"), "items" to JsonArray(answer.items.map(::written)))
     is Answer.Names -> json("kind" to JsonPrimitive("list"), "items" to JsonArray(answer.entries.map { listed(it.entry) }))
     is Answer.Saved -> json("kind" to JsonPrimitive("saved"), "name" to JsonPrimitive(answer.name))
+    is Answer.SignedIn -> json("kind" to JsonPrimitive("signed-in"), "code" to JsonPrimitive(answer.code))
 }.toString().encodeToByteArray()
 
 /* 1,900,000 characters of base64url, less the IV, the tag and the padding. */

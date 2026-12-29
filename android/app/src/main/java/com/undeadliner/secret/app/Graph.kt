@@ -16,6 +16,8 @@ import com.undeadliner.secret.push.AskKind
 import com.undeadliner.secret.push.AskNotice
 import com.undeadliner.secret.push.HttpPushServer
 import com.undeadliner.secret.push.Notifications
+import com.undeadliner.secret.signin.AgentConfig
+import com.undeadliner.secret.signin.AgentSignIn
 import com.undeadliner.secret.signin.BrowserPage
 import com.undeadliner.secret.signin.SsoConfig
 import com.undeadliner.secret.signin.SsoSession
@@ -39,6 +41,8 @@ private val CONFIG = SsoConfig(
     resource = API,
 )
 
+private val AGENT = AgentConfig(CONFIG.issuer, BuildConfig.AGENT_CLIENT_ID, CONFIG.redirectUri)
+
 /* The address is declared in the manifest and does nothing but open the window. */
 private fun pageFor(context: Context): BrowserPage =
     BrowserPage(context.getString(R.string.browser_done), context.getString(R.string.browser_back), "${BuildConfig.APPLICATION_ID}:/back")
@@ -50,6 +54,7 @@ class Graph(application: Application) {
     val settings: AppSettings = AppSettings(application)
     val clipboard: SecretClipboard = SecretClipboard(application, MainScope())
     val session: SsoSession = SsoSession(CONFIG, platformHttp, files.tokens, System::currentTimeMillis, { pageFor(application) })
+    val agentSignIn: AgentSignIn = AgentSignIn(AGENT, platformHttp, { pageFor(application) })
     private val http: VaultHttp = VaultHttp(API, platformHttp, session::accessToken)
     val transport: VaultTransport = HttpVaultTransport(http)
     val approvals: ApprovalTransport = HttpApprovalTransport(http)

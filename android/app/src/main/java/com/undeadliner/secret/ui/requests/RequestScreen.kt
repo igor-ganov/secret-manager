@@ -23,6 +23,7 @@ import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.changesOf
 import com.undeadliner.secret.approval.exactMatch
 import com.undeadliner.secret.approval.firstChoices
+import com.undeadliner.secret.approval.hostOf
 import com.undeadliner.secret.approval.itemsOf
 import com.undeadliner.secret.approval.proposed
 import com.undeadliner.secret.approval.shown
@@ -51,6 +52,7 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: Answer
             is Action.Read -> ReadRequest(asking, waiting, action.names)
             Action.ListNames -> ListRequest(asking, waiting)
             is Action.Save -> SaveRequest(asking, waiting, action.entry)
+            is Action.SignIn -> SignInRequest(asking, waiting, action)
             is Action.SaveUnfit -> RequestPage(asking, null) {
                 UnfitText(if (action.fields.isEmpty()) stringResource(R.string.request_unfit) else stringResource(R.string.request_unknown, action.fields.joinToString { name -> shown(name) }), it)
             }
@@ -103,6 +105,14 @@ private fun ListRequest(asking: Asking, question: Waiting.Question) {
             TellingRow(R.drawable.ic_hidden, stringResource(R.string.names_no_values))
         }
     }
+}
+
+@Composable
+private fun SignInRequest(asking: Asking, question: Waiting.Question, action: Action.SignIn) {
+    val label = stringResource(R.string.go_to_sign_in)
+    val spoken = "$label. ${stringResource(R.string.answered_signed_in, action.services.joinToString(transform = ::hostOf))}"
+    val yes = Yes(label, spoken, icon = R.drawable.ic_sign_in) { asking.decision.grant({ signIn(question, action) }, asking.onBack) }
+    RequestPage(asking, yes) { ServicesList(action.services, it) }
 }
 
 @Composable

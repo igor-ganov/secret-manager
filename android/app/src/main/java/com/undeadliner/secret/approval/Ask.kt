@@ -23,6 +23,9 @@ sealed interface Action {
      * look like what it is.
      */
     data class SaveUnfit(val name: String, val fields: List<String>) : Action
+
+    /** A sign-in of its own for the program that made [codeChallenge], to [services] and nothing else (AP-6). */
+    data class SignIn(val codeChallenge: String, val services: List<String>) : Action
 }
 
 private const val MAX_PROGRAM = 100
@@ -36,6 +39,12 @@ private fun namesOf(value: JsonElement?): List<String>? = (value as? JsonArray)?
     list.mapNotNull(::textOf).filter { it.length in 1..MAX_NAME }.takeIf { it.size in 1..MAX_NAMES && it.size == list.size }
 }
 
+private fun signInOf(ask: JsonObject): Action? {
+    val challenge = textOf(ask["codeChallenge"])?.takeIf(::isCodeChallenge) ?: return null
+    val written = ask["resources"] as? JsonArray ?: return null
+    return written.mapNotNull(::textOf).takeIf { it.size == written.size && areServices(it) }?.let { Action.SignIn(challenge, it) }
+}
+
 private fun saveOf(entry: VaultEntry): Action {
     val unknown = entry.extra.fields.keys.toList()
     val isFit = unknown.isEmpty() && entry.value.size > 0 && entry.name == shown(entry.name)
@@ -46,6 +55,7 @@ private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
     "read" -> namesOf(ask["names"])?.let(Action::Read)
     "list" -> Action.ListNames
     "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length <= MAX_NAME }?.let(::saveOf)
+    "sign-in" -> signInOf(ask)
     else -> null
 }
 

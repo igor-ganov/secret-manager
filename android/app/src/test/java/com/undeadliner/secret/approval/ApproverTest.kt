@@ -4,6 +4,7 @@ import com.undeadliner.secret.Vectors
 import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.VaultKeyWiped
 import com.undeadliner.secret.crypto.commitOf
+import com.undeadliner.secret.signin.AgentCode
 import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.EntryValue
 import com.undeadliner.secret.vault.MemorySeen
@@ -45,6 +46,7 @@ class ApproverTest {
     private val abouts = mutableListOf<String>()
     private var isAlone = false
     private var ownerSays = true
+    private var provider: suspend (Action.SignIn) -> AgentCode = { error("not asked") }
     private var whileAsking: suspend () -> Unit = {}
 
     private val phone = object : ApprovingPhone {
@@ -54,6 +56,11 @@ class ApproverTest {
             assertFalse("asked while others wait", isAlone)
             whileAsking()
             return ownerSays
+        }
+
+        override suspend fun codeFor(action: Action.SignIn): AgentCode {
+            assertFalse("signs in while others wait", isAlone)
+            return provider(action)
         }
 
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome {
@@ -122,6 +129,41 @@ class ApproverTest {
         assertEquals(0, server.calls)
         assertEquals(0, vaultServer.commits)
         assertTrue(history.isEmpty())
+    }
+
+    private val signInJson = """"action":"sign-in","codeChallenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","resources":["https://one.example/api","https://two.example"]"""
+
+    @Test
+    fun `a sign-in gives the provider's code to the computer that asked, and the history has no code`() = runTest {
+        val (question, stored) = question(signInJson)
+        val seen = mutableListOf<Action.SignIn>()
+        provider = { seen += it; AgentCode.Given("one-time") }
+        assertEquals(AnswerOutcome.Done, approver.signIn(question, question.ask.action as Action.SignIn))
+        assertEquals("""{"kind":"signed-in","code":"one-time"}""", computer.opens(stored, server.answers["ask-1"]).toString())
+        assertEquals(listOf("https://one.example/api", "https://two.example"), seen.single().services)
+        assertTrue("the passkey is the finger", confirmed.isEmpty())
+        val record = history.single()
+        assertEquals(Deed.SignIn to seen.single().services, record.deed to record.given)
+        assertFalse(record.toString().contains("one-time"))
+    }
+
+    @Test
+    fun `a sign-in without a code sends nothing, and the request stays`() = runTest {
+        val (question, _) = question(signInJson)
+        listOf(AgentCode.Closed, AgentCode.Refused, AgentCode.TimedOut, AgentCode.NoBrowser).forEach { why ->
+            provider = { why }
+            assertEquals(AnswerOutcome.NotSignedIn(why), approver.signIn(question, question.ask.action as Action.SignIn))
+        }
+        assertEquals(0, server.calls)
+        assertTrue(history.isEmpty())
+    }
+
+    @Test
+    fun `a vault that locks during the sign-in keeps the code`() {
+        val (question, _) = question(signInJson)
+        provider = { vaultKey.wipe(); AgentCode.Given("one-time") }
+        assertThrows(VaultKeyWiped::class.java) { runBlocking { approver.signIn(question, question.ask.action as Action.SignIn) } }
+        assertEquals(0, server.calls)
     }
 
     @Test
