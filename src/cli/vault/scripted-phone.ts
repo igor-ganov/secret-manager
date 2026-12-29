@@ -97,6 +97,8 @@ export const createScriptedPhone = async ({ url, accessToken, signIn = async ({ 
         return { kind: 'saved', name: ask.entry.name };
       case 'sign-in':
         return { kind: 'signed-in', code: await signIn(ask) };
+      case 'member-link':
+        return { kind: 'link-made' };
     }
   };
 

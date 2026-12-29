@@ -1,5 +1,6 @@
 import { MAX_NAME, MAX_NAMES, MAX_PROGRAM, MAX_REASON, type Ask } from '../../features/vault/approval/approval-messages.ts';
 import { DEFAULT_HOURS, isCodeChallenge, isPermission, isRequestId, isServiceAddress, MAX_HOURS, MAX_PERMISSIONS, MAX_SERVICES } from '../../features/vault/approval/service-address.ts';
+import { isOneLine } from '../../features/vault/approval/is-one-line.ts';
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { askOwner, collectAnswer, NOT_CONNECTED } from './ask-owner.ts';
@@ -15,11 +16,13 @@ const TOO_LONG = failed(
   `At most ${MAX_NAMES} names of ${MAX_NAME} characters, ${MAX_REASON} characters of a reason and ${MAX_PROGRAM} of a program name.`,
   EXIT.usage,
 );
+const NOT_ONE_LINE = failed('The reason and the program name are one line each, without hidden marks: the phone would show them in another way.', EXIT.usage);
 const NO_PLACE = failed('Say where the values go: --out <path>, or --stdout for a single one. They are never shown unasked.', EXIT.usage);
 const UNFIT_SIGN_IN = failed(
   `Name up to ${MAX_SERVICES} services by their https addresses, or a --permission; give the S256 challenge of the program (--challenge), the id of its request at the provider (--request), and at most ${MAX_HOURS} --hours.`,
   EXIT.usage,
 );
+const UNFIT_LINK = failed('Give the id of the request at the provider (--request), and nothing else: the phone asks the provider whose link it is.', EXIT.usage);
 const FILE_EXISTS = failed('That file exists already; nobody was asked.', EXIT.rejected);
 const NO_FOLDER = failed('That folder cannot be made; nobody was asked.', EXIT.rejected);
 const UNKNOWN = failed('This computer has no such request. Those it has: secret vault answer', EXIT.rejected);
@@ -31,6 +34,9 @@ const whoOf = ({ now }: VaultCommandContext, { options }: VaultArgs): Who | Outc
   const program = options.as?.trim() || 'Console';
   if (reason === '') {
     return NO_REASON;
+  }
+  if (![reason, program].every(isOneLine)) {
+    return NOT_ONE_LINE;
   }
   return reason.length > MAX_REASON || program.length > MAX_PROGRAM ? TOO_LONG : { reason, program, askedAt: now() };
 };
@@ -136,6 +142,15 @@ export const requestSignIn = (context: VaultCommandContext, args: VaultArgs): Pr
     return refusal ?? askOwner(context, { ...who, action: 'sign-in', ...wanted }, { form: 'one', destination, noWait });
   });
 
+/* The link never comes here: the answer only says that the owner has made it (AP-7.3). */
+export const requestMemberLink = (context: VaultCommandContext, args: VaultArgs): Promise<Outcome> =>
+  withWho(context, args, async (who) => {
+    const { request = '' } = args.options;
+    return args.names.length > 0 || !isRequestId(request)
+      ? UNFIT_LINK
+      : askOwner(context, { ...who, action: 'member-link', request }, { form: 'one', noWait: args.flags.has('no-wait') });
+  });
+
 const showWaiting = async ({ approvals, keychain, site, print }: VaultCommandContext): Promise<Outcome> => {
   for (const { requestId, action, sentAt } of await listAsks(keychain, site)) {
     const found = await approvals.findAsk(requestId);
@@ -158,7 +173,7 @@ export const collect = async (context: VaultCommandContext, args: VaultArgs): Pr
   if (ask === undefined || link === undefined) {
     return ask === undefined ? UNKNOWN : NOT_CONNECTED;
   }
-  const unasked = ask.action === 'sign-in' ? undefined : terminalOf(context, ask.form);
+  const unasked = ask.action === 'sign-in' || ask.action === 'member-link' ? undefined : terminalOf(context, ask.form);
   const destination = destinationOf(context, args, ask.form) ?? ask.destination ?? unasked;
   if ((ask.action === 'read' || ask.action === 'sign-in') && destination === undefined) {
     return NO_PLACE;

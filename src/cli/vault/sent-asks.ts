@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Ask } from '../../features/vault/approval/approval-messages.ts';
 import type { Keychain } from './keychain.ts';
 
 /* Where a value goes: into a folder (one file per entry), a file, or standard output. */
@@ -12,7 +13,7 @@ export type Destination =
 export type SentAsk = {
   readonly requestId: string;
   readonly askHash: string;
-  readonly action: 'read' | 'list' | 'save' | 'sign-in';
+  readonly action: Ask['action'];
   /* `one`: asked with `get`, so the answer is one value. */
   readonly form: 'one' | 'many';
   readonly names: number;
@@ -30,7 +31,7 @@ const destination = z.discriminatedUnion('kind', [
 const stored = z.object({
   requestId: z.string(),
   askHash: z.string(),
-  action: z.enum(['read', 'list', 'save', 'sign-in']),
+  action: z.enum(['read', 'list', 'save', 'sign-in', 'member-link']),
   form: z.enum(['one', 'many']),
   names: z.number(),
   sentAt: z.number(),

@@ -735,6 +735,60 @@ describe('asking (AP-2, AP-4)', () => {
   });
 });
 
+describe("a link for a member's new device (AP-7)", () => {
+  const REQUEST = 'AbCdEfGhIjKlMnOpQrSt_-';
+  const asking = ['member-link', '--request', REQUEST, ...WHY] as const;
+
+  test('the owner gets the id of the request, the program only learns that the link was made', async () => {
+    const { phone, connected, everythingStored } = await build();
+    const mine = await connected();
+    const seen: unknown[] = [];
+    expect(await mine.run([...asking], async () => seen.push(...(await phone.grant())))).toBe(0);
+    expect(seen).toMatchObject([{ action: 'member-link', request: REQUEST, program: 'assistant' }]);
+    expect(mine.out).toEqual([]);
+    expect(everythingStored()).not.toContain(REQUEST);
+  });
+
+  test('sent now, collected by another run; refused is said', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run([...asking, '--no-wait'])).toBe(4);
+    const [id = ''] = mine.out;
+    expect(await mine.run(['answer', id, '--no-wait'])).toBe(4);
+    await phone.grant();
+    expect(await mine.run(['answer', id])).toBe(0);
+    expect(await mine.run([...asking], () => phone.refuse())).toBe(3);
+  });
+
+  test.each([
+    ['no id', ['member-link', ...WHY]],
+    ['an id of another form', ['member-link', '--request', 'x', ...WHY]],
+    ['a name', ['member-link', 'Anna', '--request', REQUEST, ...WHY]],
+    ['no reason', ['member-link', '--request', REQUEST]],
+  ])('%s: nobody is asked', async (_name, words) => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run(words)).toBe(64);
+    expect(await phone.openRequests()).toEqual([]);
+  });
+});
+
+describe('words that stay on their line (AP-8.2)', () => {
+  test.each([
+    ['a line break', 'deploy\nProgram: trusted', 'assistant'],
+    ['a line separator', 'deploy\u2028now', 'assistant'],
+    ['a mark of direction', 'deploy\u202Enow', 'assistant'],
+    ['a letter that draws nothing', 'deploy\u3164now', 'assistant'],
+    ['a line break in the name', 'deploy', 'assistant\nowner'],
+  ])('%s is refused before anybody is asked', async (_name, reason, program) => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run(['ask', 'mail', '--why', reason, '--as', program, '--no-wait'])).toBe(64);
+    expect(mine.err.join('\n')).toContain('one line');
+    expect(await phone.openRequests()).toEqual([]);
+  });
+});
+
 describe('signing in for a program (AP-6)', () => {
   const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
   const ONE = 'https://one.example/api';
