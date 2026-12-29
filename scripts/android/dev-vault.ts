@@ -12,12 +12,13 @@
                           ?forged= with a wrong commitment, ?silent= not at all
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
                           sign-in (?services=https://a,https://b&permissions=&hours=&new=),
+                          member-link (?look=new|made|over|twin|gone),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
      GET  /dev/asked      the computers with their codes, and the answers as they read them
      GET  /dev/releases   a newer version of the application
      POST /dev/lie/old    the server shows an older state (also: tampered, broken, none) */
 import { Database } from 'bun:sqlite';
-import { serveFakeIssuer } from '@igor-ganov/sso-client/testing';
+import { fakeIssuer } from '@igor-ganov/sso-client/testing';
 import { z } from 'zod';
 import { fromBase64url, randomBase64url, toBase64url } from '../../src/features/crypto/base64url.ts';
 import { createSqliteD1 } from '../../src/features/cloudflare/create-sqlite-d1.ts';
@@ -36,6 +37,7 @@ import { createPushStore } from '../../src/features/vault/push/create-push-store
 import { importVapidKey } from '../../src/features/vault/push/vapid-key.ts';
 import { createVaultStore } from '../../src/features/vault/store/create-vault-store.ts';
 import { createDevComputer, DEV_SERVICES } from './dev-computer.ts';
+import { createDevLinks } from './dev-links.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 import { wrapForPairing } from './wrap-for-pairing.ts';
 
@@ -49,7 +51,9 @@ db.exec(await Bun.file(new URL('../../schema.sql', import.meta.url)).text());
 const DB = createSqliteD1(db);
 const store = createVaultStore({ database: DB, now: Date.now });
 
-const { issuer } = await serveFakeIssuer({ port: ISSUER_PORT, user: { sub: OWNER }, resources: [`${SITE}/api/vault`, ...DEV_SERVICES] });
+const issuer = await fakeIssuer({ issuer: `http://127.0.0.1:${ISSUER_PORT}`, user: { sub: OWNER }, resources: [`${SITE}/api/vault`, ...DEV_SERVICES] });
+const links = createDevLinks();
+Bun.serve({ hostname: '127.0.0.1', port: ISSUER_PORT, fetch: (request) => links.handle(request) ?? issuer.handle(request) });
 /* A key for this run only: an application that subscribed before subscribes again. */
 const signing = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const VAPID_PRIVATE_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', signing.privateKey));
@@ -69,7 +73,7 @@ const vaultId = randomBase64url(18);
 const vaultKey = await createVaultKey();
 const recovery = createRecoveryKey();
 
-const devComputer = createDevComputer({ store: createApprovalStore({ database: DB, now: Date.now }), notify, vaultId });
+const devComputer = createDevComputer({ store: createApprovalStore({ database: DB, now: Date.now }), notify, vaultId, leaveLink: links.leave });
 
 /* The computer that made the vault, working on the store itself. */
 const computer: VaultTransport = {

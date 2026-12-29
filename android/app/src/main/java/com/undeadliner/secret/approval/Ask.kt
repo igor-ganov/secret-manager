@@ -40,6 +40,9 @@ sealed interface Action {
 
     /** A sign-in that can only be refused: this version has no words for [unknown] permissions (AP-6.8). */
     data class SignInUnfit(val services: List<String>, val unknown: List<String>) : Action
+
+    /** A link for a member's new device, by the id of the [request] at the provider; whose it is only the provider says (AP-7). */
+    data class MemberLink(val request: String) : Action
 }
 
 private const val MAX_PROGRAM = 100
@@ -84,6 +87,7 @@ private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
     "list" -> Action.ListNames
     "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length <= MAX_NAME }?.let(::saveOf)
     "sign-in" -> signInOf(ask)
+    "member-link" -> textOf(ask["request"])?.takeIf(::isRequestId)?.let(Action::MemberLink)
     else -> null
 }
 

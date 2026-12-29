@@ -76,6 +76,7 @@ fun headlineOf(waiting: Waiting, entries: List<OpenedEntry>): String {
             is Action.SaveUnfit -> stringResource(R.string.asks_save, who, shown(action.name))
             is Action.SignIn -> if (action.services.isEmpty()) stringResource(R.string.asks_rights, who) else pluralStringResource(R.plurals.asks_sign_in, action.services.size, who, action.services.size)
             is Action.SignInUnfit -> stringResource(R.string.asks_rights, who)
+            is Action.MemberLink -> stringResource(R.string.asks_link, who)
         }
     }
 }
@@ -92,6 +93,7 @@ fun badgeOf(waiting: Waiting, entries: List<OpenedEntry>): Int = when (waiting) 
         is Action.SaveUnfit -> R.drawable.ic_warning
         is Action.SignIn -> R.drawable.ic_sign_in
         is Action.SignInUnfit -> R.drawable.ic_warning
+        is Action.MemberLink -> R.drawable.ic_add
     }
 }
 
@@ -109,6 +111,7 @@ fun outcomeOf(answered: Answered): String {
             Deed.ListNames -> listOf(stringResource(R.string.answered_list))
             Deed.Save -> listOf(stringResource(R.string.answered_saved, given))
             Deed.SignIn -> listOfNotNull(stringResource(R.string.answered_signed_in, (answered.permissions.map { permissionText(it) } + answered.given.map(::hostOf)).joinToString()), answered.hours.takeIf { it > 0 }?.let { stringResource(R.string.answered_for, hoursText(it)) })
+            Deed.MemberLink -> listOf(stringResource(R.string.answered_link, given))
             Deed.Read, Deed.Unreadable -> listOfNotNull(given.ifEmpty { null }?.let { stringResource(R.string.answered_given, it) })
         }
     }

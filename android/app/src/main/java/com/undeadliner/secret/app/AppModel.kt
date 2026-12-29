@@ -351,7 +351,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /** Looks for requests while the vault is open and on the screen; a notification makes it look at once. */
     private fun attend() {
         val session = opened ?: return
-        val desk = RequestDesk(graph, session, viewModelScope, ::confirm, ::letIn) { update(session, it) }
+        val desk = RequestDesk(graph, session, viewModelScope, ::confirm, ::letIn, ::showPage) { update(session, it) }
         requests.value = desk
         attending?.cancel()
         attending = viewModelScope.launch {
@@ -386,6 +386,19 @@ class AppModel(private val graph: Graph) : ViewModel() {
                 delay(CLOSED_MS)
             },
         )
+    }
+
+    /**
+     * Nothing of this application waits behind the page, so a vault that is due to lock meanwhile locks. The provider remembers what
+     * was made there, and the request says so when it is opened again.
+     */
+    private suspend fun showPage(url: String): Boolean {
+        val isOpened = withContext(Dispatchers.Main) { graph.front.openPage(url) }
+        if (isOpened) {
+            isVisible.first { !it }
+            isVisible.first { it }
+        }
+        return isOpened
     }
 
     /** After the answer is sent, not before: a vault that is due to lock locks as soon as this is over. */

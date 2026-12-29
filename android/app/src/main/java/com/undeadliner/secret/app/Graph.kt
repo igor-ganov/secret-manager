@@ -7,6 +7,7 @@ import com.undeadliner.secret.BuildConfig
 import com.undeadliner.secret.R
 import com.undeadliner.secret.approval.ApprovalTransport
 import com.undeadliner.secret.approval.HttpApprovalTransport
+import com.undeadliner.secret.approval.LinkRequests
 import com.undeadliner.secret.approval.Meetings
 import com.undeadliner.secret.device.AppSettings
 import com.undeadliner.secret.device.FrontActivity
@@ -55,6 +56,7 @@ class Graph(application: Application) {
     val clipboard: SecretClipboard = SecretClipboard(application, MainScope())
     val session: SsoSession = SsoSession(CONFIG, platformHttp, files.tokens, System::currentTimeMillis, { pageFor(application) })
     val agentSignIn: AgentSignIn = AgentSignIn(AGENT, platformHttp, { pageFor(application) })
+    val links: LinkRequests = LinkRequests(BuildConfig.ISSUER, platformHttp)
     private val http: VaultHttp = VaultHttp(API, platformHttp, session::accessToken)
     val transport: VaultTransport = HttpVaultTransport(http)
     val approvals: ApprovalTransport = HttpApprovalTransport(http)

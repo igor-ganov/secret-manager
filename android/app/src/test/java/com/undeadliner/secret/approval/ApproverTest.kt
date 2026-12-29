@@ -33,6 +33,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val LINK_REQUEST = "AbCdEfGhIjKlMnOpQrSt_-"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApproverTest {
     private val server = MemoryApprovals()
@@ -48,6 +50,9 @@ class ApproverTest {
     private var ownerSays = true
     private var provider: suspend (Action.SignIn) -> AgentCode = { error("not asked") }
     private val namedTo = mutableListOf<String>()
+    private val pages = mutableListOf<String>()
+    private var hasBrowser = true
+    private var wishes: suspend () -> LinkWish? = { error("not asked") }
     private var whileAsking: suspend () -> Unit = {}
 
     private val phone = object : ApprovingPhone {
@@ -64,6 +69,13 @@ class ApproverTest {
             assertFalse("signs in while others wait", isAlone)
             return provider(action)
         }
+
+        override suspend fun openLinkPage(request: String): Boolean {
+            pages += request
+            return hasBrowser
+        }
+
+        override suspend fun linkWish(request: String): LinkWish? = wishes()
 
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome {
             isAlone = true
@@ -181,6 +193,46 @@ class ApproverTest {
         provider = { vaultKey.wipe(); AgentCode.Given("one-time") }
         assertThrows(VaultKeyWiped::class.java) { runBlocking { approver.signIn(question, question.ask.action as Action.SignIn) } }
         assertEquals(0, server.calls)
+    }
+
+    private val linkJson = """"action":"member-link","request":"$LINK_REQUEST""""
+    private val wish = LinkWish("Laptop", "Anna", "Library", 7, canMake = true)
+    private val made = wish.copy(made = MadeLink(1, "open"))
+
+    @Test
+    fun `a link is made on the provider's page, and the computer hears only that it was`() = runTest {
+        val (question, stored) = question(linkJson)
+        wishes = { made }
+        assertEquals(AnswerOutcome.Done, approver.memberLink(question, LINK_REQUEST, wish))
+        assertEquals(listOf(LINK_REQUEST), pages)
+        assertEquals("""{"kind":"link-made"}""", computer.opens(stored, server.answers["ask-1"]).toString())
+        assertTrue("the passkey is the finger", confirmed.isEmpty())
+        assertEquals(Deed.MemberLink to listOf("Anna", "Library"), history.single().let { it.deed to it.given })
+    }
+
+    @Test
+    fun `without a link nothing is sent and the request stays`() = runTest {
+        val (question, _) = question(linkJson)
+        wishes = { wish }
+        assertEquals(AnswerOutcome.OwnerRefused, approver.memberLink(question, LINK_REQUEST, wish))
+        wishes = { made.copy(made = MadeLink(1, "cancelled")) }
+        assertEquals(AnswerOutcome.OwnerRefused, approver.memberLink(question, LINK_REQUEST, wish))
+        wishes = { null }
+        assertEquals(AnswerOutcome.Ended, approver.memberLink(question, LINK_REQUEST, wish))
+        wishes = { throw IOException("offline") }
+        assertThrows(IOException::class.java) { runBlocking { approver.memberLink(question, LINK_REQUEST, wish) } }
+        hasBrowser = false
+        assertEquals(AnswerOutcome.NotSignedIn(AgentCode.NoBrowser), approver.memberLink(question, LINK_REQUEST, wish))
+        assertEquals(0, server.calls)
+        assertTrue(history.isEmpty())
+    }
+
+    @Test
+    fun `a link that was made before is told without opening the page again`() = runTest {
+        val (question, _) = question(linkJson)
+        wishes = { made.copy(canMake = false) }
+        assertEquals(AnswerOutcome.Done, approver.memberLink(question, LINK_REQUEST, made.copy(canMake = false)))
+        assertTrue(pages.isEmpty())
     }
 
     @Test

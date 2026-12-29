@@ -106,7 +106,7 @@ private fun OpenVault(state: AppState.Open, model: AppModel, graph: Graph) {
                 val looks = remember(desk, waiting) { desk?.meeting(waiting) ?: emptyFlow() }
                 ConnectComputerScreen(waiting, looks, model::answer, onBack = { route = Route.Requests })
             }
-            else -> RequestScreen(waiting, state.entries, model::answer, onBack = { route = Route.Requests })
+            else -> RequestScreen(waiting, state.entries, model::answer, { request -> desk?.linkWish(request) }, onBack = { route = Route.Requests })
         }
         Route.Settings -> SettingsScreen(
             settings = graph.settings,

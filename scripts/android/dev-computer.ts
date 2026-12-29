@@ -8,7 +8,7 @@ import { commitTo, CONNECT_NONCE_BYTES, connectCodeOf, shownCode, transcriptOf }
 import { unwrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
-type Dependencies = { readonly store: ApprovalStore; readonly notify: OwnerNotifier['tell']; readonly vaultId: string };
+type Dependencies = { readonly store: ApprovalStore; readonly notify: OwnerNotifier['tell']; readonly vaultId: string; readonly leaveLink: (request: string, look: string) => void };
 type Computer = { readonly clientId: string; readonly label: string; readonly pair: CryptoKeyPair; readonly nonce: string };
 type Asked = { readonly requestId: string; readonly computer: Computer; readonly action: string; readonly hash: string };
 
@@ -26,7 +26,7 @@ const shownOf = (answer: Answer): unknown =>
 
 /* Stands for the computers: it works on the store of the stand itself, and is
    written without the console's code, so that the two do not hide each other's mistakes. */
-export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
+export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Dependencies) => {
   const computers: Computer[] = [];
   const asked: Asked[] = [];
 
@@ -92,6 +92,11 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
         request: randomBase64url(16),
         ...(query.has('new') ? { machine: CHALLENGE } : {}),
       };
+    }
+    if (action === 'member-link') {
+      const request = randomBase64url(16);
+      leaveLink(request, query.get('look') ?? 'new');
+      return { ...who, action, request };
     }
     return action === 'list' ? { ...who, action } : { ...who, action: 'read', names: (query.get('names') ?? NAMES).split(',') };
   };

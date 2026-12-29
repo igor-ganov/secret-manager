@@ -309,4 +309,28 @@
     <string name="channel_sign_in">Browser sign-in</string>
     <string name="sign_in_waits">The browser is open for a sign-in</string>
     <string name="answered_signed_in">Signed in to: %1$s</string>
+    <string name="asks_link">%1$s asks for a member’s sign-in link</string>
+    <string name="link_member">Whose account</string>
+    <string name="link_app">What it opens</string>
+    <string name="link_computer">The computer that asks</string>
+    <string name="link_warning">Whoever opens the link first signs in as “%1$s”.</string>
+    <string name="link_twin">More than one member has this name. This one was added %1$s.</string>
+    <string name="link_twin_email">More than one member has this name. This one was added %1$s, email %2$s.</string>
+    <string name="link_made">A link was made %1$s</string>
+    <string name="link_made_again">It cannot be shown again. A new one cancels it.</string>
+    <string name="link_made_over">Nothing is left to allow.</string>
+    <string name="link_next">The sign-in service’s page comes next</string>
+    <string name="link_next_text">Confirm there with your finger and send the link at once: only that page shows it.</string>
+    <string name="link_once">The computer does not see the link</string>
+    <plurals name="link_once_text">
+        <item quantity="one">It learns only that it was made. The link works once, for %1$d\u00a0day.</item>
+        <item quantity="other">It learns only that it was made. The link works once, for %1$d\u00a0days.</item>
+    </plurals>
+    <string name="link_unknown">The sign-in service did not say whose link this is. Without that nothing can be allowed.</string>
+    <string name="link_retry">Try again</string>
+    <string name="link_gone">The sign-in service does not know this request any more. It can only be refused.</string>
+    <string name="link_allow">Make the link</string>
+    <string name="link_close">Close the request</string>
+    <string name="answered_link_done">The link was made</string>
+    <string name="answered_link">A link was made: %1$s</string>
 </resources>

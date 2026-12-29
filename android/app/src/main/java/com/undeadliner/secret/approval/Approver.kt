@@ -33,6 +33,12 @@ interface ApprovingPhone {
     /** The owner lets a program on [computer], as he named it, in at the identity provider; the passkey there is the finger (AP-6.3). */
     suspend fun codeFor(action: Action.SignIn, computer: String): AgentCode
 
+    /** Opens the provider's page for one link and ends when the owner is back from it; `false` when there is no browser (AP-7.3). */
+    suspend fun openLinkPage(request: String): Boolean
+
+    /** What the provider says about the request now, `null` when it does not know it. */
+    suspend fun linkWish(request: String): LinkWish?
+
     /** What was confirmed, one after another. It goes on when the screen is gone. */
     suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome
 
@@ -111,6 +117,17 @@ class Approver(
     suspend fun signIn(question: Waiting.Question, chosen: Action.SignIn): AnswerOutcome = when (val got = phone.codeFor(chosen, question.label)) {
         is AgentCode.Given -> phone.alone { send(question, Answer.SignedIn(got.code), signedIn(question, chosen)) }
         else -> AnswerOutcome.NotSignedIn(got)
+    }
+
+    /**
+     * [seen] is what the page showed. The provider makes and shows the link; the computer hears that it was made, and only when the
+     * provider says so (AP-7.4).
+     */
+    suspend fun memberLink(question: Waiting.Question, request: String, seen: LinkWish): AnswerOutcome {
+        if (seen.canMake && !phone.openLinkPage(request)) return AnswerOutcome.NotSignedIn(AgentCode.NoBrowser)
+        val now = phone.linkWish(request) ?: return AnswerOutcome.Ended
+        val record = recordOf(question).copy(given = listOf(now.member, now.app), isGranted = true)
+        return if (now.isMade) phone.alone { send(question, Answer.LinkMade, record) } else AnswerOutcome.OwnerRefused
     }
 
     private fun signedIn(question: Waiting.Question, chosen: Action.SignIn): Answered {
@@ -217,6 +234,7 @@ private fun deedOf(ask: Ask): Deed = when (ask.action) {
     Action.ListNames -> Deed.ListNames
     is Action.Save, is Action.SaveUnfit -> Deed.Save
     is Action.SignIn, is Action.SignInUnfit -> Deed.SignIn
+    is Action.MemberLink -> Deed.MemberLink
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
@@ -226,6 +244,7 @@ private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.SaveUnfit -> listOf(action.name)
     is Action.SignIn -> action.services
     is Action.SignInUnfit -> action.services
+    is Action.MemberLink -> emptyList()
 }
 
 private fun permissionsIn(ask: Ask): List<String> = when (val action = ask.action) {
