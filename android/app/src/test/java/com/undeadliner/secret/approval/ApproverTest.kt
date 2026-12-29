@@ -257,6 +257,14 @@ class ApproverTest {
     }
 
     @Test
+    fun `a request of an unknown kind can be refused`() = runTest {
+        val (question, stored) = question("\"action\":\"remove\"")
+        assertEquals(AnswerOutcome.Done, approver.refuse(question))
+        assertEquals("""{"kind":"refused"}""", computer.opens(stored, server.answers["ask-1"]).toString())
+        assertFalse(history.single().isGranted)
+    }
+
+    @Test
     fun `refusing needs no finger`() = runTest {
         val (question, stored) = asksFor(first.entry.name)
         assertEquals(AnswerOutcome.Done, approver.refuse(question))

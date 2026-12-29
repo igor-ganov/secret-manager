@@ -238,6 +238,7 @@ private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Save, is Action.SaveUnfit -> Deed.Save
     is Action.SignIn, is Action.SignInUnfit -> Deed.SignIn
     is Action.MemberLink -> Deed.MemberLink
+    Action.Unknown -> Deed.Unreadable
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
@@ -247,7 +248,7 @@ private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.SaveUnfit -> listOf(action.name)
     is Action.SignIn -> action.services
     is Action.SignInUnfit -> action.services
-    is Action.MemberLink -> emptyList()
+    is Action.MemberLink, Action.Unknown -> emptyList()
 }
 
 private fun permissionsIn(ask: Ask): List<String> = when (val action = ask.action) {

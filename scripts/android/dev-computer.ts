@@ -101,6 +101,10 @@ export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Depende
     return action === 'list' ? { ...who, action } : { ...who, action: 'read', names: (query.get('names') ?? NAMES).split(',') };
   };
 
+  /* `unknown`: a kind that only a later version of the application knows. */
+  const bodyOf = (action: string, query: URLSearchParams): Uint8Array<ArrayBuffer> =>
+    action === 'unknown' ? new TextEncoder().encode(JSON.stringify({ ...messageOf('list', query), action })) : encodeAsk(messageOf(action, query));
+
   /* `broken`: an ask that belongs to another request, as a server that lies could send. */
   const ask = async (action: string, query: URLSearchParams): Promise<unknown> => {
     const [computer] = computers.slice(-1);
@@ -110,7 +114,7 @@ export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Depende
     }
     const requestId = randomBase64url(12);
     const place = { vaultId, clientId: computer.clientId, requestId: action === 'broken' ? 'another' : requestId };
-    const sealed = await sealAsk(linkKey, place, encodeAsk(messageOf(action, query)));
+    const sealed = await sealAsk(linkKey, place, bodyOf(action, query));
     const outcome = await store.addAsk(vaultId, { requestId, clientId: computer.clientId, ask: toBase64url(sealed) });
     asked.push({ requestId, computer, action, hash: await askHashOf(sealed) });
     await notify(vaultId, 'ask');

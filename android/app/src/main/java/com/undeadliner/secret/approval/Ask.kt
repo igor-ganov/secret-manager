@@ -43,6 +43,9 @@ sealed interface Action {
 
     /** A link for a member's new device, by the id of the [request] at the provider; whose it is only the provider says (AP-7). */
     data class MemberLink(val request: String) : Action
+
+    /** A kind this version does not know: a newer one may (AP-6.7). It can only be refused. */
+    data object Unknown : Action
 }
 
 private const val MAX_PROGRAM = 100
@@ -83,12 +86,13 @@ private fun saveOf(entry: VaultEntry): Action {
 }
 
 private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
+    null -> null
     "read" -> namesOf(ask["names"])?.let(Action::Read)
     "list" -> Action.ListNames
     "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length <= MAX_NAME }?.let(::saveOf)
     "sign-in" -> signInOf(ask)
     "member-link" -> textOf(ask["request"])?.takeIf(::isRequestId)?.let(Action::MemberLink)
-    else -> null
+    else -> Action.Unknown
 }
 
 private fun askOf(ask: JsonObject): Ask? {

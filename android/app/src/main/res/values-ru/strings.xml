@@ -249,6 +249,8 @@
 
     <string name="asks_connect">%1$s хочет подключиться</string>
     <string name="asks_unreadable">%1$s: запрос не открывается</string>
+    <string name="asks_unknown">%1$s: запрос нового вида</string>
+    <string name="request_unknown_action">Эта версия приложения его не знает. Обновите приложение и откройте запрос снова. Здесь его можно только отклонить.</string>
     <string name="asks_names">%1$s просит названия всех записей</string>
     <string name="asks_save">%1$s просит сохранить «%2$s»</string>
     <string name="asks_change">%1$s просит изменить «%2$s»</string>
