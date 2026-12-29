@@ -33,10 +33,12 @@ All are JSON, UTF-8, padded as entries are, sealed with AES-256-GCM (`encryptByt
 ask    = { program, reason, askedAt, action: "read",  names: [string, …] }
        | { program, reason, askedAt, action: "list" }
        | { program, reason, askedAt, action: "save",  entry: <entry fields as in vault-entry.ts> }
+       | { program, reason, askedAt, action: "sign-in", codeChallenge, resources: [string, …] }
 answer = { kind: "refused" }
        | { kind: "read",  items: [{ asked, entry } | { asked, refused: true }, …] }
        | { kind: "list",  items: [{ name, group, description, kind }, …] }
        | { kind: "saved", name }
+       | { kind: "signed-in", code }
 ```
 
 - `askedAt` is in milliseconds since 1970. An unknown field is ignored; only in the `entry` of a `save` ask it makes the
@@ -44,6 +46,9 @@ answer = { kind: "refused" }
 - At most 100 characters of `program`, 500 of `reason`, and 50 `names` of 200 characters each; the name of a `save` entry has
   200 too, counted in UTF-16 units. An
   ask beyond that is invalid.
+- `codeChallenge` is 43 characters of base64url, the SHA-256 of the program's verifier (RFC 7636). `resources` are 1 to 20
+  different addresses (RFC 8707) of at most 200 characters: `https`, a host in lower case, an optional path without a slash at
+  its end; no user, port, query or fragment. Both sides use the same expression (`service-address.ts`). `code` has 1 to 2,000 characters.
 - Both sides show a text from the other without its control and formatting characters and what is not drawn
   (`\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, `\p{Default_Ignorable_Code_Point}`).
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
@@ -189,6 +194,7 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 
 - Kept in the password store, one item each: the link (`vaultId`, `clientId`, LK); a pending connection with its private
   key, Nc and the meeting it answered; for every open request its id, the hash of the sealed ask, its kind and where the values go. Names and reasons are not kept.
+- `sign-in <service…> --challenge <S256> --why <text> (--out <file> | --stdout)` asks for a one-time code (§8).
 - A request is kept before it is sent, and the server is told "I have it" only after the values are in their files, so a
   killed program can be continued by `answer` at any point. An id that is taken means that the first attempt arrived.
 - While waiting, a broken connection and a server error are waited through; a sign-in that ended (`401`) is not.
@@ -211,3 +217,32 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
   a server that swaps Pc, Pp, a nonce, the name or the commitment, two meetings, a link put in without the phone, and a console
   killed before and after every single step.
 - Phone: the real application in an emulator, checked on screenshots in both languages, themes and at 200 % text.
+
+## 8. Signing in for a program
+
+```
+program   verifier v (kept), challenge c = S256(v)
+console   ask { action: "sign-in", codeChallenge: c, resources }        sealed with LK
+phone     shows it; "allow" opens  <issuer>/authorize?client_id=<agent client>&scope=openid
+          &resource=…&resource=…&code_challenge=c&state=<port>.<random>&nonce=<random>
+provider  shows the services, asks for the passkey, answers with a code
+phone     answer { kind: "signed-in", code }                            sealed with LK
+program   redeems code + v at the provider for a sign-in of its own that ends by itself
+```
+
+- The provider has a client of its own for programs, with its own limits: which services, how long, never the owner's account
+  or this vault. The application is built with the client's id (`AGENT_CLIENT_ID`). The limits are the provider's to keep; a
+  phone that was tampered with could not widen them.
+- The code travels through the browser, the loopback listener of the phone and the sealed answer. Whoever takes it on the way
+  has no verifier. The server of the vault sees only sealed bytes.
+- The answer comes back like the phone's own sign-in: `/auth/console` hands it to the listener of the phone. State, issuer
+  and repeated fields are checked by the same code.
+- No nonce is checked: the phone gets no token, so there is nothing to compare it with. It is sent because the provider asks for one.
+- While the browser's page of a sign-in is open the application is not on the screen. The lock of the vault goes on counting,
+  and a vault that locked meanwhile asks for the finger once more before the answer is sealed; the code waits in memory.
+- The console does not know the provider's answer to be right. The program finds out when it redeems the code.
+- History keeps the computer, the program, the time and the number of services.
+
+Rejected: the phone uses its own refresh token to get a code for the program (whoever holds an unlocked phone, or that token,
+could let programs in without the passkey); the code of the device authorization grant (the owner would compare one more code,
+and the provider would need one more endpoint); a long-lived key in the vault (never ends, and is copied with every `ask`).

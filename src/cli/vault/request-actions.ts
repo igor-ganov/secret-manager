@@ -1,4 +1,5 @@
 import { MAX_NAME, MAX_NAMES, MAX_PROGRAM, MAX_REASON, type Ask } from '../../features/vault/approval/approval-messages.ts';
+import { isCodeChallenge, isServiceAddress, MAX_SERVICES } from '../../features/vault/approval/service-address.ts';
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { askOwner, collectAnswer, NOT_CONNECTED } from './ask-owner.ts';
@@ -15,6 +16,7 @@ const TOO_LONG = failed(
   EXIT.usage,
 );
 const NO_PLACE = failed('Say where the values go: --out <path>, or --stdout for a single one. They are never shown unasked.', EXIT.usage);
+const NO_SERVICE = failed(`Name 1 to ${MAX_SERVICES} services by their https addresses, and give the S256 challenge of the program: --challenge <challenge>.`, EXIT.usage);
 const FILE_EXISTS = failed('That file exists already; nobody was asked.', EXIT.rejected);
 const NO_FOLDER = failed('That folder cannot be made; nobody was asked.', EXIT.rejected);
 const UNKNOWN = failed('This computer has no such request. Those it has: secret vault answer', EXIT.rejected);
@@ -97,6 +99,20 @@ export const requestSave = (context: VaultCommandContext, args: VaultArgs, read:
     return 'value' in entry ? askOwner(context, { ...who, action: 'save', entry }, { form: 'one', noWait: args.flags.has('no-wait') }) : entry;
   });
 
+/* The program keeps what the challenge was made of; the code is useless without it (AP-6.1). */
+export const requestSignIn = (context: VaultCommandContext, args: VaultArgs): Promise<Outcome> =>
+  withWho(context, args, async (who) => {
+    const resources = [...new Set(args.names)];
+    const codeChallenge = args.options.challenge ?? '';
+    const noWait = args.flags.has('no-wait');
+    const destination = destinationOf(context, args, 'one');
+    if (resources.length === 0 || resources.length > MAX_SERVICES || !resources.every(isServiceAddress) || !isCodeChallenge(codeChallenge)) {
+      return NO_SERVICE;
+    }
+    const refusal = await refusalOfPlace(context, destination, noWait);
+    return refusal ?? askOwner(context, { ...who, action: 'sign-in', codeChallenge, resources }, { form: 'one', destination, noWait });
+  });
+
 const showWaiting = async ({ approvals, keychain, site, print }: VaultCommandContext): Promise<Outcome> => {
   for (const { requestId, action, sentAt } of await listAsks(keychain, site)) {
     const found = await approvals.findAsk(requestId);
@@ -119,8 +135,9 @@ export const collect = async (context: VaultCommandContext, args: VaultArgs): Pr
   if (ask === undefined || link === undefined) {
     return ask === undefined ? UNKNOWN : NOT_CONNECTED;
   }
-  const destination = destinationOf(context, args, ask.form) ?? ask.destination ?? terminalOf(context, ask.form);
-  if (ask.action === 'read' && destination === undefined) {
+  const unasked = ask.action === 'sign-in' ? undefined : terminalOf(context, ask.form);
+  const destination = destinationOf(context, args, ask.form) ?? ask.destination ?? unasked;
+  if ((ask.action === 'read' || ask.action === 'sign-in') && destination === undefined) {
     return NO_PLACE;
   }
   return destination?.kind === 'stdout' && ask.names > 1

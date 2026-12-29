@@ -16,6 +16,8 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - As the owner I connect a new computer by the same kind of confirmation, without typing or pasting anything.
 - As an assistant working on the computer I ask for several entries in one request, wait, and go on by myself.
 - As an assistant I save a new password into the vault by the same kind of request.
+- As an assistant I ask for a sign-in of my own to some of the owner's services, and get one that ends by itself, without
+  ever holding the owner's password, passkey or session.
 
 ## AP-1 Connecting a computer
 
@@ -33,7 +35,7 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-2.1** A request SHALL name the action, the entries, the reason and the program that asks. A request without a
   reason SHALL be refused by the console.
 - **AP-2.2** THE actions SHALL be: `read` entries, `list` names with groups and descriptions but no values, `save` a new
-  or changed entry.
+  or changed entry, `sign-in` to services of the owner (AP-6).
 - **AP-2.3** THE server SHALL see neither names, reasons nor values, only ids, sizes and times.
 - **AP-2.4** A request SHALL end after 24 hours without an answer; the console SHALL be able to stop waiting and to
   collect the answer later by the id of the request.
@@ -75,3 +77,19 @@ no vault key at all, and all the owner ever does is look at the phone and confir
   working only with `--holds-vault-key`, for the day no phone is left.
 - **AP-5.2** ON a computer that still holds the vault key THE console SHALL say so on every use and offer
   `secret vault give-up-key`, which connects it the new way first and only then removes the old key.
+
+## AP-6 Signing in for a program
+
+- **AP-6.1** A `sign-in` request SHALL name the services by their https addresses and SHALL carry the S256 challenge of a
+  secret that only the asking program holds. The console SHALL need neither that secret nor see it.
+- **AP-6.2** THE phone SHALL show the computer, the program, the reason and every service before anything can be pressed. A
+  request with an address that is not https, that repeats or that carries more than a host and a path SHALL only be refusable.
+- **AP-6.3** WHEN the owner presses "allow" THE phone SHALL open the sign-in page of the identity provider in the browser, for
+  exactly these services and this challenge. The owner confirms there with the passkey; that is the finger of AP-3.4. The
+  application SHALL NOT use its own sign-in, or any other, in place of it.
+- **AP-6.4** WHEN the provider answers THE phone SHALL seal the one-time code into the answer. The code SHALL be useless without
+  the program's secret, and SHALL never be shown, logged or kept in the history.
+- **AP-6.5** IF the owner closes the page, the provider refuses or nothing comes back within 5 minutes THEN nothing SHALL be sent,
+  and the request SHALL stay open.
+- **AP-6.6** THE console SHALL hand the code over by the rule of AP-2.5.
+- **AP-6.7** AN application that does not know the action SHALL offer only to refuse it.

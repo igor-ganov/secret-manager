@@ -735,6 +735,79 @@ describe('asking (AP-2, AP-4)', () => {
   });
 });
 
+describe('signing in for a program (AP-6)', () => {
+  const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+  const ONE = 'https://one.example/api';
+  const TWO = 'https://two.example';
+  const asking = ['sign-in', ONE, TWO, '--challenge', CHALLENGE, ...WHY] as const;
+
+  test('the owner sees the services and the program gets the code, in a file only its owner reads', async () => {
+    const { folder, phone, connected, everythingStored } = await build();
+    const mine = await connected();
+    const seen: unknown[] = [];
+    expect(await mine.run([...asking, '--out', 'code'], async () => seen.push(...(await phone.grant())))).toBe(0);
+    expect(seen).toMatchObject([{ action: 'sign-in', codeChallenge: CHALLENGE, resources: [ONE, TWO], program: 'assistant', reason: 'to test the release' }]);
+    expect(await Bun.file(join(folder, 'code')).text()).toBe(`code for ${CHALLENGE}`);
+    expect(await modeOf(join(folder, 'code'))).toBe(0o600);
+    expect([...mine.out, ...mine.err].join('\n')).not.toContain('code for');
+    expect(everythingStored()).not.toContain('one.example');
+  });
+
+  test('refused: no file, and it is said', async () => {
+    const { folder, phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run([...asking, '--out', 'code'], () => phone.refuse())).toBe(3);
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  test('sent now, collected by another run', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run([...asking, '--no-wait'])).toBe(4);
+    await phone.grant();
+    expect(await mine.run(['answer'])).toBe(0);
+    const [requestId = '', action] = mine.out.join('\n').split('\t');
+    expect(action).toBe('sign-in');
+    expect(await mine.run(['answer', requestId])).toBe(64);
+    expect(await mine.run(['answer', requestId, '--stdout'])).toBe(0);
+    expect(mine.out).toEqual([`code for ${CHALLENGE}`]);
+  });
+
+  test('a code is not shown on a terminal unasked', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    mine.state.terminal = true;
+    expect(await mine.run([...asking])).toBe(64);
+    expect(await phone.openRequests()).toEqual([]);
+  });
+
+  test.each([
+    ['no service', ['sign-in', '--challenge', CHALLENGE, ...WHY, '--stdout']],
+    ['no challenge', ['sign-in', ONE, ...WHY, '--stdout']],
+    ['a wrong challenge', ['sign-in', ONE, '--challenge', 'short', ...WHY, '--stdout']],
+    ['no reason', ['sign-in', ONE, '--challenge', CHALLENGE, '--stdout']],
+    ['an address that is not https', ['sign-in', 'http://one.example', '--challenge', CHALLENGE, ...WHY, '--stdout']],
+    ['no place for the code', [...asking]],
+  ])('nobody is asked with %s', async (_name, words) => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run(words)).toBe(64);
+    expect(await phone.openRequests()).toEqual([]);
+  });
+
+  test('an answer of another kind is not taken for a code', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    const odd = async () => {
+      for (const request of await phone.openRequests()) {
+        await phone.send(request.requestId, await phone.sealFor(request, { kind: 'saved', name: 'x' }));
+      }
+    };
+    expect(await mine.run([...asking, '--stdout'], odd)).toBe(1);
+    expect(mine.out).toEqual([]);
+  });
+});
+
 describe('what goes wrong', () => {
   test('nobody answers for a day, or nobody collects for 10 minutes', async () => {
     const { phone, connected, clock } = await build();

@@ -32,11 +32,15 @@ const MESSAGES: readonly { readonly ask: Ask; readonly answers: readonly Answer[
     answers: [{ kind: 'list', items: SAMPLE_ENTRIES.map(({ name, group, description, kind }) => ({ name, group, description, kind })) }],
   },
   { ask: { ...who, action: 'save', entry: library }, answers: [{ kind: 'saved', name: library.name }] },
+  {
+    ask: { ...who, action: 'sign-in', codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', resources: ['https://notes.example', 'https://photos.example/api'] },
+    answers: [{ kind: 'signed-in', code: 'made-up_code.1' }],
+  },
 ];
 
 const textOf = (body: Bytes): string => new TextDecoder().decode(body);
 
-/* One connected computer, its three asks and what may be answered. `json` is the
+/* One connected computer, its asks and what may be answered. `json` is the
    exact text that was sealed. */
 export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => {
   const clientId = randomBase64url(12);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { entryFields, entryOf, fieldsOf, type VaultEntry } from '../client/vault-entry.ts';
+import { isCodeChallenge, isServiceAddress, MAX_SERVICES } from './service-address.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -16,16 +17,25 @@ export const MAX_REASON = 500;
 export const MAX_NAMES = 50;
 export const MAX_NAME = 200;
 
+const MAX_CODE = 2_000;
+
 /* Strict: the phone could not show the owner a field it does not know. */
 const savedEntry = z.strictObject({ ...entryFields.shape, name: z.string().max(MAX_NAME) });
 
 /* Milliseconds since 1970, as `Date.now()` gives them. */
 const who = { program: z.string().max(MAX_PROGRAM), reason: z.string().min(1).max(MAX_REASON), askedAt: z.int().nonnegative() };
 
+const services = z
+  .array(z.string().refine(isServiceAddress))
+  .min(1)
+  .max(MAX_SERVICES)
+  .refine((all) => new Set(all).size === all.length);
+
 const ask = z.discriminatedUnion('action', [
   z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1).max(MAX_NAME)).min(1).max(MAX_NAMES) }),
   z.object({ ...who, action: z.literal('list') }),
   z.object({ ...who, action: z.literal('save'), entry: savedEntry }),
+  z.object({ ...who, action: z.literal('sign-in'), codeChallenge: z.string().refine(isCodeChallenge), resources: services }),
 ]);
 
 const readItem = z.union([
@@ -42,6 +52,7 @@ const answer = z.discriminatedUnion('kind', [
     items: z.array(z.object({ name: z.string(), group: z.string(), description: z.string(), kind: z.string() })),
   }),
   z.object({ kind: z.literal('saved'), name: z.string() }),
+  z.object({ kind: z.literal('signed-in'), code: z.string().min(1).max(MAX_CODE) }),
 ]);
 
 type Who = { readonly program: string; readonly reason: string; readonly askedAt: number };
@@ -51,6 +62,8 @@ export type Ask = Who &
     | { readonly action: 'read'; readonly names: readonly string[] }
     | { readonly action: 'list' }
     | { readonly action: 'save'; readonly entry: VaultEntry }
+    /* Only the program that asks holds what the challenge was made of. */
+    | { readonly action: 'sign-in'; readonly codeChallenge: string; readonly resources: readonly string[] }
   );
 
 export type ReadItem =
@@ -65,7 +78,8 @@ export type Answer =
   | { readonly kind: 'refused' }
   | { readonly kind: 'read'; readonly items: readonly ReadItem[] }
   | { readonly kind: 'list'; readonly items: readonly ListedEntry[] }
-  | { readonly kind: 'saved'; readonly name: string };
+  | { readonly kind: 'saved'; readonly name: string }
+  | { readonly kind: 'signed-in'; readonly code: string };
 
 const encode = (message: unknown): Bytes => new TextEncoder().encode(JSON.stringify(message));
 

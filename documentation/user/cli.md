@@ -185,6 +185,7 @@ The phone gets a notification. Open it, compare the six digits with those on the
 | `secret vault ask <name>… --why <text> --out <folder>` | asks for one or several entries; each value becomes a file in the folder |
 | `secret vault ask --list --why <text>` | names, groups and descriptions, never values |
 | `secret vault save <name> --why <text> [--file <file> \| --stdin] [--about <text>] [--group <group>] …` | asks to save a new entry, or a new value of an old one |
+| `secret vault sign-in <service>… --challenge <S256> --why <text> (--out <file> \| --stdout)` | asks for a sign-in for a program; the program gets a one-time code |
 | `secret vault answer <request> [--out <path> \| --stdout]` | collects an answer later; without a request it lists those that wait |
 | `secret vault withdraw <request>` | takes a request back |
 | `secret vault get <name> --why <text> [--out <file> \| --stdout]` | one value |
@@ -192,6 +193,8 @@ The phone gets a notification. Open it, compare the six digits with those on the
 | `secret vault devices` | who can open the vault, and which computers can ask |
 | `secret vault login`, `logout` | sign in through the browser, or forget the sign-in |
 
+- `sign-in` names 1 to 20 services by their https addresses. The program makes a PKCE verifier, keeps it, and gives only its
+  S256 challenge; the code is useless without the verifier and has to be redeemed at the identity provider within minutes.
 - `--why` takes up to 500 characters, `--as` 100; one request names at most 50 entries.
 - One computer can have 20 requests at a time; one that is closed counts for 10 minutes more.
 - `--as <program>` says who asks, for example the name of an assistant. It is shown on the phone as it is given.

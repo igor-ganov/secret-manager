@@ -86,6 +86,16 @@ const oneValue = async (context: VaultCommandContext, to: Exclude<Destination, {
   return done(resultOf(items));
 };
 
+/* The code is as good as a value: into its place, never on the screen. */
+const oneCode = async (context: VaultCommandContext, to: Exclude<Destination, { kind: 'folder' }>, code: string): Promise<HandedOver> => {
+  const value = new TextEncoder().encode(code);
+  if (to.kind === 'stdout') {
+    await context.writeOut(value);
+    return done(succeeded);
+  }
+  return (await writeAt(context, to.path, value)) ? done(succeeded) : { outcome: NO_PLACE, kept: true };
+};
+
 export const handOverAnswer = async (context: VaultCommandContext, ask: SentAsk, answer: Answer, to: Destination | undefined): Promise<HandedOver> => {
   if (answer.kind === 'refused') {
     return done(REFUSED);
@@ -104,6 +114,9 @@ export const handOverAnswer = async (context: VaultCommandContext, ask: SentAsk,
   if (answer.kind === 'saved' && ask.action === 'save') {
     context.print(tableRow(['saved', answer.name]));
     return done(succeeded);
+  }
+  if (answer.kind === 'signed-in' && ask.action === 'sign-in' && to !== undefined && to.kind !== 'folder') {
+    return oneCode(context, to, answer.code);
   }
   return done(ODD);
 };
