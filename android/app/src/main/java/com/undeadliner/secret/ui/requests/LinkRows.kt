@@ -41,9 +41,9 @@ sealed interface LinkLook {
     data class Known(val wish: LinkWish) : LinkLook
 }
 
-/** Whose link it is and what it opens, in the provider's words; then what will happen and what will not (AP-7.2). */
+/** Whose link it is and what it opens, in the provider's words; then what will happen and what will not (AP-7.2), or [onAnother] (AP-7.6). */
 @Composable
-fun LinkParts(look: LinkLook, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun LinkParts(look: LinkLook, onRetry: () -> Unit, onAnother: (() -> Unit)?, modifier: Modifier = Modifier) {
     when (look) {
         LinkLook.Loading -> CircularProgressIndicator(modifier)
         LinkLook.Failed -> Column(modifier) {
@@ -51,12 +51,12 @@ fun LinkParts(look: LinkLook, onRetry: () -> Unit, modifier: Modifier = Modifier
             TextButton(onRetry) { Text(stringResource(R.string.link_retry)) }
         }
         LinkLook.Gone -> Docked(listOf { WarningPart(stringResource(R.string.link_gone), it) }, modifier)
-        is LinkLook.Known -> KnownLink(look.wish, modifier)
+        is LinkLook.Known -> KnownLink(look.wish, onAnother, modifier)
     }
 }
 
 @Composable
-private fun KnownLink(wish: LinkWish, modifier: Modifier) {
+private fun KnownLink(wish: LinkWish, onAnother: (() -> Unit)?, modifier: Modifier) {
     val member = shown(wish.member)
     // Right under the name: it tells this member from another of the same name, so it must not be below the fold.
     val twin = wish.twin?.let<Twin, @Composable (Shape) -> Unit> { one -> { WarningPart(twinText(one), it) } }
@@ -72,7 +72,8 @@ private fun KnownLink(wish: LinkWish, modifier: Modifier) {
         wish.made?.takeIf { wish.isMade }?.let {
             TellingRow(R.drawable.ic_check, stringResource(R.string.link_made, timeOf(it.at * MS)), stringResource(if (wish.canMake) R.string.link_made_again else R.string.link_made_over))
         }
-        if (wish.canMake) {
+        onAnother?.let { TextButton(it) { Text(stringResource(R.string.link_another)) } }
+        if (wish.canMake && !wish.isMade) {
             TellingRow(R.drawable.ic_fingerprint, stringResource(R.string.link_next), stringResource(R.string.link_next_text))
             TellingRow(R.drawable.ic_lock, stringResource(R.string.link_once), pluralStringResource(R.plurals.link_once_text, wish.days, wish.days))
         }

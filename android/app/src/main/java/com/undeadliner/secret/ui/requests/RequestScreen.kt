@@ -134,13 +134,14 @@ private fun LinkRequest(asking: Asking, question: Waiting.Question, request: Str
     val decision = asking.decision
     LaunchedEffect(tries, decision.isBusy) { if (decision.isOpen) look = lookOf(onLook(request)) }
     val wish = (look as? LinkLook.Known)?.wish
-    val label = stringResource(if (wish == null || wish.canMake) R.string.link_allow else R.string.link_close)
+    val label = stringResource(if (wish?.isMade == true) R.string.link_close else R.string.link_allow)
     val spoken = wish?.let { "$label. ${shown(it.member)}, ${shown(it.app)}" } ?: label
     val isPossible = wish != null && (wish.canMake || wish.isMade)
-    val yes = Yes(label, spoken, isPossible, icon = R.drawable.ic_sign_in, done = R.string.answered_link_done) {
-        wish?.let { seen -> decision.grant({ memberLink(question, request, seen) }, asking.onBack) }
-    }
-    RequestPage(asking, yes.takeUnless { look == LinkLook.Gone }) { LinkParts(look, { look = LinkLook.Loading; tries += 1 }, it) }
+    val make = { seen: LinkWish, isAnother: Boolean -> decision.grant({ memberLink(question, request, seen, isAnother) }, asking.onBack) }
+    val icon = if (wish?.isMade == true) R.drawable.ic_check else R.drawable.ic_sign_in
+    val yes = Yes(label, spoken, isPossible, icon = icon, done = R.string.answered_link_done) { wish?.let { make(it, false) } }
+    val another = wish?.takeIf { it.isMade && it.canMake && decision.isOpen }?.let { seen -> { make(seen, true) } }
+    RequestPage(asking, yes.takeUnless { look == LinkLook.Gone }) { LinkParts(look, { look = LinkLook.Loading; tries += 1 }, another, it) }
 }
 
 private fun lookOf(answer: Attempt<LinkWish?>?): LinkLook = when (answer) {

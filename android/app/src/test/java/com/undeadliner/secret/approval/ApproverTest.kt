@@ -231,10 +231,21 @@ class ApproverTest {
     fun `closing the page without another link does not count as one`() = runTest {
         val (question, _) = question(linkJson)
         wishes = { made }
-        assertEquals(AnswerOutcome.OwnerRefused, approver.memberLink(question, LINK_REQUEST, made))
+        assertEquals(AnswerOutcome.OwnerRefused, approver.memberLink(question, LINK_REQUEST, made, isAnother = true))
         assertEquals(0, server.calls)
         wishes = { made.copy(made = MadeLink(made.made!!.at + 60, "open")) }
+        assertEquals(AnswerOutcome.Done, approver.memberLink(question, LINK_REQUEST, made, isAnother = true))
+        assertEquals(listOf(LINK_REQUEST, LINK_REQUEST), pages)
+    }
+
+    /** The application locked, or was ended, while the owner was sending the link: the request is still here when he is back. */
+    @Test
+    fun `a link that was made while the application was locked is told without a new one`() = runTest {
+        val (question, stored) = question(linkJson)
+        wishes = { made }
         assertEquals(AnswerOutcome.Done, approver.memberLink(question, LINK_REQUEST, made))
+        assertTrue("another link would cancel the one he has sent", pages.isEmpty())
+        assertEquals("""{"kind":"link-made"}""", computer.opens(stored, server.answers["ask-1"]).toString())
     }
 
     @Test

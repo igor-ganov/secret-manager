@@ -117,6 +117,9 @@ passkey on the provider's own page and is shown there only; the vault carries no
   there is the finger of AP-3.4. The link SHALL never reach the application, the vault or the computer.
 - **AP-7.4** WHEN the owner is back THE phone SHALL ask the provider again. Only when a link was made THE phone SHALL answer that it
   was; otherwise nothing SHALL be sent and the request SHALL stay open.
+- **AP-7.6** WHEN a link for the request is there already (the application may have locked while the owner was sending it) THE phone
+  SHALL offer first to close the request, which answers that the link was made and opens nothing, and apart from that to make
+  another one, with the words that it cancels the one before.
 - **AP-7.5** THE console SHALL end with "granted" for that answer and print nothing about the link.
 
 ## AP-8 Words that stay on their line

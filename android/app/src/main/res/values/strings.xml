@@ -330,6 +330,7 @@
     <string name="link_retry">Try again</string>
     <string name="link_gone">The sign-in service does not know this request any more. It can only be refused.</string>
     <string name="link_allow">Make the link</string>
+    <string name="link_another">Make another link</string>
     <string name="link_close">Close the request</string>
     <string name="answered_link_done">The link was made</string>
     <string name="answered_link">A link was made: %1$s</string>

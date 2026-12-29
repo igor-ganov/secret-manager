@@ -350,6 +350,7 @@
     <string name="link_retry">Попробовать ещё раз</string>
     <string name="link_gone">Сервис входа больше не знает этот запрос. Можно только отклонить.</string>
     <string name="link_allow">Создать ссылку</string>
+    <string name="link_another">Создать другую ссылку</string>
     <string name="link_close">Закрыть запрос</string>
     <string name="answered_link_done">Ссылка создана</string>
     <string name="answered_link">Ссылка создана: %1$s</string>
