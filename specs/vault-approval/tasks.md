@@ -15,4 +15,9 @@ Every task starts with a failing test.
 - [x] 8. `sign-in`: message, console, scripted phone, vectors — AP-6.1, AP-6.4, AP-6.6 — `approval-messages.test.ts`,
   `vault-approval.integration.test.ts`, `scripts/android/check-seals.ts`
 - [x] 9. `sign-in` on the phone — AP-6.2 to AP-6.5, AP-6.7 — `ApproverTest`, `ApprovalVectorsTest`, `AgentSignInTest`, screenshots
+- [x] 10. `member-link`: message, console, scripted phone, vectors — AP-7.1, AP-7.5 — `approval-messages.test.ts`,
+  `vault-approval.integration.test.ts`
+- [x] 11. `member-link` on the phone — AP-7.2 to AP-7.4 — `MemberLinkTest`, `ApproverTest`, `ApprovalVectorsTest`, screenshots
+- [x] 13. A link that is there already — AP-7.6 — `ApproverTest`, seen on the emulator against the real provider
+- [x] 12. One line — AP-8; a name of an entry with several spaces in a row can now only be refused when saving — `ShownTest`, `vault-approval.integration.test.ts`
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5

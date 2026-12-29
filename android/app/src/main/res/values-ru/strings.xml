@@ -327,4 +327,31 @@
     <string name="channel_sign_in">Вход в браузере</string>
     <string name="sign_in_waits">Жду входа в браузере</string>
     <string name="answered_signed_in">Вход в: %1$s</string>
+    <string name="asks_link">%1$s просит ссылку для входа участника</string>
+    <string name="link_member">Чей аккаунт</string>
+    <string name="link_app">Что откроется</string>
+    <string name="link_computer">Компьютер, который просит</string>
+    <string name="link_warning">Кто первым откроет ссылку, войдёт как «%1$s».</string>
+    <string name="link_twin">Участников с таким именем несколько. Этот добавлен %1$s.</string>
+    <string name="link_twin_email">Участников с таким именем несколько. Этот добавлен %1$s, почта %2$s.</string>
+    <string name="link_made">Ссылка уже создана %1$s</string>
+    <string name="link_made_again">Показать её снова нельзя. Новая отменит прежнюю.</string>
+    <string name="link_made_over">Разрешать больше нечего.</string>
+    <string name="link_next">Дальше откроется страница входа</string>
+    <string name="link_next_text">Подтвердите там отпечатком и сразу отправьте ссылку: её показывает только та страница.</string>
+    <string name="link_once">Компьютер ссылку не увидит</string>
+    <plurals name="link_once_text">
+        <item quantity="one">Он узнает только, что она создана. Ссылка сработает один раз, срок %1$d\u00a0день.</item>
+        <item quantity="few">Он узнает только, что она создана. Ссылка сработает один раз, срок %1$d\u00a0дня.</item>
+        <item quantity="many">Он узнает только, что она создана. Ссылка сработает один раз, срок %1$d\u00a0дней.</item>
+        <item quantity="other">Он узнает только, что она создана. Ссылка сработает один раз, срок %1$d\u00a0дня.</item>
+    </plurals>
+    <string name="link_unknown">Сервис входа не ответил, чья это ссылка. Без этого разрешить нельзя.</string>
+    <string name="link_retry">Попробовать ещё раз</string>
+    <string name="link_gone">Сервис входа больше не знает этот запрос. Можно только отклонить.</string>
+    <string name="link_allow">Создать ссылку</string>
+    <string name="link_another">Создать другую ссылку</string>
+    <string name="link_close">Закрыть запрос</string>
+    <string name="answered_link_done">Ссылка создана</string>
+    <string name="answered_link">Ссылка создана: %1$s</string>
 </resources>

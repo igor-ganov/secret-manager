@@ -78,7 +78,7 @@ class ApprovalVectorsTest {
             assertNull(openAsk(linkKey, placeOf(message).copy(requestId = "other"), sealed.bytes("sealed")))
             checkNotNull(decodeAsk(opened))
         }
-        assertEquals(listOf(Action.Read::class, Action.ListNames::class, Action.Save::class, Action.SignIn::class), asks.map { it.action::class })
+        assertEquals(listOf(Action.Read::class, Action.ListNames::class, Action.Save::class, Action.SignIn::class, Action.MemberLink::class), asks.map { it.action::class })
         assertEquals(setOf("Проверить \"demo\" \\ 🔑"), asks.map(Ask::reason).toSet())
     }
 
@@ -93,6 +93,7 @@ class ApprovalVectorsTest {
         "read" -> Answer.Read(json.list("items").map { itemOf(it.jsonObject) })
         "saved" -> Answer.Saved(json.text("name"))
         "signed-in" -> Answer.SignedIn(json.text("code"))
+        "link-made" -> Answer.LinkMade
         else -> Answer.Names(json.list("items").map { listed -> OpenedEntry("id", 1, checkNotNull(entryOf(JsonObject(listed.jsonObject + ("value" to EMPTY))))) })
     }
 

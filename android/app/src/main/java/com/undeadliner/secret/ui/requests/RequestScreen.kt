@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.undeadliner.secret.R
+import com.undeadliner.secret.app.Attempt
 import com.undeadliner.secret.approval.Action
 import com.undeadliner.secret.approval.Choice
+import com.undeadliner.secret.approval.LinkWish
 import com.undeadliner.secret.approval.ReadItem
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.changesOf
@@ -37,9 +41,12 @@ import com.undeadliner.secret.vault.VaultEntry
 
 private const val ENTRY_ID_BYTES = 12
 
+/** Asks the provider whose link it is; `null` when the vault has just locked. */
+typealias LookForLink = suspend (request: String) -> Attempt<LinkWish?>?
+
 /** One request. It stays the one that was opened: what the server shows later cannot take its place under the finger. */
 @Composable
-fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: AnswerWork, onBack: () -> Unit) {
+fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: AnswerWork, onLook: LookForLink, onBack: () -> Unit) {
     val decision = rememberDecision(onAnswer)
     /* While the answer is on its way, and after it, the page goes on showing what the owner has decided about. */
     val decided = remember { mutableStateOf(entries) }
@@ -53,6 +60,7 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: Answer
             Action.ListNames -> ListRequest(asking, waiting)
             is Action.Save -> SaveRequest(asking, waiting, action.entry)
             is Action.SignIn -> SignInRequest(asking, waiting, action)
+            is Action.MemberLink -> LinkRequest(asking, waiting, action.request, onLook)
             is Action.SignInUnfit -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unknown_permission, action.unknown.joinToString()), it) }
             is Action.SaveUnfit -> RequestPage(asking, null) {
                 UnfitText(if (action.fields.isEmpty()) stringResource(R.string.request_unfit) else stringResource(R.string.request_unknown, action.fields.joinToString { name -> shown(name) }), it)
@@ -116,6 +124,29 @@ private fun SignInRequest(asking: Asking, question: Waiting.Question, action: Ac
     val spoken = if (given.isEmpty()) label else "$label. ${stringResource(R.string.answered_signed_in, given.joinToString())}"
     val yes = Yes(label, spoken, given.isNotEmpty(), icon = R.drawable.ic_sign_in) { asking.decision.grant({ signIn(question, chosen) }, asking.onBack) }
     RequestPage(asking, yes) { SignInParts(action, SignInChoice(chosen, asking.decision.isOpen) { next -> chosen = next }, it) }
+}
+
+/** The names are the provider's; before they are here nothing can be allowed. They are asked for again after every try. */
+@Composable
+private fun LinkRequest(asking: Asking, question: Waiting.Question, request: String, onLook: LookForLink) {
+    var look by remember { mutableStateOf<LinkLook>(LinkLook.Loading) }
+    var tries by remember { mutableIntStateOf(0) }
+    val decision = asking.decision
+    LaunchedEffect(tries, decision.isBusy) { if (decision.isOpen) look = lookOf(onLook(request)) }
+    val wish = (look as? LinkLook.Known)?.wish
+    val label = stringResource(if (wish?.isMade == true) R.string.link_close else R.string.link_allow)
+    val spoken = wish?.let { "$label. ${shown(it.member)}, ${shown(it.app)}" } ?: label
+    val isPossible = wish != null && (wish.canMake || wish.isMade)
+    val make = { seen: LinkWish, isAnother: Boolean -> decision.grant({ memberLink(question, request, seen, isAnother) }, asking.onBack) }
+    val icon = if (wish?.isMade == true) R.drawable.ic_check else R.drawable.ic_sign_in
+    val yes = Yes(label, spoken, isPossible, icon = icon, done = R.string.answered_link_done) { wish?.let { make(it, false) } }
+    val another = wish?.takeIf { it.isMade && it.canMake && decision.isOpen }?.let { seen -> { make(seen, true) } }
+    RequestPage(asking, yes.takeUnless { look == LinkLook.Gone }) { LinkParts(look, { look = LinkLook.Loading; tries += 1 }, another, it) }
+}
+
+private fun lookOf(answer: Attempt<LinkWish?>?): LinkLook = when (answer) {
+    is Attempt.Done -> answer.value?.let(LinkLook::Known) ?: LinkLook.Gone
+    is Attempt.Failed, null -> LinkLook.Failed
 }
 
 @Composable

@@ -35,7 +35,7 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-2.1** A request SHALL name the action, the entries, the reason and the program that asks. A request without a
   reason SHALL be refused by the console.
 - **AP-2.2** THE actions SHALL be: `read` entries, `list` names with groups and descriptions but no values, `save` a new
-  or changed entry, `sign-in` to services of the owner (AP-6).
+  or changed entry, `sign-in` to services of the owner (AP-6), `member-link` for a member of the identity provider (AP-7).
 - **AP-2.3** THE server SHALL see neither names, reasons nor values, only ids, sizes and times.
 - **AP-2.4** A request SHALL end after 24 hours without an answer; the console SHALL be able to stop waiting and to
   collect the answer later by the id of the request.
@@ -102,3 +102,29 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-6.11** THE owner SHALL be able to leave out single services and permissions; at least one stays.
 - **AP-6.10** WHEN the computer asks the provider for the first time THE phone SHALL say that the computer may send such requests from
   then on, and SHALL give the provider the name under which the owner connected the computer, not one from the request.
+
+## AP-7 One link for a member's new device
+
+A program may ask the identity provider for one link that lets one member in on a new device. The link is made by the owner's
+passkey on the provider's own page and is shown there only; the vault carries nothing but the owner's attention.
+
+- **AP-7.1** A `member-link` request SHALL carry the id of the request at the provider and nothing about the member or the
+  application: the phone SHALL NOT repeat what a computer says about them.
+- **AP-7.2** THE phone SHALL ask the provider, by that id, whose account it is, which application opens, which computer asked and
+  how long the link lasts, and SHALL show them with the words that whoever opens the link signs in as that person. "Allow" SHALL
+  be possible only once they are on the screen. IF the provider does not know the request THEN it SHALL only be refusable.
+- **AP-7.3** WHEN the owner presses "allow" THE phone SHALL open the provider's page for this request in the browser. The passkey
+  there is the finger of AP-3.4. The link SHALL never reach the application, the vault or the computer.
+- **AP-7.4** WHEN the owner is back THE phone SHALL ask the provider again. Only when a link was made THE phone SHALL answer that it
+  was; otherwise nothing SHALL be sent and the request SHALL stay open.
+- **AP-7.6** WHEN a link for the request is there already (the application may have locked while the owner was sending it) THE phone
+  SHALL offer first to close the request, which answers that the link was made and opens nothing, and apart from that to make
+  another one, with the words that it cancels the one before.
+- **AP-7.5** THE console SHALL end with "granted" for that answer and print nothing about the link.
+
+## AP-8 Words that stay on their line
+
+- **AP-8.1** THE phone SHALL show a run of any spaces in a computer's words as one space, so that they cannot push words onto a line
+  of their own.
+- **AP-8.2** THE console SHALL refuse a reason or a program name with line breaks, marks of direction or letters that draw nothing,
+  and say so, instead of sending what the phone would show in another way.

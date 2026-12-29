@@ -41,11 +41,15 @@ const signIn = z
   })
   .refine(({ resources, permissions }) => resources.length + permissions.length > 0);
 
+/* Whose link it is, and into what, the phone asks the provider: a computer's words about it would only mislead (AP-7.1). */
+const memberLink = z.object({ ...who, action: z.literal('member-link'), request: z.string().refine(isRequestId) });
+
 const ask = z.discriminatedUnion('action', [
   z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1).max(MAX_NAME)).min(1).max(MAX_NAMES) }),
   z.object({ ...who, action: z.literal('list') }),
   z.object({ ...who, action: z.literal('save'), entry: savedEntry }),
   signIn,
+  memberLink,
 ]);
 
 const readItem = z.union([
@@ -63,6 +67,7 @@ const answer = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('saved'), name: z.string() }),
   z.object({ kind: z.literal('signed-in'), code: z.string().min(1).max(MAX_CODE) }),
+  z.object({ kind: z.literal('link-made') }),
 ]);
 
 type Who = { readonly program: string; readonly reason: string; readonly askedAt: number };
@@ -83,6 +88,7 @@ export type Ask = Who &
         /* The first time only: the provider will know the computer by it. */
         readonly machine?: string;
       }
+    | { readonly action: 'member-link'; readonly request: string }
   );
 
 export type ReadItem =
@@ -98,7 +104,9 @@ export type Answer =
   | { readonly kind: 'read'; readonly items: readonly ReadItem[] }
   | { readonly kind: 'list'; readonly items: readonly ListedEntry[] }
   | { readonly kind: 'saved'; readonly name: string }
-  | { readonly kind: 'signed-in'; readonly code: string };
+  | { readonly kind: 'signed-in'; readonly code: string }
+  /* The link itself stays on the provider's page (AP-7.3). */
+  | { readonly kind: 'link-made' };
 
 const encode = (message: unknown): Bytes => new TextEncoder().encode(JSON.stringify(message));
 

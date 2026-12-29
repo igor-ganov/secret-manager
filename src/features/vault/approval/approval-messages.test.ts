@@ -19,6 +19,7 @@ const asks: readonly Ask[] = [
   { ...who, action: 'save', entry },
   signIn,
   { ...signIn, resources: [], permissions: ['members.clients'], hours: 168, machine: CHALLENGE },
+  { ...who, action: 'member-link', request: REQUEST },
 ];
 const answers: readonly Answer[] = [
   { kind: 'refused' },
@@ -26,6 +27,7 @@ const answers: readonly Answer[] = [
   { kind: 'list', items: [{ name: 'router', group: 'home', description: 'admin page', kind: 'password' }] },
   { kind: 'saved', name: 'router' },
   { kind: 'signed-in', code: 'one-time' },
+  { kind: 'link-made' },
 ];
 
 describe('approval messages (design §2)', () => {
@@ -94,6 +96,11 @@ describe('approval messages (design §2)', () => {
   test('a field of a later version changes nothing in a sign-in (design §2)', () => {
     expect(decodeAsk(bytes({ ...signIn, later: 2 }))).toEqual(decodeAsk(bytes(signIn)));
     expect(decodeAsk(bytes(signIn))).toBeDefined();
+  });
+
+  test('a link for a member carries the id of the request and no words about the member (AP-7.1)', () => {
+    expect(decodeAsk(bytes({ ...who, action: 'member-link', request: 'short' }))).toBeUndefined();
+    expect(decodeAsk(bytes({ ...who, action: 'member-link', request: REQUEST, member: 'Anna' }))).toEqual({ ...who, action: 'member-link', request: REQUEST });
   });
 
   test('refuses an answer to a sign-in without a code', () => {

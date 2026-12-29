@@ -186,6 +186,7 @@ The phone gets a notification. Open it, compare the six digits with those on the
 | `secret vault ask --list --why <text>` | names, groups and descriptions, never values |
 | `secret vault save <name> --why <text> [--file <file> \| --stdin] [--about <text>] [--group <group>] …` | asks to save a new entry, or a new value of an old one |
 | `secret vault sign-in <service>… --challenge <S256> --why <text> (--out <file> \| --stdout)` | asks for a sign-in for a program; the program gets a one-time code |
+| `secret vault member-link --request <id> --why <text>` | asks the owner to make a link for a member's new device; the link is shown to him only |
 | `secret vault answer <request> [--out <path> \| --stdout]` | collects an answer later; without a request it lists those that wait |
 | `secret vault withdraw <request>` | takes a request back |
 | `secret vault get <name> --why <text> [--out <file> \| --stdout]` | one value |
@@ -195,7 +196,9 @@ The phone gets a notification. Open it, compare the six digits with those on the
 
 - `sign-in` names 1 to 20 services by their https addresses. The program makes a PKCE verifier, keeps it, and gives only its
   S256 challenge; the code is useless without the verifier and has to be redeemed at the identity provider within minutes.
-- `--why` takes up to 500 characters, `--as` 100; one request names at most 50 entries.
+- `member-link` takes the id of a request the program has left at the identity provider. The phone asks the provider whose
+  account it is; exit code 0 says that the owner has made the link, which this computer never sees.
+- `--why` takes up to 500 characters, `--as` 100, one line each without hidden marks; one request names at most 50 entries.
 - One computer can have 20 requests at a time; one that is closed counts for 10 minutes more.
 - `--as <program>` says who asks, for example the name of an assistant. It is shown on the phone as it is given.
 - `--no-wait` prints the id of the request and ends at once with exit code 4; `answer <request>` collects the answer.

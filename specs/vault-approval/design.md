@@ -35,11 +35,13 @@ ask    = { program, reason, askedAt, action: "read",  names: [string, …] }
        | { program, reason, askedAt, action: "save",  entry: <entry fields as in vault-entry.ts> }
        | { program, reason, askedAt, action: "sign-in", codeChallenge, resources: [string, …], permissions: [string, …],
            hours, request: string, machine?: string }
+       | { program, reason, askedAt, action: "member-link", request: string }
 answer = { kind: "refused" }
        | { kind: "read",  items: [{ asked, entry } | { asked, refused: true }, …] }
        | { kind: "list",  items: [{ name, group, description, kind }, …] }
        | { kind: "saved", name }
        | { kind: "signed-in", code }
+       | { kind: "link-made" }
 ```
 
 - `askedAt` is in milliseconds since 1970. An unknown field is ignored; only in the `entry` of a `save` ask it makes the

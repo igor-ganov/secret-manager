@@ -118,5 +118,8 @@ export const handOverAnswer = async (context: VaultCommandContext, ask: SentAsk,
   if (answer.kind === 'signed-in' && ask.action === 'sign-in' && to !== undefined && to.kind !== 'folder') {
     return oneCode(context, to, answer.code);
   }
+  if (answer.kind === 'link-made' && ask.action === 'member-link') {
+    return done(succeeded);
+  }
   return done(ODD);
 };

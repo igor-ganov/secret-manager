@@ -8,6 +8,7 @@ import com.undeadliner.secret.approval.ApprovingPhone
 import com.undeadliner.secret.approval.Computer
 import com.undeadliner.secret.approval.Confirming
 import com.undeadliner.secret.approval.InboxReader
+import com.undeadliner.secret.approval.LinkWish
 import com.undeadliner.secret.approval.MeetingLook
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.confirmationOf
@@ -55,6 +56,9 @@ typealias AskOwner = suspend (what: Confirming, about: String) -> Boolean
 /** Opens the sign-in page and comes back with its answer. */
 typealias LetIn = suspend (action: Action.SignIn, computer: String) -> AgentCode
 
+/** Opens a page of the provider and comes back when the owner does; `false` when there is no browser. */
+typealias ShowPage = suspend (url: String) -> Boolean
+
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
 /** The requests of one unlocked vault; it ends with the lock. */
@@ -64,6 +68,7 @@ class RequestDesk(
     private val scope: CoroutineScope,
     private val askOwner: AskOwner,
     private val letIn: LetIn,
+    private val showPage: ShowPage,
     private val saveEntries: SaveEntries,
 ) {
     private val vaultId = session.device.vaultId
@@ -80,6 +85,10 @@ class RequestDesk(
         override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { askOwner(what, about) }
 
         override suspend fun codeFor(action: Action.SignIn, computer: String): AgentCode = letIn(action, computer)
+
+        override suspend fun openLinkPage(request: String): Boolean = showPage(graph.links.pageOf(request))
+
+        override suspend fun linkWish(request: String): LinkWish? = graph.links.look(request)
 
         /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {
@@ -138,6 +147,9 @@ class RequestDesk(
     /** The way to the code that both screens show, for one opening of the page. */
     fun meeting(computer: Waiting.NewComputer): Flow<MeetingLook> =
         meetingLooks(graph.approvals, vaultId, { approver.refuse(computer) }) { graph.meetings.open(computer.client) }.flowOn(Dispatchers.Default)
+
+    /** Whose link a computer asks for: only the provider can say. */
+    suspend fun linkWish(request: String): Attempt<LinkWish?> = attempt { graph.links.look(request) }
 
     /** `null` when it is done. The question to the owner belongs to the caller and goes away with it. */
     suspend fun act(work: suspend Approver.() -> AnswerOutcome): Notice? =

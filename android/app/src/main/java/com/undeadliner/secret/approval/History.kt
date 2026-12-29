@@ -11,9 +11,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 @Serializable
-enum class Deed { Read, ListNames, Save, Connect, Unreadable, SignIn }
+enum class Deed { Read, ListNames, Save, Connect, Unreadable, SignIn, MemberLink }
 
-/** One answered request, without any value (AP-3.6). [given] and [refused] are names of entries, or the services of a sign-in. */
+/** One answered request, without any value (AP-3.6). [given] and [refused] are names of entries, the services of a sign-in, or a link's member and application. */
 @Serializable
 data class Answered(
     val id: String,

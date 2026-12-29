@@ -116,9 +116,14 @@ class FrontActivity(private val context: Context) {
         }
 
     /** `false` when the phone has no browser. */
-    suspend fun openBrowser(url: String): Boolean = try {
+    suspend fun openBrowser(url: String): Boolean = open(url) { SignInWait.start(context) }
+
+    /** The same for a page that sends no answer back: nothing here waits for it. */
+    suspend fun openPage(url: String): Boolean = open(url) { }
+
+    private suspend fun open(url: String, onOpen: () -> Unit): Boolean = try {
         val activity = front.filterNotNull().first()
-        SignInWait.start(context)
+        onOpen()
         CustomTabsIntent.Builder()
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .setBookmarksButtonEnabled(false)
