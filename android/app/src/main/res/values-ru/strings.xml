@@ -278,7 +278,7 @@
     <string name="block_screenshots">Запретить снимки экрана</string>
     <string name="block_screenshots_text">В списке недавних приложений хранилище скрыто в любом случае.</string>
     <string name="requests_looking">Загрузка запросов</string>
-    <string name="push_request">Компьютер просит пароль</string>
+    <string name="push_request">Компьютер ждёт вашего ответа</string>
     <string name="push_computer">Новый компьютер хочет подключиться</string>
     <string name="computer_waits">Сверьте код и подключите.</string>
     <string name="code_coming">Ждём код от компьютера</string>
@@ -290,4 +290,18 @@
     <string name="code_silent">Компьютер трижды не ответил, поэтому телефон отклонил запрос. Начните на компьютере заново.</string>
     <string name="notice_covered">Поверх приложения открыто другое окно. Закройте его и нажмите ещё раз.</string>
     <string name="code_same">На компьютере тот же код?</string>
+    <plurals name="asks_sign_in">
+        <item quantity="one">%1$s просит вход в %2$d\u00a0сервис</item>
+        <item quantity="few">%1$s просит вход в %2$d\u00a0сервиса</item>
+        <item quantity="many">%1$s просит вход в %2$d\u00a0сервисов</item>
+        <item quantity="other">%1$s просит вход в %2$d\u00a0сервиса</item>
+    </plurals>
+    <string name="go_to_sign_in">Перейти к входу</string>
+    <string name="sign_in_next">Дальше откроется страница входа</string>
+    <string name="sign_in_next_text">На ней тот же список и срок. Подтвердите отпечатком там.</string>
+    <string name="sign_in_own">Компьютер получит собственный вход</string>
+    <string name="sign_in_own_text">Не ваш ключ, не ваш сеанс и ни одного вашего пароля.</string>
+    <string name="channel_sign_in">Вход в браузере</string>
+    <string name="sign_in_waits">Жду входа в браузере</string>
+    <string name="answered_signed_in">Вход в: %1$s</string>
 </resources>

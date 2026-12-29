@@ -239,9 +239,13 @@ program   redeems code + v at the provider for a sign-in of its own that ends by
   and repeated fields are checked by the same code.
 - No nonce is checked: the phone gets no token, so there is nothing to compare it with. It is sent because the provider asks for one.
 - While the browser's page of a sign-in is open the application is not on the screen. The lock of the vault goes on counting,
-  and a vault that locked meanwhile asks for the finger once more before the answer is sealed; the code waits in memory.
+  but the key is wiped only when the answer is sealed or the page is given up, at most 5 minutes later. Whoever opens the
+  application meanwhile finds it locked if it was due, and then nothing is sent.
+- Android freezes a hidden application after about a minute, and the answer of the browser would find nobody. So a foreground
+  service of the type `shortService` runs while the page is open, for this sign-in and for the phone's own. The system ends it
+  after 3 minutes; an answer that arrives later is read when the owner comes back to the application.
 - The console does not know the provider's answer to be right. The program finds out when it redeems the code.
-- History keeps the computer, the program, the time and the number of services.
+- History keeps the computer, the program, the time and the services.
 
 Rejected: the phone uses its own refresh token to get a code for the program (whoever holds an unlocked phone, or that token,
 could let programs in without the passkey); the code of the device authorization grant (the owner would compare one more code,

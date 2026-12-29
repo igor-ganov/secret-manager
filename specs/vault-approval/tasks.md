@@ -12,7 +12,7 @@ Every task starts with a failing test.
   notification in 30 seconds — replaced by 5b for the connecting; the tests above
 - [x] 5b. The code on both screens in place of the link — AP-1.1, AP-1.2 — `vault/crypto/connect-code.test.ts` and the tests above
 - [ ] 6. The phone application — AP-1.2, AP-1.4, AP-3 — its own branch
-- [ ] 8. `sign-in`: message, console, scripted phone, vectors — AP-6.1, AP-6.4, AP-6.6 — `approval-messages.test.ts`,
+- [x] 8. `sign-in`: message, console, scripted phone, vectors — AP-6.1, AP-6.4, AP-6.6 — `approval-messages.test.ts`,
   `vault-approval.integration.test.ts`, `scripts/android/check-seals.ts`
-- [ ] 9. `sign-in` on the phone — AP-6.2 to AP-6.5, AP-6.7 — `ApproverTest`, `ApprovalVectorsTest`, `AgentSignInTest`, screenshots
+- [x] 9. `sign-in` on the phone — AP-6.2 to AP-6.5, AP-6.7 — `ApproverTest`, `ApprovalVectorsTest`, `AgentSignInTest`, screenshots
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5

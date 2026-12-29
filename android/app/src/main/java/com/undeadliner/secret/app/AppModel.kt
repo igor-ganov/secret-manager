@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.undeadliner.secret.approval.Action
 import com.undeadliner.secret.approval.AnswerOutcome
 import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.Confirming
@@ -16,6 +17,7 @@ import com.undeadliner.secret.pairing.RequestingPhone
 import com.undeadliner.secret.pairing.WayIn
 import com.undeadliner.secret.pairing.connectPhone
 import com.undeadliner.secret.pairing.requestAccess
+import com.undeadliner.secret.signin.AgentCode
 import com.undeadliner.secret.signin.SignInOutcome
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.OpenedVault
@@ -44,6 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val POLL_MS = 2_000L
 private const val ASKS_POLL_MS = 5_000L
+private const val CLOSED_MS = 1_000L
 
 /** The owner came for the requests: by the notification, or back to where the vault has locked. */
 enum class Call { None, Looking, Ready }
@@ -64,6 +67,9 @@ class AppModel(private val graph: Graph) : ViewModel() {
     private val called = MutableStateFlow(Call.None)
     private val pass = UnlockPass(SystemClock::elapsedRealtime)
     private var isAtRequests = false
+
+    /** The sign-in page of a program is open above the application; its answer still has to be sealed. */
+    private val isLettingIn = MutableStateFlow(false)
 
     val state: StateFlow<AppState> = current.asStateFlow()
 
@@ -189,10 +195,14 @@ class AppModel(private val graph: Graph) : ViewModel() {
 
     private suspend fun signIn() {
         current.update { if (it is AppState.Connect) AppState.Connect(ConnectStep.SigningIn) else it }
-        val outcome = graph.session.signIn { url ->
-            if (!withContext(Dispatchers.Main) { graph.front.openBrowser(url) }) {
-                throw SignInFailed(Notice.NoBrowser)
+        val outcome = try {
+            graph.session.signIn { url ->
+                if (!withContext(Dispatchers.Main) { graph.front.openBrowser(url) }) {
+                    throw SignInFailed(Notice.NoBrowser)
+                }
             }
+        } finally {
+            graph.front.browserDone()
         }
         graph.front.returnToFront()
         when (outcome) {
@@ -256,6 +266,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
         locking?.cancel()
         locking = viewModelScope.launch {
             delay(clock.leftMs(limitMs()) ?: 0)
+            isLettingIn.first { !it }
             lock()
         }
     }
@@ -337,7 +348,7 @@ class AppModel(private val graph: Graph) : ViewModel() {
     /** Looks for requests while the vault is open and on the screen; a notification makes it look at once. */
     private fun attend() {
         val session = opened ?: return
-        val desk = RequestDesk(graph, session, viewModelScope, ::confirm) { update(session, it) }
+        val desk = RequestDesk(graph, session, viewModelScope, ::confirm, ::letIn) { update(session, it) }
         requests.value = desk
         attending?.cancel()
         attending = viewModelScope.launch {
@@ -359,6 +370,31 @@ class AppModel(private val graph: Graph) : ViewModel() {
     private suspend fun confirm(what: Confirming, about: String): Boolean =
         pass.spend(what) || graph.front.askOwner(what, about)
 
+    /** The page is above the application, which is then hidden; when it is shown again without an answer, the owner has closed the page. */
+    private suspend fun letIn(action: Action.SignIn): AgentCode {
+        isLettingIn.value = true
+        return graph.agentSignIn.codeFor(
+            action.codeChallenge,
+            action.services,
+            openBrowser = { url -> withContext(Dispatchers.Main) { graph.front.openBrowser(url) } },
+            isClosed = {
+                isVisible.first { !it }
+                isVisible.first { it }
+                /* An answer that came while the system kept the application frozen is read first. */
+                delay(CLOSED_MS)
+            },
+        )
+    }
+
+    /** After the answer is sent, not before: a vault that is due to lock locks as soon as this is over. */
+    private fun backFromLettingIn() {
+        if (isLettingIn.value) {
+            isLettingIn.value = false
+            graph.front.browserDone()
+            graph.front.returnToFront()
+        }
+    }
+
     /**
      * `null` when it is done. The question goes away with the screen that asks; what was confirmed goes on without it.
      * [isSeen]: the whole request was on the screen, and nothing over it. Only then may the unlock stand for the finger.
@@ -367,7 +403,12 @@ class AppModel(private val graph: Graph) : ViewModel() {
         if (graph.front.cover == Cover.Pressed) return Notice.Covered
         if (!isSeen || graph.front.cover != Cover.None) pass.drop()
         val desk = requests.value ?: return Notice.NotYet
-        return desk.act(work).also { notice ->
+        val answered = try {
+            desk.act(work)
+        } finally {
+            backFromLettingIn()
+        }
+        return answered.also { notice ->
             pass.drop()
             viewModelScope.launch {
                 if (notice == Notice.Changed || notice == Notice.Gone) sync()

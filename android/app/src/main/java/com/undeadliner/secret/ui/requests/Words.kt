@@ -29,6 +29,7 @@ import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.agoOf
 import com.undeadliner.secret.approval.areAllPasswords
 import com.undeadliner.secret.approval.exactMatch
+import com.undeadliner.secret.approval.hostOf
 import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.vault.OpenedEntry
 import java.text.DateFormat
@@ -73,6 +74,7 @@ fun headlineOf(waiting: Waiting, entries: List<OpenedEntry>): String {
             Action.ListNames -> stringResource(R.string.asks_names, who)
             is Action.Save -> stringResource(if (exactMatch(action.entry.name, entries) == null) R.string.asks_save else R.string.asks_change, who, shown(action.entry.name))
             is Action.SaveUnfit -> stringResource(R.string.asks_save, who, shown(action.name))
+            is Action.SignIn -> pluralStringResource(R.plurals.asks_sign_in, action.services.size, who, action.services.size)
         }
     }
 }
@@ -87,6 +89,7 @@ fun badgeOf(waiting: Waiting, entries: List<OpenedEntry>): Int = when (waiting) 
         Action.ListNames -> R.drawable.ic_visible
         is Action.Save -> if (exactMatch(action.entry.name, entries) == null) R.drawable.ic_add else R.drawable.ic_edit
         is Action.SaveUnfit -> R.drawable.ic_warning
+        is Action.SignIn -> R.drawable.ic_sign_in
     }
 }
 
@@ -103,6 +106,7 @@ fun outcomeOf(answered: Answered): String {
             Deed.Connect -> listOf(stringResource(R.string.answered_connected))
             Deed.ListNames -> listOf(stringResource(R.string.answered_list))
             Deed.Save -> listOf(stringResource(R.string.answered_saved, given))
+            Deed.SignIn -> listOf(stringResource(R.string.answered_signed_in, answered.given.joinToString(transform = ::hostOf)))
             Deed.Read, Deed.Unreadable -> listOfNotNull(given.ifEmpty { null }?.let { stringResource(R.string.answered_given, it) })
         }
     }

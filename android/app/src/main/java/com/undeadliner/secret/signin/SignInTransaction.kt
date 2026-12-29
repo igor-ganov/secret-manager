@@ -20,9 +20,12 @@ class SignInTransaction(port: Int) {
     private fun randomToken(): String = toBase64url(randomBytes(RANDOM_BYTES))
 }
 
-fun authorizationUrl(provider: Provider, config: SsoConfig, transaction: SignInTransaction): String {
-    val query = formOf(
-        mapOf(
+fun withQuery(endpoint: String, fields: List<Pair<String, String>>): String = endpoint + (if ('?' in endpoint) "&" else "?") + formOf(fields)
+
+fun authorizationUrl(provider: Provider, config: SsoConfig, transaction: SignInTransaction): String =
+    withQuery(
+        provider.authorizationEndpoint,
+        listOf(
             "client_id" to config.clientId,
             "redirect_uri" to config.redirectUri,
             "response_type" to "code",
@@ -34,8 +37,6 @@ fun authorizationUrl(provider: Provider, config: SsoConfig, transaction: SignInT
             "nonce" to transaction.nonce,
         ),
     )
-    return provider.authorizationEndpoint + (if ('?' in provider.authorizationEndpoint) "&" else "?") + query
-}
 
 /** The code, when the answer belongs to this sign-in and to this issuer; `null` otherwise. */
 fun codeOf(answer: List<Pair<String, String>>, provider: Provider, transaction: SignInTransaction): String? {

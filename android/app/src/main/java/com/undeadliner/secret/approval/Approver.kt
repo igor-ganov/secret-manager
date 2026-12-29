@@ -9,6 +9,7 @@ import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.wrapMetLink
+import com.undeadliner.secret.signin.AgentCode
 import com.undeadliner.secret.vault.NotTheOwner
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
@@ -28,6 +29,9 @@ interface ApprovingPhone {
      * who gets what. It is asked in the coroutine of the screen, so leaving the screen takes the question away.
      */
     suspend fun confirm(what: Confirming, about: String): Boolean
+
+    /** The owner lets a program in at the identity provider; the passkey there is the finger (AP-6.3). */
+    suspend fun codeFor(action: Action.SignIn): AgentCode
 
     /** What was confirmed, one after another. It goes on when the screen is gone. */
     suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome
@@ -56,6 +60,9 @@ sealed interface AnswerOutcome {
     /** The computer's key is not a key. */
     data object BadKey : AnswerOutcome
     data class NotSaved(val why: UpdateOutcome) : AnswerOutcome
+
+    /** There is no code, so nothing was sent. */
+    data class NotSignedIn(val why: AgentCode) : AnswerOutcome
 }
 
 /** Gives, refuses and connects. Nothing leaves the phone before the owner has confirmed it; refusing needs no finger. */
@@ -96,6 +103,12 @@ class Approver(
                 else -> AnswerOutcome.NotSaved(outcome)
             }
         }
+
+    /** The code goes to the computer that asked and nowhere else, not into the history either (AP-6.4). */
+    suspend fun signIn(question: Waiting.Question, action: Action.SignIn): AnswerOutcome = when (val got = phone.codeFor(action)) {
+        is AgentCode.Given -> phone.alone { send(question, Answer.SignedIn(got.code), recordOf(question).copy(given = action.services, isGranted = true)) }
+        else -> AnswerOutcome.NotSignedIn(got)
+    }
 
     suspend fun refuse(waiting: Waiting): AnswerOutcome = when (waiting) {
         is Waiting.NewComputer -> turnAway(waiting.id, waiting.label)
@@ -188,6 +201,7 @@ private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Read -> Deed.Read
     Action.ListNames -> Deed.ListNames
     is Action.Save, is Action.SaveUnfit -> Deed.Save
+    is Action.SignIn -> Deed.SignIn
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
@@ -195,4 +209,5 @@ private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     Action.ListNames -> emptyList()
     is Action.Save -> listOf(action.entry.name)
     is Action.SaveUnfit -> listOf(action.name)
+    is Action.SignIn -> action.services
 }

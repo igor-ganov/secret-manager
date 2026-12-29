@@ -15,6 +15,8 @@ type Asked = { readonly requestId: string; readonly computer: Computer; readonly
 const LOOK_MS = 3000;
 const HOUR = 60 * 60 * 1000;
 const NAMES = 'Home router,Example mail,Demo databse';
+export const DEV_SERVICES: readonly string[] = ['https://notes.example', 'https://photos.example/api', 'https://calendar.example'];
+const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
 /* Made-up values, so they may be shown; a file is shown by its size. */
 const shownOf = (answer: Answer): unknown =>
@@ -78,6 +80,9 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
     if (action === 'save' && sample !== undefined) {
       const value = new TextEncoder().encode(query.get('value') ?? 'new-made-up-value');
       return { ...who, action, entry: { ...sample, name: query.get('name') ?? 'New demo entry', value } };
+    }
+    if (action === 'sign-in') {
+      return { ...who, action, codeChallenge: CHALLENGE, resources: query.get('services')?.split(',') ?? DEV_SERVICES };
     }
     return action === 'list' ? { ...who, action } : { ...who, action: 'read', names: (query.get('names') ?? NAMES).split(',') };
   };
