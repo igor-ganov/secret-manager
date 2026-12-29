@@ -94,3 +94,11 @@ no vault key at all, and all the owner ever does is look at the phone and confir
   and the request SHALL stay open.
 - **AP-6.6** THE console SHALL hand the code over by the rule of AP-2.5.
 - **AP-6.7** AN application that does not know the action SHALL offer only to refuse it.
+- **AP-6.8** WHERE the request asks for a permission besides services THE phone SHALL show it as a line of its own, in words for
+  the owner and marked as more than access to a service. A permission this version does not know SHALL make the request
+  only refusable.
+- **AP-6.9** THE request SHALL carry the lifetime it asks for, 1 to 168 whole hours. THE phone SHALL show it, let the owner choose
+  another one before "allow", and show both when they differ. The provider ends the access.
+- **AP-6.11** THE owner SHALL be able to leave out single services and permissions; at least one stays.
+- **AP-6.10** WHEN the computer asks the provider for the first time THE phone SHALL say that the computer may send such requests from
+  then on, and SHALL give the provider the name under which the owner connected the computer, not one from the request.

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** What a program on a computer wants, in its own words. */
@@ -24,8 +25,21 @@ sealed interface Action {
      */
     data class SaveUnfit(val name: String, val fields: List<String>) : Action
 
-    /** A sign-in of its own for the program that made [codeChallenge], to [services] and nothing else (AP-6). */
-    data class SignIn(val codeChallenge: String, val services: List<String>) : Action
+    /**
+     * A sign-in of its own for the program that made [codeChallenge], to [services] and [permissions] and nothing else, for [hours] (AP-6).
+     * [request] is its id at the provider; [machine] is there the first time, when the provider does not know the computer yet.
+     */
+    data class SignIn(
+        val codeChallenge: String,
+        val services: List<String>,
+        val permissions: List<String>,
+        val hours: Int,
+        val request: String,
+        val machine: String? = null,
+    ) : Action
+
+    /** A sign-in that can only be refused: this version has no words for [unknown] permissions (AP-6.8). */
+    data class SignInUnfit(val services: List<String>, val unknown: List<String>) : Action
 }
 
 private const val MAX_PROGRAM = 100
@@ -39,10 +53,24 @@ private fun namesOf(value: JsonElement?): List<String>? = (value as? JsonArray)?
     list.mapNotNull(::textOf).filter { it.length in 1..MAX_NAME }.takeIf { it.size in 1..MAX_NAMES && it.size == list.size }
 }
 
+private fun textsOf(value: JsonElement?): List<String>? = (value as? JsonArray)?.let { list -> list.mapNotNull(::textOf).takeIf { it.size == list.size } }
+
+private fun hoursOf(value: JsonElement?): Int? = (value as? JsonPrimitive)?.takeUnless(JsonPrimitive::isString)?.intOrNull?.takeIf { it in 1..MAX_HOURS }
+
 private fun signInOf(ask: JsonObject): Action? {
     val challenge = textOf(ask["codeChallenge"])?.takeIf(::isCodeChallenge) ?: return null
-    val written = ask["resources"] as? JsonArray ?: return null
-    return written.mapNotNull(::textOf).takeIf { it.size == written.size && areServices(it) }?.let { Action.SignIn(challenge, it) }
+    val services = textsOf(ask["resources"])?.takeIf(::areServices) ?: return null
+    val permissions = textsOf(ask["permissions"])?.takeIf(::arePermissions) ?: return null
+    val hours = hoursOf(ask["hours"]) ?: return null
+    val request = textOf(ask["request"])?.takeIf(::isRequestId) ?: return null
+    val machine = textOf(ask["machine"])?.takeIf(::isCodeChallenge)
+    val unknown = permissions.filterNot(::isKnownPermission)
+    return when {
+        "machine" in ask && machine == null -> null
+        services.isEmpty() && permissions.isEmpty() -> null
+        unknown.isNotEmpty() -> Action.SignInUnfit(services, unknown)
+        else -> Action.SignIn(challenge, services, permissions, hours, request, machine)
+    }
 }
 
 private fun saveOf(entry: VaultEntry): Action {

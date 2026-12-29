@@ -17,7 +17,10 @@ import com.undeadliner.secret.pairing.RequestingPhone
 import com.undeadliner.secret.pairing.WayIn
 import com.undeadliner.secret.pairing.connectPhone
 import com.undeadliner.secret.pairing.requestAccess
+import com.undeadliner.secret.approval.shown
 import com.undeadliner.secret.signin.AgentCode
+import com.undeadliner.secret.signin.AgentWish
+import com.undeadliner.secret.signin.NewComputer
 import com.undeadliner.secret.signin.SignInOutcome
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.OpenedVault
@@ -371,11 +374,10 @@ class AppModel(private val graph: Graph) : ViewModel() {
         pass.spend(what) || graph.front.askOwner(what, about)
 
     /** The page is above the application, which is then hidden; when it is shown again without an answer, the owner has closed the page. */
-    private suspend fun letIn(action: Action.SignIn): AgentCode {
+    private suspend fun letIn(action: Action.SignIn, computer: String): AgentCode {
         isLettingIn.value = true
         return graph.agentSignIn.codeFor(
-            action.codeChallenge,
-            action.services,
+            with(action) { AgentWish(codeChallenge, services, permissions, hours, request, machine?.let { NewComputer(it, shown(computer)) }) },
             openBrowser = { url -> withContext(Dispatchers.Main) { graph.front.openBrowser(url) } },
             isClosed = {
                 isVisible.first { !it }

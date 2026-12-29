@@ -283,7 +283,25 @@
         <item quantity="one">%1$s asks to sign in to %2$d\u00a0service</item>
         <item quantity="other">%1$s asks to sign in to %2$d\u00a0services</item>
     </plurals>
-    <string name="go_to_sign_in">Go to the sign-in</string>
+    <string name="asks_rights">%1$s asks for an owner’s right</string>
+    <string name="permission_members_clients">Change which applications members may use</string>
+    <string name="permission_more">A right of the owner, more than access to a service</string>
+    <string name="request_unknown_permission">The computer asks for a right this version has no words for: %1$s. It can only be refused. Update the application.</string>
+    <string name="lifetime">For how long</string>
+    <string name="lifetime_as_asked">The program asks for %1$s</string>
+    <string name="lifetime_asked">The program asked for %1$s, you chose another time</string>
+    <plurals name="hours">
+        <item quantity="one">%1$d\u00a0hour</item>
+        <item quantity="other">%1$d\u00a0hours</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%1$d\u00a0day</item>
+        <item quantity="other">%1$d\u00a0days</item>
+    </plurals>
+    <string name="sign_in_first">The first sign-in for this computer</string>
+    <string name="sign_in_first_text">From now on it can send such requests itself. Without your finger it gets nothing.</string>
+    <string name="answered_for">For %1$s</string>
+    <string name="go_to_sign_in">Sign in for %1$s</string>
     <string name="sign_in_next">The sign-in page comes next</string>
     <string name="sign_in_next_text">It shows the same list and for how long. Confirm there with your finger.</string>
     <string name="sign_in_own">The computer gets a sign-in of its own</string>

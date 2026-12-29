@@ -297,7 +297,29 @@
         <item quantity="many">%1$s просит вход в %2$d\u00a0сервисов</item>
         <item quantity="other">%1$s просит вход в %2$d\u00a0сервиса</item>
     </plurals>
-    <string name="go_to_sign_in">Перейти к входу</string>
+    <string name="asks_rights">%1$s просит права владельца</string>
+    <string name="permission_members_clients">Менять, в какие приложения могут входить участники</string>
+    <string name="permission_more">Права владельца, это больше, чем доступ к сервису</string>
+    <string name="request_unknown_permission">Компьютер просит право, для которого в этой версии нет слов: %1$s. Можно только отказать. Обновите приложение.</string>
+    <string name="lifetime">На какой срок</string>
+    <string name="lifetime_as_asked">Программа просит %1$s</string>
+    <string name="lifetime_asked">Программа просила %1$s, вы выбрали другой срок</string>
+    <plurals name="hours">
+        <item quantity="one">%1$d\u00a0час</item>
+        <item quantity="few">%1$d\u00a0часа</item>
+        <item quantity="many">%1$d\u00a0часов</item>
+        <item quantity="other">%1$d\u00a0часа</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%1$d\u00a0день</item>
+        <item quantity="few">%1$d\u00a0дня</item>
+        <item quantity="many">%1$d\u00a0дней</item>
+        <item quantity="other">%1$d\u00a0дня</item>
+    </plurals>
+    <string name="sign_in_first">Первый вход этого компьютера</string>
+    <string name="sign_in_first_text">Дальше он сможет сам присылать такие запросы. Без вашего отпечатка он ничего не получит.</string>
+    <string name="answered_for">На %1$s</string>
+    <string name="go_to_sign_in">Войти на %1$s</string>
     <string name="sign_in_next">Дальше откроется страница входа</string>
     <string name="sign_in_next_text">На ней тот же список и срок. Подтвердите отпечатком там.</string>
     <string name="sign_in_own">Компьютер получит собственный вход</string>

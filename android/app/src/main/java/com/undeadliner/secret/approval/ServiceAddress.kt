@@ -15,8 +15,27 @@ fun isServiceAddress(text: String): Boolean = text.length <= MAX_ADDRESS && ADDR
 /** The S256 challenge of RFC 7636. */
 fun isCodeChallenge(text: String): Boolean = CHALLENGE.matches(text)
 
-/** 1 to 20 different addresses; one that is not right spoils them all, or the owner would allow less than he was asked for. */
-fun areServices(texts: List<String>): Boolean = texts.size in 1..MAX_SERVICES && texts.toSet().size == texts.size && texts.all(::isServiceAddress)
+/** Rights at the provider this version has words for. The owner cannot allow what he cannot read. */
+const val MEMBERS_CLIENTS = "members.clients"
+private val KNOWN_PERMISSIONS = setOf(MEMBERS_CLIENTS)
+private const val MAX_PERMISSIONS = 10
+private const val MAX_PERMISSION = 50
+private val PERMISSION = Regex("[a-z]+(\\.[a-z]+)*")
+
+fun isKnownPermission(name: String): Boolean = name in KNOWN_PERMISSIONS
+
+fun arePermissions(names: List<String>): Boolean =
+    names.size <= MAX_PERMISSIONS && names.toSet().size == names.size && names.all { it.length <= MAX_PERMISSION && PERMISSION.matches(it) }
+
+const val MAX_HOURS = 168
+
+private val REQUEST_ID = Regex("[A-Za-z0-9_-]{22}")
+
+/** The id the program gave its request at the provider. */
+fun isRequestId(text: String): Boolean = REQUEST_ID.matches(text)
+
+/** At most 20 different addresses; one that is not right spoils them all, or the owner would allow less than he was asked for. */
+fun areServices(texts: List<String>): Boolean = texts.size <= MAX_SERVICES && texts.toSet().size == texts.size && texts.all(::isServiceAddress)
 
 /** As the owner reads it: every service is https, so that is left out. */
 fun hostOf(service: String): String = service.removePrefix("https://").substringBefore('/')

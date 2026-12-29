@@ -33,7 +33,7 @@ const MESSAGES: readonly { readonly ask: Ask; readonly answers: readonly Answer[
   },
   { ask: { ...who, action: 'save', entry: library }, answers: [{ kind: 'saved', name: library.name }] },
   {
-    ask: { ...who, action: 'sign-in', codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', resources: ['https://notes.example', 'https://photos.example/api'] },
+    ask: { ...who, action: 'sign-in', codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', resources: ['https://notes.example', 'https://photos.example/api'], permissions: ['members.clients'], hours: 72, request: 'AbCdEfGhIjKlMnOpQrSt_-', machine: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' },
     answers: [{ kind: 'signed-in', code: 'made-up_code.1' }],
   },
 ];

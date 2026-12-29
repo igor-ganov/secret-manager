@@ -10,11 +10,15 @@ const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const SERVICES = ['https://one.example/api', 'https://two.example'] as const;
 
+const REQUEST = 'AbCdEfGhIjKlMnOpQrSt_-';
+const signIn = { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES, permissions: [], hours: 24, request: REQUEST } as const;
+
 const asks: readonly Ask[] = [
   { ...who, action: 'read', names: ['router', 'ключ'] },
   { ...who, action: 'list' },
   { ...who, action: 'save', entry },
-  { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES },
+  signIn,
+  { ...signIn, resources: [], permissions: ['members.clients'], hours: 168, machine: CHALLENGE },
 ];
 const answers: readonly Answer[] = [
   { kind: 'refused' },
@@ -58,7 +62,18 @@ describe('approval messages (design §2)', () => {
   });
 
   test.each([
-    ['no service', { resources: [] }],
+    ['neither a service nor a permission', { resources: [] }],
+    ['no list of permissions', { permissions: undefined }],
+    ['the same permission twice', { permissions: ['members.clients', 'members.clients'] }],
+    ['a permission with other characters', { permissions: ['Members clients'] }],
+    ['more than 10 permissions', { permissions: [...'abcdefghijk'] }],
+    ['no lifetime', { hours: undefined }],
+    ['no hour', { hours: 0 }],
+    ['more than a week', { hours: 169 }],
+    ['half an hour', { hours: 0.5 }],
+    ['no id of the request', { request: undefined }],
+    ['an id of another length', { request: REQUEST.slice(1) }],
+    ['a computer that is not a hash', { machine: 'laptop' }],
     ['more than 20 services', { resources: Array.from({ length: 21 }, (_, at) => `https://s${at}.example`) }],
     ['the same service twice', { resources: ['https://one.example', 'https://one.example'] }],
     ['an address that is not https', { resources: ['http://one.example'] }],
@@ -73,13 +88,12 @@ describe('approval messages (design §2)', () => {
     ['a challenge of another length', { codeChallenge: CHALLENGE.slice(1) }],
     ['a challenge with other characters', { codeChallenge: `${CHALLENGE.slice(1)}=` }],
   ])('refuses a sign-in with %s (AP-6.2)', (_name, wrong) => {
-    expect(decodeAsk(bytes({ ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES, ...wrong }))).toBeUndefined();
+    expect(decodeAsk(bytes({ ...signIn, ...wrong }))).toBeUndefined();
   });
 
   test('a field of a later version changes nothing in a sign-in (design §2)', () => {
-    const known = { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES };
-    expect(decodeAsk(bytes({ ...known, hours: 2 }))).toEqual(decodeAsk(bytes(known)));
-    expect(decodeAsk(bytes(known))).toBeDefined();
+    expect(decodeAsk(bytes({ ...signIn, later: 2 }))).toEqual(decodeAsk(bytes(signIn)));
+    expect(decodeAsk(bytes(signIn))).toBeDefined();
   });
 
   test('refuses an answer to a sign-in without a code', () => {

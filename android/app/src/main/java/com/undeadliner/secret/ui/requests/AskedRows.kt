@@ -1,5 +1,6 @@
 package com.undeadliner.secret.ui.requests
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -20,10 +21,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -37,7 +40,6 @@ import com.undeadliner.secret.ui.Glyph
 import com.undeadliner.secret.ui.IconAction
 import com.undeadliner.secret.ui.RoundIcon
 import com.undeadliner.secret.ui.entries.iconOf
-import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.VaultEntry
 
 private const val CHECK_IN_MS = 200
@@ -46,8 +48,25 @@ private const val CHECK_OUT_MS = 90
 /** An entry that can be given, as the vault shows it. The whole row is the switch; [onChoose] is there when the owner has picked it himself. */
 @Composable
 fun GiveRow(asked: String, entry: VaultEntry, isGiven: Boolean, isEnabled: Boolean, shape: Shape, onGive: (Boolean) -> Unit, onChoose: (() -> Unit)?) {
+    val choose: (@Composable () -> Unit)? = onChoose?.let { { IconAction(R.drawable.ic_edit, stringResource(R.string.request_choose_other), isEnabled, it) } }
+    SwitchRow(iconOf(entry.kind), isGiven, isEnabled, shape, onGive, after = choose) { EntryWords(asked, entry, isGiven, it) }
+}
+
+/** One thing the owner gives or leaves out: the whole row is the switch. [isAlarming]: it is more than the others. */
+@Composable
+fun SwitchRow(
+    @DrawableRes icon: Int,
+    isGiven: Boolean,
+    isEnabled: Boolean,
+    shape: Shape,
+    onGive: (Boolean) -> Unit,
+    isAlarming: Boolean = false,
+    after: (@Composable () -> Unit)? = null,
+    words: @Composable (Modifier) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    val container by animateColorAsState(if (isGiven) colors.primaryContainer else colors.surfaceContainer, tween(CHECK_IN_MS), label = "row")
+    val given = if (isAlarming) colors.errorContainer else colors.primaryContainer
+    val container by animateColorAsState(if (isGiven) given else colors.surfaceContainer, tween(CHECK_IN_MS), label = "row")
     val haptic = LocalHapticFeedback.current
     val toggle = { isOn: Boolean ->
         haptic.performHapticFeedback(if (isOn) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
@@ -57,7 +76,7 @@ fun GiveRow(asked: String, entry: VaultEntry, isGiven: Boolean, isEnabled: Boole
         Modifier.fillMaxWidth(),
         shape = shape,
         color = container,
-        contentColor = if (isGiven) colors.onPrimaryContainer else colors.onSurface,
+        contentColor = contentColorFor(if (isGiven) given else colors.surfaceContainer),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -65,17 +84,17 @@ fun GiveRow(asked: String, entry: VaultEntry, isGiven: Boolean, isEnabled: Boole
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CheckIcon(entry.kind, isGiven)
-                EntryWords(asked, entry, isGiven, Modifier.weight(1f))
+                CheckIcon(icon, isGiven, if (isAlarming) colors.error else colors.primary)
+                words(Modifier.weight(1f))
             }
-            onChoose?.let { IconAction(R.drawable.ic_edit, stringResource(R.string.request_choose_other), isEnabled, it) }
+            after?.invoke()
         }
     }
 }
 
-/** The picture of the kind turns into a tick. */
+/** The picture turns into a tick. */
 @Composable
-private fun CheckIcon(kind: EntryKind, isGiven: Boolean) {
+private fun CheckIcon(@DrawableRes icon: Int, isGiven: Boolean, color: Color) {
     AnimatedContent(
         isGiven,
         transitionSpec = {
@@ -83,7 +102,7 @@ private fun CheckIcon(kind: EntryKind, isGiven: Boolean) {
         },
         label = "check",
     ) { isOn ->
-        if (isOn) RoundIcon(R.drawable.ic_check, container = MaterialTheme.colorScheme.primary) else RoundIcon(iconOf(kind))
+        if (isOn) RoundIcon(R.drawable.ic_check, container = color) else RoundIcon(icon)
     }
 }
 

@@ -60,7 +60,7 @@ export const VAULT_USAGE = `Usage:
   vault ask <name>... --why <text> [--as <program>] (--out <folder> | --stdout) [--no-wait]
   vault ask --list --why <text> [--as <program>] [--no-wait]
   vault save <name> --why <text> [--as <program>] [--file <file> | --stdin] [--about <text>] [--group <group>] [--login <login>] [--address <url>] [--expires <date>] [--kind ${ENTRY_KINDS.join('|')}] [--no-wait]
-  vault sign-in <service>... --challenge <S256> --why <text> [--as <program>] (--out <file> | --stdout) [--no-wait]
+  vault sign-in [<service>...] [--permission <name>,...] [--hours <1-168>] --challenge <S256> --request <id> [--machine <hash>] --why <text> [--as <program>] (--out <file> | --stdout) [--no-wait]
   vault answer [<request>] [--out <path> | --stdout] [--no-wait]
   vault withdraw <request>
   vault get <name> --why <text> [--out <file> | --stdout] [--no-wait]

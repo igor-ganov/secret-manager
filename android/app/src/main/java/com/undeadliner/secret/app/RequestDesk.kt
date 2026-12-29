@@ -53,7 +53,7 @@ data class Inbox(
 typealias AskOwner = suspend (what: Confirming, about: String) -> Boolean
 
 /** Opens the sign-in page and comes back with its answer. */
-typealias LetIn = suspend (Action.SignIn) -> AgentCode
+typealias LetIn = suspend (action: Action.SignIn, computer: String) -> AgentCode
 
 typealias SaveEntries = suspend ((List<OpenedEntry>) -> Plan) -> UpdateOutcome
 
@@ -79,7 +79,7 @@ class RequestDesk(
     private val phone = object : ApprovingPhone {
         override suspend fun confirm(what: Confirming, about: String): Boolean = withContext(Dispatchers.Main) { askOwner(what, about) }
 
-        override suspend fun codeFor(action: Action.SignIn): AgentCode = letIn(action)
+        override suspend fun codeFor(action: Action.SignIn, computer: String): AgentCode = letIn(action, computer)
 
         /** In the scope of the application: what was confirmed is not cut in the middle by leaving the screen. Nothing starts after the lock. */
         override suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome = scope.async(Dispatchers.Default) {

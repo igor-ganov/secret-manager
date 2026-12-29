@@ -1,5 +1,5 @@
 import { MAX_NAME, MAX_NAMES, MAX_PROGRAM, MAX_REASON, type Ask } from '../../features/vault/approval/approval-messages.ts';
-import { isCodeChallenge, isServiceAddress, MAX_SERVICES } from '../../features/vault/approval/service-address.ts';
+import { DEFAULT_HOURS, isCodeChallenge, isPermission, isRequestId, isServiceAddress, MAX_HOURS, MAX_PERMISSIONS, MAX_SERVICES } from '../../features/vault/approval/service-address.ts';
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
 import { askOwner, collectAnswer, NOT_CONNECTED } from './ask-owner.ts';
@@ -16,7 +16,10 @@ const TOO_LONG = failed(
   EXIT.usage,
 );
 const NO_PLACE = failed('Say where the values go: --out <path>, or --stdout for a single one. They are never shown unasked.', EXIT.usage);
-const NO_SERVICE = failed(`Name 1 to ${MAX_SERVICES} services by their https addresses, and give the S256 challenge of the program: --challenge <challenge>.`, EXIT.usage);
+const UNFIT_SIGN_IN = failed(
+  `Name up to ${MAX_SERVICES} services by their https addresses, or a --permission; give the S256 challenge of the program (--challenge), the id of its request at the provider (--request), and at most ${MAX_HOURS} --hours.`,
+  EXIT.usage,
+);
 const FILE_EXISTS = failed('That file exists already; nobody was asked.', EXIT.rejected);
 const NO_FOLDER = failed('That folder cannot be made; nobody was asked.', EXIT.rejected);
 const UNKNOWN = failed('This computer has no such request. Those it has: secret vault answer', EXIT.rejected);
@@ -99,18 +102,38 @@ export const requestSave = (context: VaultCommandContext, args: VaultArgs, read:
     return 'value' in entry ? askOwner(context, { ...who, action: 'save', entry }, { form: 'one', noWait: args.flags.has('no-wait') }) : entry;
   });
 
+type Wanted = Pick<Extract<Ask, { action: 'sign-in' }>, 'codeChallenge' | 'resources' | 'permissions' | 'hours' | 'request' | 'machine'>;
+
+/* `undefined` for what the phone would not take either (AP-6.2). */
+const wantedOf = ({ names, options }: VaultArgs): Wanted | undefined => {
+  const resources = [...new Set(names)];
+  const permissions = [...new Set(options.permission?.split(',') ?? [])];
+  const { challenge: codeChallenge = '', request = '', machine } = options;
+  const hours = /^\d{1,3}$/.test(options.hours ?? String(DEFAULT_HOURS)) ? Number(options.hours ?? DEFAULT_HOURS) : 0;
+  const isFit =
+    resources.length + permissions.length > 0 &&
+    resources.length <= MAX_SERVICES &&
+    resources.every(isServiceAddress) &&
+    permissions.length <= MAX_PERMISSIONS &&
+    permissions.every(isPermission) &&
+    hours >= 1 &&
+    hours <= MAX_HOURS &&
+    isRequestId(request) &&
+    [codeChallenge, machine ?? codeChallenge].every(isCodeChallenge);
+  return isFit ? { codeChallenge, resources, permissions, hours, request, ...(machine === undefined ? {} : { machine }) } : undefined;
+};
+
 /* The program keeps what the challenge was made of; the code is useless without it (AP-6.1). */
 export const requestSignIn = (context: VaultCommandContext, args: VaultArgs): Promise<Outcome> =>
   withWho(context, args, async (who) => {
-    const resources = [...new Set(args.names)];
-    const codeChallenge = args.options.challenge ?? '';
+    const wanted = wantedOf(args);
     const noWait = args.flags.has('no-wait');
     const destination = destinationOf(context, args, 'one');
-    if (resources.length === 0 || resources.length > MAX_SERVICES || !resources.every(isServiceAddress) || !isCodeChallenge(codeChallenge)) {
-      return NO_SERVICE;
+    if (wanted === undefined) {
+      return UNFIT_SIGN_IN;
     }
     const refusal = await refusalOfPlace(context, destination, noWait);
-    return refusal ?? askOwner(context, { ...who, action: 'sign-in', codeChallenge, resources }, { form: 'one', destination, noWait });
+    return refusal ?? askOwner(context, { ...who, action: 'sign-in', ...wanted }, { form: 'one', destination, noWait });
   });
 
 const showWaiting = async ({ approvals, keychain, site, print }: VaultCommandContext): Promise<Outcome> => {

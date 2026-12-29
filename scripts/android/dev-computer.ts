@@ -82,7 +82,16 @@ export const createDevComputer = ({ store, notify, vaultId }: Dependencies) => {
       return { ...who, action, entry: { ...sample, name: query.get('name') ?? 'New demo entry', value } };
     }
     if (action === 'sign-in') {
-      return { ...who, action, codeChallenge: CHALLENGE, resources: query.get('services')?.split(',') ?? DEV_SERVICES };
+      return {
+        ...who,
+        action,
+        codeChallenge: CHALLENGE,
+        resources: query.get('services')?.split(',').filter((one) => one !== '') ?? DEV_SERVICES,
+        permissions: query.get('permissions')?.split(',') ?? [],
+        hours: Number(query.get('hours') ?? 24),
+        request: randomBase64url(16),
+        ...(query.has('new') ? { machine: CHALLENGE } : {}),
+      };
     }
     return action === 'list' ? { ...who, action } : { ...who, action: 'read', names: (query.get('names') ?? NAMES).split(',') };
   };
