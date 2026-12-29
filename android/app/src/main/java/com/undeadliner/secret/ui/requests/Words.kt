@@ -77,6 +77,7 @@ fun headlineOf(waiting: Waiting, entries: List<OpenedEntry>): String {
             is Action.SignIn -> if (action.services.isEmpty()) stringResource(R.string.asks_rights, who) else pluralStringResource(R.plurals.asks_sign_in, action.services.size, who, action.services.size)
             is Action.SignInUnfit -> stringResource(R.string.asks_rights, who)
             is Action.MemberLink -> stringResource(R.string.asks_link, who)
+            Action.Unknown -> stringResource(R.string.asks_unknown, who)
         }
     }
 }
@@ -94,11 +95,12 @@ fun badgeOf(waiting: Waiting, entries: List<OpenedEntry>): Int = when (waiting) 
         is Action.SignIn -> R.drawable.ic_sign_in
         is Action.SignInUnfit -> R.drawable.ic_warning
         is Action.MemberLink -> R.drawable.ic_add
+        Action.Unknown -> R.drawable.ic_warning
     }
 }
 
 /** It can only be refused. */
-fun isUnfit(waiting: Waiting): Boolean = waiting is Waiting.Unreadable || (waiting as? Waiting.Question)?.ask?.action.let { it is Action.SaveUnfit || it is Action.SignInUnfit }
+fun isUnfit(waiting: Waiting): Boolean = waiting is Waiting.Unreadable || (waiting as? Waiting.Question)?.ask?.action.let { it is Action.SaveUnfit || it is Action.SignInUnfit || it == Action.Unknown }
 
 @Composable
 fun outcomeOf(answered: Answered): String {

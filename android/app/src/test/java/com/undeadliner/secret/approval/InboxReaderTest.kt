@@ -52,11 +52,22 @@ class InboxReaderTest {
             askJson("\"action\":\"read\",\"names\":[\"${"n".repeat(201)}\"]"),
             askJson(read, reason = "r".repeat(501)),
             askJson(read).replace("Assistant", "p".repeat(101)),
-            askJson("\"action\":\"remove\",\"names\":[\"Demo\"]"),
+            askJson("\"action\":7"),
+            askJson("\"names\":[\"Demo\"]"),
+            askJson("\"action\":\"remove\"", reason = ""),
             askJson("\"action\":\"save\",\"entry\":{\"name\":\"x\"}"),
             "[]",
             "{",
         ).forEach { assertNull(it, decodeAsk(it.encodeToByteArray())) }
+    }
+
+    /** 0.4.0 called the first request for a member's link damaged or old; what it needed was an update. */
+    @Test
+    fun `a kind of request this version does not know is told apart from a damaged one`() {
+        val later = "\"action\":\"remove\",\"names\":[\"Demo\"]"
+        val question = waiting(computer.asks(askJson(later))).single() as? Waiting.Question
+        assertEquals(Ask("Assistant", "deploy the demo", NOW, Action.Unknown), question?.ask)
+        assertTrue("an old one is old, whatever it asks", waiting(computer.asks(askJson(later, NOW - 25 * 60 * 60_000L))).single() is Waiting.Unreadable)
     }
 
     @Test

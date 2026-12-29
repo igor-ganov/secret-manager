@@ -241,6 +241,8 @@
 
     <string name="asks_connect">%1$s wants to connect</string>
     <string name="asks_unreadable">%1$s sent a request that does not open</string>
+    <string name="asks_unknown">%1$s sent a request of a new kind</string>
+    <string name="request_unknown_action">This version of the application does not know it. Update the application and open the request again. Here it can only be refused.</string>
     <string name="asks_names">%1$s asks for the names of your entries</string>
     <string name="asks_save">%1$s asks to save “%2$s”</string>
     <string name="asks_change">%1$s asks to change “%2$s”</string>

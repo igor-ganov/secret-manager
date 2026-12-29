@@ -93,7 +93,8 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-6.5** IF the owner closes the page, the provider refuses or nothing comes back within 5 minutes THEN nothing SHALL be sent,
   and the request SHALL stay open.
 - **AP-6.6** THE console SHALL hand the code over by the rule of AP-2.5.
-- **AP-6.7** AN application that does not know the action SHALL offer only to refuse it.
+- **AP-6.7** AN application that does not know the action SHALL say that it needs an update, SHALL NOT call the request damaged or
+  old, and SHALL offer only to refuse it. The request SHALL stay open, so that the updated application can answer it.
 - **AP-6.8** WHERE the request asks for a permission besides services THE phone SHALL show it as a line of its own, in words for
   the owner and marked as more than access to a service. A permission this version does not know SHALL make the request
   only refusable.

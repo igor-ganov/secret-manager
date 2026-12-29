@@ -61,6 +61,7 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: Answer
             is Action.Save -> SaveRequest(asking, waiting, action.entry)
             is Action.SignIn -> SignInRequest(asking, waiting, action)
             is Action.MemberLink -> LinkRequest(asking, waiting, action.request, onLook)
+            Action.Unknown -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unknown_action), it) }
             is Action.SignInUnfit -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unknown_permission, action.unknown.joinToString()), it) }
             is Action.SaveUnfit -> RequestPage(asking, null) {
                 UnfitText(if (action.fields.isEmpty()) stringResource(R.string.request_unfit) else stringResource(R.string.request_unknown, action.fields.joinToString { name -> shown(name) }), it)
