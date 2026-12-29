@@ -255,6 +255,7 @@
     <string name="just_now">только что</string>
     <string name="show_exact_time">Показать точное время</string>
     <string name="spoken_time">Время запроса: %1$s</string>
+    <string name="program_says">Называет себя «%1$s»</string>
     <string name="spoken_program">Программа, со слов компьютера: %1$s</string>
     <string name="computer_says">%1$s сообщает: %2$s</string>
     <string name="quoted">«%1$s»</string>

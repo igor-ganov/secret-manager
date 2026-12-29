@@ -247,6 +247,7 @@
     <string name="just_now">just now</string>
     <string name="show_exact_time">Show the exact time</string>
     <string name="spoken_time">Asked: %1$s</string>
+    <string name="program_says">Calls itself “%1$s”</string>
     <string name="spoken_program">Program, as the computer says: %1$s</string>
     <string name="computer_says">%1$s says: %2$s</string>
     <string name="quoted">“%1$s”</string>
