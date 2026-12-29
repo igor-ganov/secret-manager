@@ -47,6 +47,7 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-3.1** WHEN a request arrives THE phone SHALL show a notification within seconds, also while the application is
   closed. The notification SHALL carry no name, no reason and no computer: those are shown after the unlock.
 - **AP-3.2** THE application SHALL show a list of open requests; each with its computer, program, reason, time and entries.
+  Only the computer is proven: the page of a request SHALL show program and reason as what the computer says.
 - **AP-3.3** THE owner SHALL be able to grant all entries of a request, some of them, or none.
 - **AP-3.4** EVERY grant SHALL need a press and a fingerprint or the screen lock of its own. One exception: an unlock on the
   way to the requests (from the application's own notification, or when the vault has locked at the requests) SHALL count as

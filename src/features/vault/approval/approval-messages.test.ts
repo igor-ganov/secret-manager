@@ -76,6 +76,12 @@ describe('approval messages (design §2)', () => {
     expect(decodeAsk(bytes({ ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES, ...wrong }))).toBeUndefined();
   });
 
+  test('a field of a later version changes nothing in a sign-in (design §2)', () => {
+    const known = { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES };
+    expect(decodeAsk(bytes({ ...known, hours: 2 }))).toEqual(decodeAsk(bytes(known)));
+    expect(decodeAsk(bytes(known))).toBeDefined();
+  });
+
   test('refuses an answer to a sign-in without a code', () => {
     expect(decodeAnswer(bytes({ kind: 'signed-in', code: '' }))).toBeUndefined();
     expect(decodeAnswer(bytes({ kind: 'signed-in', code: 'c'.repeat(2_001) }))).toBeUndefined();

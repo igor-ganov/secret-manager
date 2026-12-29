@@ -124,14 +124,14 @@ fun WarningChip(text: String, modifier: Modifier = Modifier, color: Color = Mate
     }
 }
 
-/** "Assistant, 3 minutes ago". A press shows the exact time, TalkBack hears it at once and who says the name of the program. */
+/** "Calls itself “Assistant”, 3 minutes ago": only the computer is proven, the name of the program is its word (AP-3.2). A press shows the exact time, TalkBack hears it at once. */
 @Composable
 fun QuietLine(program: String?, at: Long) {
     var isExact by remember { mutableStateOf(false) }
     val exact = timeOf(at)
     val spoken = listOfNotNull(program?.let { stringResource(R.string.spoken_program, it) }, stringResource(R.string.spoken_time, exact)).joinToString(". ")
     Text(
-        listOfNotNull(program, if (isExact) exact else agoText(at)).joinToString(", "),
+        listOfNotNull(program?.let { stringResource(R.string.program_says, it) }, if (isExact) exact else agoText(at)).joinToString(", "),
         Modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClickLabel = stringResource(R.string.show_exact_time)) { isExact = !isExact }

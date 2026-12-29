@@ -18,6 +18,13 @@ class SignInAskTest {
         assertEquals(20, (decoded(List(20) { "https://s$it.example" }) as Action.SignIn).services.size)
     }
 
+    /** A later version may add a field, such as how long the access lasts, and this one goes on working (design §2). */
+    @Test
+    fun `a field this version does not know changes nothing`() {
+        val ask = askJson(""""action":"sign-in","codeChallenge":"$CHALLENGE","resources":["https://one.example"],"hours":2""")
+        assertEquals(Action.SignIn(CHALLENGE, listOf("https://one.example")), decodeAsk(ask.encodeToByteArray())?.action)
+    }
+
     @Test
     fun `an address that is not plainly one service cannot be allowed`() {
         val wrong = listOf(
