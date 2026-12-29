@@ -11,7 +11,7 @@
      POST /dev/connect    a computer asks to connect (?label=) and answers the phone;
                           ?forged= with a wrong commitment, ?silent= not at all
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
-                          sign-in (?services=https://a,https://b),
+                          sign-in (?services=https://a,https://b&permissions=&hours=&new=),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
      GET  /dev/asked      the computers with their codes, and the answers as they read them
      GET  /dev/releases   a newer version of the application

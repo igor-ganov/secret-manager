@@ -74,7 +74,8 @@ fun headlineOf(waiting: Waiting, entries: List<OpenedEntry>): String {
             Action.ListNames -> stringResource(R.string.asks_names, who)
             is Action.Save -> stringResource(if (exactMatch(action.entry.name, entries) == null) R.string.asks_save else R.string.asks_change, who, shown(action.entry.name))
             is Action.SaveUnfit -> stringResource(R.string.asks_save, who, shown(action.name))
-            is Action.SignIn -> pluralStringResource(R.plurals.asks_sign_in, action.services.size, who, action.services.size)
+            is Action.SignIn -> if (action.services.isEmpty()) stringResource(R.string.asks_rights, who) else pluralStringResource(R.plurals.asks_sign_in, action.services.size, who, action.services.size)
+            is Action.SignInUnfit -> stringResource(R.string.asks_rights, who)
         }
     }
 }
@@ -90,11 +91,12 @@ fun badgeOf(waiting: Waiting, entries: List<OpenedEntry>): Int = when (waiting) 
         is Action.Save -> if (exactMatch(action.entry.name, entries) == null) R.drawable.ic_add else R.drawable.ic_edit
         is Action.SaveUnfit -> R.drawable.ic_warning
         is Action.SignIn -> R.drawable.ic_sign_in
+        is Action.SignInUnfit -> R.drawable.ic_warning
     }
 }
 
 /** It can only be refused. */
-fun isUnfit(waiting: Waiting): Boolean = waiting is Waiting.Unreadable || (waiting as? Waiting.Question)?.ask?.action is Action.SaveUnfit
+fun isUnfit(waiting: Waiting): Boolean = waiting is Waiting.Unreadable || (waiting as? Waiting.Question)?.ask?.action.let { it is Action.SaveUnfit || it is Action.SignInUnfit }
 
 @Composable
 fun outcomeOf(answered: Answered): String {
@@ -106,11 +108,11 @@ fun outcomeOf(answered: Answered): String {
             Deed.Connect -> listOf(stringResource(R.string.answered_connected))
             Deed.ListNames -> listOf(stringResource(R.string.answered_list))
             Deed.Save -> listOf(stringResource(R.string.answered_saved, given))
-            Deed.SignIn -> listOf(stringResource(R.string.answered_signed_in, answered.given.joinToString(transform = ::hostOf)))
+            Deed.SignIn -> listOfNotNull(stringResource(R.string.answered_signed_in, (answered.permissions.map { permissionText(it) } + answered.given.map(::hostOf)).joinToString()), answered.hours.takeIf { it > 0 }?.let { stringResource(R.string.answered_for, hoursText(it)) })
             Deed.Read, Deed.Unreadable -> listOfNotNull(given.ifEmpty { null }?.let { stringResource(R.string.answered_given, it) })
         }
     }
-    val refused = answered.refused.joinToString { shown(it) }.ifEmpty { null }?.let { stringResource(R.string.answered_refused, it) }
+    val refused = (answered.refusedPermissions.map { permissionText(it) } + answered.refused.map { if (answered.deed == Deed.SignIn) hostOf(it) else shown(it) }).joinToString().ifEmpty { null }?.let { stringResource(R.string.answered_refused, it) }
     val unsure = stringResource(R.string.answered_unsure).takeIf { answered.isUnsure }
     return (parts + listOfNotNull(refused, unsure)).joinToString("\n")
 }

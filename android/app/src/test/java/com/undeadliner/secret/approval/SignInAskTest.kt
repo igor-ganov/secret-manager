@@ -2,27 +2,47 @@ package com.undeadliner.secret.approval
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+private const val REQUEST = "AbCdEfGhIjKlMnOpQrSt_-"
+private const val ONE = "https://one.example"
+
+private fun listed(texts: List<String>): String = texts.joinToString(",", "[", "]") { "\"$it\"" }
 
 /** The same cases as in approval-messages.test.ts: both sides take the same asks (AP-6.2). */
 class SignInAskTest {
-    private fun decoded(services: List<String>, challenge: String = CHALLENGE): Action? =
-        decodeAsk(askJson(""""action":"sign-in","codeChallenge":"$challenge","resources":[${services.joinToString(",") { "\"$it\"" }}]""").encodeToByteArray())?.action
+    private val fit = mapOf(
+        "action" to "\"sign-in\"", "codeChallenge" to "\"$CHALLENGE\"", "resources" to listed(listOf(ONE)), "permissions" to "[]", "hours" to "24", "request" to "\"$REQUEST\"",
+    )
+
+    /** [changes] is JSON; `null` leaves the field out. */
+    private fun decoded(vararg changes: Pair<String, String?>): Action? =
+        decodeAsk(askJson((fit + changes).filterValues { it != null }.entries.joinToString(",") { (name, value) -> "\"$name\":$value" }).encodeToByteArray())?.action
+
+    private fun withServices(services: List<String>): Action? = decoded("resources" to listed(services))
 
     @Test
-    fun `names the services and carries the challenge`() {
+    fun `names the services and carries the challenge, the lifetime and the id`() {
         val services = listOf("https://one.example/api", "https://two.example")
-        assertEquals(Action.SignIn(CHALLENGE, services), decoded(services))
-        assertEquals(20, (decoded(List(20) { "https://s$it.example" }) as Action.SignIn).services.size)
+        assertEquals(Action.SignIn(CHALLENGE, services, emptyList(), 24, REQUEST), withServices(services))
+        assertEquals(20, (withServices(List(20) { "https://s$it.example" }) as Action.SignIn).services.size)
+        assertEquals(Action.SignIn(CHALLENGE, listOf(ONE), emptyList(), 168, REQUEST, CHALLENGE), decoded("hours" to "168", "machine" to "\"$CHALLENGE\""))
     }
 
-    /** A later version may add a field, such as how long the access lasts, and this one goes on working (design §2). */
+    @Test
+    fun `a permission may come without a service, and an unknown one can only be refused`() {
+        assertEquals(Action.SignIn(CHALLENGE, emptyList(), listOf("members.clients"), 24, REQUEST), decoded("resources" to "[]", "permissions" to listed(listOf("members.clients"))))
+        val unfit = decoded("permissions" to listed(listOf("members.clients", "members.invite")))
+        assertEquals(Action.SignInUnfit(listOf(ONE), listOf("members.invite")), unfit)
+    }
+
+    /** A later version may add a field, and this one goes on working (design §2). */
     @Test
     fun `a field this version does not know changes nothing`() {
-        val ask = askJson(""""action":"sign-in","codeChallenge":"$CHALLENGE","resources":["https://one.example"],"hours":2""")
-        assertEquals(Action.SignIn(CHALLENGE, listOf("https://one.example")), decodeAsk(ask.encodeToByteArray())?.action)
+        assertEquals(decoded(), decoded("later" to "2"))
+        assertTrue(decoded() is Action.SignIn)
     }
 
     @Test
@@ -32,19 +52,30 @@ class SignInAskTest {
             "https://one.example/#x", "https://ONE.example/a", "https://one.example/a/../b", "https://one.example/", "https://\u043Ene.example", "https://one",
             "https://one.example/${"a".repeat(200)}", "https://one.example\\n", "",
         )
-        wrong.forEach { assertNull(it, decoded(listOf(it))) }
-        wrong.forEach { assertNull(it, decoded(listOf("https://two.example", it))) }
+        wrong.forEach { assertNull(it, withServices(listOf(it))) }
+        wrong.forEach { assertNull(it, withServices(listOf("https://two.example", it))) }
     }
 
     @Test
-    fun `none, too many or the same service twice cannot be allowed`() {
-        assertNull(decoded(emptyList()))
-        assertNull(decoded(List(21) { "https://s$it.example" }))
-        assertNull(decoded(listOf("https://one.example", "https://one.example")))
+    fun `none at all, too many or the same one twice cannot be allowed`() {
+        assertNull(withServices(emptyList()))
+        assertNull(withServices(List(21) { "https://s$it.example" }))
+        assertNull(withServices(listOf(ONE, ONE)))
+        listOf(listOf("members.clients", "members.clients"), listOf("Members clients"), ('a'..'k').map(Char::toString)).forEach { assertNull(it.toString(), decoded("permissions" to listed(it))) }
+        assertNull(decoded("permissions" to null))
     }
 
     @Test
-    fun `a challenge is 43 characters of base64url`() {
-        listOf("", CHALLENGE.drop(1), CHALLENGE.drop(1) + "=", CHALLENGE + "a").forEach { assertNull(it, decoded(listOf("https://one.example"), it)) }
+    fun `a lifetime is 1 to 168 whole hours`() {
+        listOf("0", "169", "0.5", "-1", "\"24\"", null).forEach { assertNull(it, decoded("hours" to it)) }
+    }
+
+    @Test
+    fun `the challenge, the id and the computer have one form`() {
+        listOf("", CHALLENGE.drop(1), CHALLENGE.drop(1) + "=", CHALLENGE + "a").forEach {
+            assertNull(it, decoded("codeChallenge" to "\"$it\""))
+            assertNull(it, decoded("machine" to "\"$it\""))
+        }
+        listOf("\"\"", "\"${REQUEST.drop(1)}\"", "\"${REQUEST}a\"", null).forEach { assertNull(it, decoded("request" to it)) }
     }
 }

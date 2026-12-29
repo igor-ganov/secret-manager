@@ -739,18 +739,29 @@ describe('signing in for a program (AP-6)', () => {
   const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
   const ONE = 'https://one.example/api';
   const TWO = 'https://two.example';
-  const asking = ['sign-in', ONE, TWO, '--challenge', CHALLENGE, ...WHY] as const;
+  const REQUEST = 'AbCdEfGhIjKlMnOpQrSt_-';
+  const GIVEN = ['--challenge', CHALLENGE, '--request', REQUEST, ...WHY] as const;
+  const asking = ['sign-in', ONE, TWO, ...GIVEN] as const;
 
   test('the owner sees the services and the program gets the code, in a file only its owner reads', async () => {
     const { folder, phone, connected, everythingStored } = await build();
     const mine = await connected();
     const seen: unknown[] = [];
     expect(await mine.run([...asking, '--out', 'code'], async () => seen.push(...(await phone.grant())))).toBe(0);
-    expect(seen).toMatchObject([{ action: 'sign-in', codeChallenge: CHALLENGE, resources: [ONE, TWO], program: 'assistant', reason: 'to test the release' }]);
+    expect(seen).toMatchObject([{ action: 'sign-in', codeChallenge: CHALLENGE, resources: [ONE, TWO], permissions: [], hours: 24, request: REQUEST, program: 'assistant', reason: 'to test the release' }]);
     expect(await Bun.file(join(folder, 'code')).text()).toBe(`code for ${CHALLENGE}`);
     expect(await modeOf(join(folder, 'code'))).toBe(0o600);
     expect([...mine.out, ...mine.err].join('\n')).not.toContain('code for');
     expect(everythingStored()).not.toContain('one.example');
+  });
+
+  test('a permission alone, a lifetime and the first request of a computer reach the owner (AP-6.8-6.10)', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    const seen: unknown[] = [];
+    const words = ['sign-in', ...GIVEN, '--permission', 'members.clients', '--hours', '72', '--machine', CHALLENGE, '--stdout'];
+    expect(await mine.run(words, async () => seen.push(...(await phone.grant())))).toBe(0);
+    expect(seen).toMatchObject([{ resources: [], permissions: ['members.clients'], hours: 72, machine: CHALLENGE }]);
   });
 
   test('refused: no file, and it is said', async () => {
@@ -782,11 +793,17 @@ describe('signing in for a program (AP-6)', () => {
   });
 
   test.each([
-    ['no service', ['sign-in', '--challenge', CHALLENGE, ...WHY, '--stdout']],
-    ['no challenge', ['sign-in', ONE, ...WHY, '--stdout']],
-    ['a wrong challenge', ['sign-in', ONE, '--challenge', 'short', ...WHY, '--stdout']],
-    ['no reason', ['sign-in', ONE, '--challenge', CHALLENGE, '--stdout']],
-    ['an address that is not https', ['sign-in', 'http://one.example', '--challenge', CHALLENGE, ...WHY, '--stdout']],
+    ['neither a service nor a permission', ['sign-in', ...GIVEN, '--stdout']],
+    ['no challenge', ['sign-in', ONE, '--request', REQUEST, ...WHY, '--stdout']],
+    ['a wrong challenge', ['sign-in', ONE, '--challenge', 'short', '--request', REQUEST, ...WHY, '--stdout']],
+    ['no id of the request', ['sign-in', ONE, '--challenge', CHALLENGE, ...WHY, '--stdout']],
+    ['no reason', ['sign-in', ONE, '--challenge', CHALLENGE, '--request', REQUEST, '--stdout']],
+    ['an address that is not https', ['sign-in', 'http://one.example', ...GIVEN, '--stdout']],
+    ['a lifetime of no hours', ['sign-in', ONE, ...GIVEN, '--hours', '0', '--stdout']],
+    ['a lifetime in words', ['sign-in', ONE, ...GIVEN, '--hours', '1e1', '--stdout']],
+    ['more than a week', ['sign-in', ONE, ...GIVEN, '--hours', '169', '--stdout']],
+    ['a permission that is none', ['sign-in', ONE, ...GIVEN, '--permission', 'All Of It', '--stdout']],
+    ['a computer that is not a hash', ['sign-in', ONE, ...GIVEN, '--machine', 'laptop', '--stdout']],
     ['no place for the code', [...asking]],
   ])('nobody is asked with %s', async (_name, words) => {
     const { phone, connected } = await build();

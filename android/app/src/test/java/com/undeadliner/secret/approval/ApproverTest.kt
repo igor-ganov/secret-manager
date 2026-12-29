@@ -47,6 +47,7 @@ class ApproverTest {
     private var isAlone = false
     private var ownerSays = true
     private var provider: suspend (Action.SignIn) -> AgentCode = { error("not asked") }
+    private val namedTo = mutableListOf<String>()
     private var whileAsking: suspend () -> Unit = {}
 
     private val phone = object : ApprovingPhone {
@@ -58,7 +59,8 @@ class ApproverTest {
             return ownerSays
         }
 
-        override suspend fun codeFor(action: Action.SignIn): AgentCode {
+        override suspend fun codeFor(action: Action.SignIn, computer: String): AgentCode {
+            namedTo += computer
             assertFalse("signs in while others wait", isAlone)
             return provider(action)
         }
@@ -131,7 +133,7 @@ class ApproverTest {
         assertTrue(history.isEmpty())
     }
 
-    private val signInJson = """"action":"sign-in","codeChallenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","resources":["https://one.example/api","https://two.example"]"""
+    private val signInJson = """"action":"sign-in","codeChallenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","resources":["https://one.example/api","https://two.example"],"permissions":["members.clients"],"hours":24,"request":"AbCdEfGhIjKlMnOpQrSt_-""""
 
     @Test
     fun `a sign-in gives the provider's code to the computer that asked, and the history has no code`() = runTest {
@@ -145,6 +147,21 @@ class ApproverTest {
         val record = history.single()
         assertEquals(Deed.SignIn to seen.single().services, record.deed to record.given)
         assertFalse(record.toString().contains("one-time"))
+    }
+
+    @Test
+    fun `the owner allows less and for another time, and the history has both sides`() = runTest {
+        val (question, _) = question(signInJson)
+        val asked = question.ask.action as Action.SignIn
+        val seen = mutableListOf<Action.SignIn>()
+        provider = { seen += it; AgentCode.Given("one-time") }
+        val chosen = asked.copy(services = asked.services.take(1), permissions = emptyList(), hours = 8)
+        assertEquals(AnswerOutcome.Done, approver.signIn(question, chosen))
+        assertEquals(chosen, seen.single())
+        assertEquals("the name the owner gave the computer", listOf(question.label), namedTo)
+        val record = history.single()
+        assertEquals(asked.services.take(1) to asked.services.drop(1), record.given to record.refused)
+        assertEquals(Triple(emptyList<String>(), asked.permissions, 8), Triple(record.permissions, record.refusedPermissions, record.hours))
     }
 
     @Test

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { entryFields, entryOf, fieldsOf, type VaultEntry } from '../client/vault-entry.ts';
-import { isCodeChallenge, isServiceAddress, MAX_SERVICES } from './service-address.ts';
+import { isCodeChallenge, isPermission, isRequestId, isServiceAddress, MAX_HOURS, MAX_PERMISSIONS, MAX_SERVICES } from './service-address.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -25,17 +25,27 @@ const savedEntry = z.strictObject({ ...entryFields.shape, name: z.string().max(M
 /* Milliseconds since 1970, as `Date.now()` gives them. */
 const who = { program: z.string().max(MAX_PROGRAM), reason: z.string().min(1).max(MAX_REASON), askedAt: z.int().nonnegative() };
 
-const services = z
-  .array(z.string().refine(isServiceAddress))
-  .min(1)
-  .max(MAX_SERVICES)
-  .refine((all) => new Set(all).size === all.length);
+const listOf = (isOne: (text: string) => boolean, most: number) =>
+  z.array(z.string().refine(isOne)).max(most).refine((all) => new Set(all).size === all.length);
+
+const signIn = z
+  .object({
+    ...who,
+    action: z.literal('sign-in'),
+    codeChallenge: z.string().refine(isCodeChallenge),
+    resources: listOf(isServiceAddress, MAX_SERVICES),
+    permissions: listOf(isPermission, MAX_PERMISSIONS),
+    hours: z.int().min(1).max(MAX_HOURS),
+    request: z.string().refine(isRequestId),
+    machine: z.string().refine(isCodeChallenge).exactOptional(),
+  })
+  .refine(({ resources, permissions }) => resources.length + permissions.length > 0);
 
 const ask = z.discriminatedUnion('action', [
   z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1).max(MAX_NAME)).min(1).max(MAX_NAMES) }),
   z.object({ ...who, action: z.literal('list') }),
   z.object({ ...who, action: z.literal('save'), entry: savedEntry }),
-  z.object({ ...who, action: z.literal('sign-in'), codeChallenge: z.string().refine(isCodeChallenge), resources: services }),
+  signIn,
 ]);
 
 const readItem = z.union([
@@ -63,7 +73,16 @@ export type Ask = Who &
     | { readonly action: 'list' }
     | { readonly action: 'save'; readonly entry: VaultEntry }
     /* Only the program that asks holds what the challenge was made of. */
-    | { readonly action: 'sign-in'; readonly codeChallenge: string; readonly resources: readonly string[] }
+    | {
+        readonly action: 'sign-in';
+        readonly codeChallenge: string;
+        readonly resources: readonly string[];
+        readonly permissions: readonly string[];
+        readonly hours: number;
+        readonly request: string;
+        /* The first time only: the provider will know the computer by it. */
+        readonly machine?: string;
+      }
   );
 
 export type ReadItem =

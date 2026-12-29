@@ -14,6 +14,7 @@ import org.junit.Test
 
 private const val CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 private val SERVICES = listOf("https://one.example/api", "https://two.example")
+private val WISH = AgentWish(CHALLENGE, SERVICES, emptyList(), 24, "AbCdEfGhIjKlMnOpQrSt_-")
 
 class AgentSignInTest {
     private val sso = FakeSso()
@@ -31,8 +32,8 @@ class AgentSignInTest {
         }
     }
 
-    private fun code(isClosed: suspend () -> Unit = { awaitCancellation() }, openBrowser: suspend (String) -> Boolean): AgentCode =
-        runBlocking { signIn.codeFor(CHALLENGE, SERVICES, openBrowser, isClosed) }
+    private fun code(isClosed: suspend () -> Unit = { awaitCancellation() }, wish: AgentWish = WISH, openBrowser: suspend (String) -> Boolean): AgentCode =
+        runBlocking { signIn.codeFor(wish, openBrowser, isClosed) }
 
     @Test
     fun `asks for exactly these services with the program's challenge, and gives the code on unused`() {
@@ -42,11 +43,19 @@ class AgentSignInTest {
         val asked = fieldsOf(url)
         assertEquals(SERVICES, asked.filter { it.first == "resource" }.map { it.second })
         assertEquals(
-            mapOf("client_id" to "agent", "redirect_uri" to CONFIG.redirectUri, "response_type" to "code", "scope" to "openid", "code_challenge" to CHALLENGE, "code_challenge_method" to "S256"),
+            mapOf("client_id" to "agent", "redirect_uri" to CONFIG.redirectUri, "response_type" to "code", "scope" to "openid", "code_challenge" to CHALLENGE, "code_challenge_method" to "S256", "hours" to "24", "agent_request" to "AbCdEfGhIjKlMnOpQrSt_-"),
             asked.toMap() - setOf("state", "nonce", "resource"),
         )
         assertTrue(asked.toMap().getValue("nonce").length >= 43)
         assertEquals("the phone redeems nothing", emptyList<Any>(), sso.forms)
+    }
+
+    @Test
+    fun `carries the permissions, the chosen lifetime, and a new computer under the owner's name for it`() {
+        var url = ""
+        code(wish = WISH.copy(services = emptyList(), permissions = listOf("members.clients"), hours = 72, newComputer = NewComputer(CHALLENGE, "Laptop & more"))) { url = it; false }
+        val asked = fieldsOf(url)
+        assertEquals(mapOf("scope" to "openid members.clients", "hours" to "72", "machine_hash" to CHALLENGE, "machine_name" to "Laptop & more"), asked.toMap().filterKeys { it in setOf("scope", "hours", "machine_hash", "machine_name", "resource") })
     }
 
     @Test

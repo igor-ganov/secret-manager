@@ -24,6 +24,10 @@ data class Answered(
     val reason: String = "",
     val given: List<String> = emptyList(),
     val refused: List<String> = emptyList(),
+    /** Rights of a sign-in beside its services, and how long it lasts. */
+    val permissions: List<String> = emptyList(),
+    val refusedPermissions: List<String> = emptyList(),
+    val hours: Int = 0,
     val isGranted: Boolean = false,
     /** It was sent, and nobody knows whether it has arrived. The request may still be open. */
     val isUnsure: Boolean = false,

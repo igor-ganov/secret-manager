@@ -30,8 +30,8 @@ interface ApprovingPhone {
      */
     suspend fun confirm(what: Confirming, about: String): Boolean
 
-    /** The owner lets a program in at the identity provider; the passkey there is the finger (AP-6.3). */
-    suspend fun codeFor(action: Action.SignIn): AgentCode
+    /** The owner lets a program on [computer], as he named it, in at the identity provider; the passkey there is the finger (AP-6.3). */
+    suspend fun codeFor(action: Action.SignIn, computer: String): AgentCode
 
     /** What was confirmed, one after another. It goes on when the screen is gone. */
     suspend fun alone(work: suspend () -> AnswerOutcome): AnswerOutcome
@@ -104,15 +104,30 @@ class Approver(
             }
         }
 
-    /** The code goes to the computer that asked and nowhere else, not into the history either (AP-6.4). */
-    suspend fun signIn(question: Waiting.Question, action: Action.SignIn): AnswerOutcome = when (val got = phone.codeFor(action)) {
-        is AgentCode.Given -> phone.alone { send(question, Answer.SignedIn(got.code), recordOf(question).copy(given = action.services, isGranted = true)) }
+    /**
+     * [chosen] is what the owner left of the request (AP-6.9, AP-6.11). The code goes to the computer that asked and nowhere else, not
+     * into the history either (AP-6.4).
+     */
+    suspend fun signIn(question: Waiting.Question, chosen: Action.SignIn): AnswerOutcome = when (val got = phone.codeFor(chosen, question.label)) {
+        is AgentCode.Given -> phone.alone { send(question, Answer.SignedIn(got.code), signedIn(question, chosen)) }
         else -> AnswerOutcome.NotSignedIn(got)
+    }
+
+    private fun signedIn(question: Waiting.Question, chosen: Action.SignIn): Answered {
+        val asked = question.ask.action as? Action.SignIn ?: chosen
+        return recordOf(question).copy(
+            given = chosen.services,
+            refused = asked.services - chosen.services.toSet(),
+            permissions = chosen.permissions,
+            refusedPermissions = asked.permissions - chosen.permissions.toSet(),
+            hours = chosen.hours,
+            isGranted = true,
+        )
     }
 
     suspend fun refuse(waiting: Waiting): AnswerOutcome = when (waiting) {
         is Waiting.NewComputer -> turnAway(waiting.id, waiting.label)
-        is Waiting.Question -> phone.alone { send(waiting, Answer.Refused, recordOf(waiting).run { copy(refused = namesIn(waiting.ask)) }) }
+        is Waiting.Question -> phone.alone { send(waiting, Answer.Refused, recordOf(waiting).copy(refused = namesIn(waiting.ask), refusedPermissions = permissionsIn(waiting.ask))) }
         is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable)) }
     }
 
@@ -201,7 +216,7 @@ private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Read -> Deed.Read
     Action.ListNames -> Deed.ListNames
     is Action.Save, is Action.SaveUnfit -> Deed.Save
-    is Action.SignIn -> Deed.SignIn
+    is Action.SignIn, is Action.SignInUnfit -> Deed.SignIn
 }
 
 private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
@@ -210,4 +225,11 @@ private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.Save -> listOf(action.entry.name)
     is Action.SaveUnfit -> listOf(action.name)
     is Action.SignIn -> action.services
+    is Action.SignInUnfit -> action.services
+}
+
+private fun permissionsIn(ask: Ask): List<String> = when (val action = ask.action) {
+    is Action.SignIn -> action.permissions
+    is Action.SignInUnfit -> action.unknown
+    else -> emptyList()
 }

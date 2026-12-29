@@ -33,7 +33,8 @@ All are JSON, UTF-8, padded as entries are, sealed with AES-256-GCM (`encryptByt
 ask    = { program, reason, askedAt, action: "read",  names: [string, …] }
        | { program, reason, askedAt, action: "list" }
        | { program, reason, askedAt, action: "save",  entry: <entry fields as in vault-entry.ts> }
-       | { program, reason, askedAt, action: "sign-in", codeChallenge, resources: [string, …] }
+       | { program, reason, askedAt, action: "sign-in", codeChallenge, resources: [string, …], permissions: [string, …],
+           hours, request: string, machine?: string }
 answer = { kind: "refused" }
        | { kind: "read",  items: [{ asked, entry } | { asked, refused: true }, …] }
        | { kind: "list",  items: [{ name, group, description, kind }, …] }
@@ -49,6 +50,9 @@ answer = { kind: "refused" }
 - `codeChallenge` is 43 characters of base64url, the SHA-256 of the program's verifier (RFC 7636). `resources` are 1 to 20
   different addresses (RFC 8707) of at most 200 characters: `https`, a host in lower case, an optional path without a slash at
   its end; no user, port, query or fragment. Both sides use the same expression (`service-address.ts`). `code` has 1 to 2,000 characters.
+  With a permission `resources` may be empty. `permissions` are 0 to 10 different names (`[a-z]+(\.[a-z]+)*`, 50 characters). `hours` is a
+  whole number from 1 to 168. `request` is the id the program gave its request at the provider (22 characters of base64url). `machine` (43 characters of
+  base64url, the SHA-256 of the computer's own credential there) is present only the first time (AP-6.10).
 - Both sides show a text from the other without its control and formatting characters and what is not drawn
   (`\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, `\p{Default_Ignorable_Code_Point}`).
 - An item of a `read` answer without room is `{ asked, tooLarge: true }`. `asked` is always the name from the ask, also when
@@ -224,7 +228,8 @@ FCM HTTP v1 API (a Firebase project and a service account to keep).
 program   verifier v (kept), challenge c = S256(v)
 console   ask { action: "sign-in", codeChallenge: c, resources }        sealed with LK
 phone     shows it; "allow" opens  <issuer>/authorize?client_id=<agent client>&scope=openid
-          &resource=…&resource=…&code_challenge=c&state=<port>.<random>&nonce=<random>
+          &resource=…&resource=…&code_challenge=c&hours=<chosen>&state=<port>.<random>&nonce=<random>
+          &agent_request=<request>, first time: &machine_hash=<machine>&machine_name=<name of the connection>
 provider  shows the services, asks for the passkey, answers with a code
 phone     answer { kind: "signed-in", code }                            sealed with LK
 program   redeems code + v at the provider for a sign-in of its own that ends by itself
