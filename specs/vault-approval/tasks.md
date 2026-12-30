@@ -26,4 +26,7 @@ Every task starts with a failing test.
   `parse-vault-args.test.ts`, `vault-approval.integration.test.ts`
 - [x] 16. `terminal` on the phone — AP-9.5 to AP-9.11 — `TerminalVisitTest`, `TerminalLookTest`, `TerminalConnectorTest`,
   `InboxReaderTest`, `ApproverTest`, `CallbackListenerTest`, screenshots
+- [x] 17. A forged answer of a device with the vault key — AP-9.12 — `vault-approval.integration.test.ts`, `TerminalConnectorTest`
+- [ ] 18. Requests refused by the owner are kept in the phone's `terminals.answered` like the granted ones — AP-9.7
+- [ ] 19. The phone deletes the key of this kind at the moment of disconnecting — AP-9.11
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5

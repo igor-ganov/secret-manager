@@ -30,13 +30,13 @@ class TerminalConnectorTest {
     private val memories = TerminalMemories(file)
     private val keys = MemoryKeys()
     private val computer = FakeComputer()
-    private var holders = emptyList<StoredKey>()
+    private var holders: List<StoredKey>? = emptyList()
     private var time = NOW
     private var visits = 0
     private var page: suspend () -> Visited = { Visited.Answered(OWNER) }
 
     private val phone = object : TerminalPhone {
-        override suspend fun keyHolders(): List<StoredKey> = holders
+        override suspend fun keyHolders(): List<StoredKey>? = holders
         override suspend fun visit(make: (port: Int) -> TerminalVisit): Visited {
             visits += 1
             assertTrue(make(40_000).address.startsWith(PAGE))
@@ -116,7 +116,23 @@ class TerminalConnectorTest {
         time = NOW
         server.asks.clear()
         assertEquals(TerminalOutcome.Ended, connector.connect(question))
-        assertEquals("not let in here", TerminalOutcome.Ended, connector.connect(question.copy(isConfirmedHere = false)))
         assertEquals(0, visits)
+    }
+
+    @Test
+    fun `an open request of a computer that was not let in on this phone does not reach the page (must-have 6)`() = runTest {
+        val question = question()
+        assertEquals(TerminalOutcome.Ended, connector.connect(question.copy(isConfirmedHere = false)))
+        assertEquals(0, visits)
+        assertEquals("the same request is open", TerminalOutcome.Done, connector.connect(question))
+    }
+
+    @Test
+    fun `without a vault at the server nobody can say who holds its key, so nothing goes to the page (must-have 7)`() = runTest {
+        holders = null
+        assertEquals(TerminalOutcome.NoVault, connector.connect(question()))
+        assertEquals("a pinned one too", TerminalOutcome.NoVault, connector.connect(question("$TERMINAL,$PINNED")))
+        assertEquals(0, visits)
+        assertTrue(server.answers.isEmpty())
     }
 }

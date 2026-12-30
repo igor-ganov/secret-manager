@@ -5,6 +5,7 @@ import { EXIT, failed, type Outcome } from '../outcome.ts';
 import { askKeyOf } from './ask-key.ts';
 import { loadLink, type ComputerLink } from './computer-link.ts';
 import { handOverAnswer } from './hand-over-answer.ts';
+import { keyInTheWay } from './key-in-the-way.ts';
 import type { VaultCommandContext } from './run-vault-command.ts';
 import { forgetAsk, keepAsk, type Destination, type SentAsk } from './sent-asks.ts';
 import { waitForOwner, withRetries } from './wait-for-owner.ts';
@@ -49,7 +50,8 @@ export const collectAnswer = async (context: VaultCommandContext, link: Computer
   if (answer === undefined) {
     return UNREADABLE;
   }
-  const { outcome, kept } = await handOverAnswer(context, ask, answer, destination);
+  const inTheWay = await keyInTheWay(context, ask, answer);
+  const { outcome, kept } = inTheWay === undefined ? await handOverAnswer(context, ask, answer, destination) : { outcome: inTheWay, kept: false };
   if (!kept) {
     /* Not worth failing for: the server drops the answer by itself. */
     await withRetries(context, () => approvals.closeAsk(requestId)).catch(() => undefined);
@@ -79,7 +81,7 @@ export const askOwner = async (context: VaultCommandContext, message: Ask, { noW
   if (ask.length > MAX_SEALED) {
     return TOO_LARGE;
   }
-  const sent: SentAsk = { requestId, askHash: await askHashOf(sealed), action: message.action, names: message.action === 'read' ? message.names.length : 0, sentAt: message.askedAt, ...plan };
+  const sent: SentAsk = { requestId, askHash: await askHashOf(sealed), action: message.action, names: message.action === 'read' ? message.names.length : 0, sentAt: message.askedAt, isPinned: message.action === 'terminal' && message.pinned !== undefined, ...plan };
   await keepAsk(keychain, site, sent);
   /* `taken`: an earlier attempt arrived, only its answer was lost. */
   const outcome = await withRetries(context, () => approvals.sendAsk({ requestId, clientId, ask, ...(message.action === 'terminal' ? { kind: message.action } : {}) }));

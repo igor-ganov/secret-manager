@@ -149,7 +149,7 @@ class TerminalDesk(private val graph: Graph, private val scope: CoroutineScope, 
     private suspend fun withConnector(work: suspend TerminalConnector.() -> TerminalOutcome): TerminalOutcome {
         val device = graph.files.device() ?: throw DeviceKeyLost()
         val phone = object : TerminalPhone {
-            override suspend fun keyHolders(): List<StoredKey> = graph.transport.load()?.devicesBeside(device).orEmpty()
+            override suspend fun keyHolders(): List<StoredKey>? = graph.transport.load()?.devicesBeside(device)
             override suspend fun visit(make: (port: Int) -> TerminalVisit): Visited = graph.terminalPage.visit(make, host::cameBack)
         }
         val connector = TerminalConnector(graph.approvals, graph.terminals, TerminalKeystore, phone, device.vaultId, System::currentTimeMillis) { question, action, port ->
@@ -170,6 +170,7 @@ private fun stateOf(question: Waiting.Question, outcome: TerminalOutcome): Termi
     TerminalOutcome.Done -> TerminalState.Done(question.label)
     TerminalOutcome.Refused -> TerminalState.Refused(question.label)
     TerminalOutcome.Ended -> TerminalState.Nothing
+    TerminalOutcome.NoVault -> TerminalState.Choose(listOf(question), Notice.NoVault)
     is TerminalOutcome.KeyHeld -> TerminalState.KeyHeld(question, outcome.holders)
     is TerminalOutcome.NotAnswered -> TerminalState.Choose(listOf(question), noticeOf(outcome.why))
 }

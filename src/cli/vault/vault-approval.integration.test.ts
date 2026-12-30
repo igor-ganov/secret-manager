@@ -809,6 +809,49 @@ describe('this computer in the terminal of the owner (AP-9)', () => {
     expect(swapped).toEqual([undefined, undefined]);
   });
 
+  describe('while another device holds the vault key (AP-9.12)', () => {
+    const held = async () => {
+      const world = await build();
+      const mine = await world.connected();
+      world.db.query("INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at) VALUES (?1, 'old-pc', 'device', 'Old PC', 'b2xk', 0)").run(world.phone.vaultId);
+      const disconnect = () => { world.db.query("UPDATE vault_key_copies SET removed_at = 1 WHERE key_id = 'old-pc'").run(); };
+      return { ...world, mine, disconnect };
+    };
+
+    test('the phone gets the request, but its answer is not taken: that device could have written it', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking], () => phone.grant())).toBe(1);
+      expect(mine.out).toEqual([]);
+      expect(mine.err.at(-1)).toContain('Old PC');
+      expect(await phone.openRequests()).toEqual([]);
+    });
+
+    test('nor by a later run', async () => {
+      const { phone, mine } = await held();
+      await mine.run([...asking, '--no-wait']);
+      const [id = ''] = mine.out;
+      await phone.grant();
+      expect(await mine.run(['answer', id])).toBe(1);
+      expect(mine.out).toEqual([]);
+    });
+
+    test('the owner disconnects it on the phone first, then answers: taken', async () => {
+      const { phone, mine, disconnect } = await held();
+      expect(await mine.run([...asking], async () => { disconnect(); await phone.grant(); })).toBe(0);
+      expect(mine.out.map((line) => JSON.parse(line))).toEqual([OWNER]);
+    });
+
+    test('a computer that trusts an owner already takes it: it compares the owner itself', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking, `--pinned=${'c'.repeat(64)}`], () => phone.grant())).toBe(0);
+    });
+
+    test('a no stays a no', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking], () => phone.refuse())).toBe(3);
+    });
+  });
+
   test('a new request takes the place of the one before', async () => {
     const { phone, connected } = await build();
     const mine = await connected();

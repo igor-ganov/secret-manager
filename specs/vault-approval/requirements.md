@@ -145,6 +145,9 @@ The terminal's page adds the computer with the owner's passkey; the phone carrie
   disconnect it. Except for a computer that says it trusts an owner already: the terminal's page checks that hash.
 - **AP-9.9** AFTER a refusal THE phone SHALL stay silent about this kind from that computer for an hour.
 - **AP-9.10** WHEN the request comes before the vault was opened in this version THE phone SHALL open the vault first, without an error.
+- **AP-9.12** WHILE more than one device holds the vault key THE console SHALL not take the answer to this request, and SHALL name them:
+  any of them could have written it. Except for a computer that says it trusts an owner already. THE phone SHALL not carry the request on
+  when the server shows no vault.
 - **AP-9.11** THE phone SHALL keep the key of this kind in its key store: not exportable, usable only while the phone is unlocked, deleted
   when the computer is disconnected.
 

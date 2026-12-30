@@ -27,8 +27,8 @@ sealed interface Visited {
 
 /** What connecting needs from the phone. */
 interface TerminalPhone {
-    /** The other devices that hold the vault key, as the server shows them now. */
-    suspend fun keyHolders(): List<StoredKey>
+    /** The other devices that hold the vault key, as the server shows them now. `null` when it shows no vault. */
+    suspend fun keyHolders(): List<StoredKey>?
 
     /** Opens the page and waits for its answer. [make] builds the visit once the port is known. */
     suspend fun visit(make: (port: Int) -> TerminalVisit): Visited
@@ -40,6 +40,9 @@ sealed interface TerminalOutcome {
 
     /** Answered already, taken back, or older than a day. */
     data object Ended : TerminalOutcome
+
+    /** The server shows no vault, so nobody can say who holds its key. */
+    data object NoVault : TerminalOutcome
     data class KeyHeld(val holders: List<StoredKey>) : TerminalOutcome
     data class NotAnswered(val why: Visited) : TerminalOutcome
 }
@@ -64,7 +67,8 @@ class TerminalConnector(
         question.ask.isCurrent(now()) && memories.get().answered.none { it.id == question.id } && transport.asks().any { it.requestId == question.id }
 
     private suspend fun ask(question: Waiting.Question, action: Action.Terminal): TerminalOutcome {
-        val holders = inTheWay(action, phone.keyHolders())
+        val held = phone.keyHolders() ?: return TerminalOutcome.NoVault
+        val holders = inTheWay(action, held)
         if (holders.isNotEmpty()) return TerminalOutcome.KeyHeld(holders)
         return when (val visited = phone.visit { port -> visitOf(question, action, port) }) {
             is Visited.Answered -> when (val answer = visited.answer) {
