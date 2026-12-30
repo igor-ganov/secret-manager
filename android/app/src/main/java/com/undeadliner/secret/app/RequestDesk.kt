@@ -12,12 +12,15 @@ import com.undeadliner.secret.approval.LinkWish
 import com.undeadliner.secret.approval.MeetingLook
 import com.undeadliner.secret.approval.Waiting
 import com.undeadliner.secret.approval.confirmationOf
+import com.undeadliner.secret.approval.holds
 import com.undeadliner.secret.approval.meetingLooks
 import com.undeadliner.secret.approval.openHistory
 import com.undeadliner.secret.approval.sealHistory
 import com.undeadliner.secret.approval.with
 import com.undeadliner.secret.crypto.ConnectClaim
+import com.undeadliner.secret.device.TerminalKeystore
 import com.undeadliner.secret.signin.AgentCode
+import com.undeadliner.secret.terminal.renewKeys
 import com.undeadliner.secret.vault.OpenedEntry
 import com.undeadliner.secret.vault.Plan
 import com.undeadliner.secret.vault.UpdateOutcome
@@ -114,6 +117,10 @@ class RequestDesk(
             current.update { it.copy(history = history) }
         }
 
+        override suspend fun quieten(clientId: String) {
+            graph.terminals.change { it.copy(refusedAt = it.refusedAt + (clientId to System.currentTimeMillis())) }
+        }
+
         override suspend fun rememberComputer(computer: ConnectClaim): Unit = graph.files.saveComputers(graph.files.computers() + confirmationOf(computer))
     }
 
@@ -130,9 +137,22 @@ class RequestDesk(
     }
 
     private suspend fun look(): Inbox {
-        val history = history()
-        val opened = reader.read(graph.approvals.clients().clients, graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), graph.files.computers())
+        val history = withTerminal(history())
+        val clients = graph.approvals.clients().clients
+        val confirmed = graph.files.computers()
+        renewKeys(graph.terminals, TerminalKeystore, session.vaultKey, vaultId, clients.filter { it.isConnected && confirmed.holds(it) })
+        val opened = reader.read(clients, graph.approvals.asks(), history.filterNot(Answered::isUnsure).map(Answered::id).toSet(), confirmed)
         return Inbox(opened.waiting, opened.computers, history, isLoaded = true)
+    }
+
+    /** What was answered while the vault was locked goes into its history now. */
+    private suspend fun withTerminal(history: List<Answered>): List<Answered> {
+        val fresh = graph.terminals.get().answered.filterNot { it in history }
+        if (fresh.isEmpty()) return history
+        return fresh.sortedBy(Answered::at).fold(history) { all, one -> all.with(one) }.also { all ->
+            graph.files.saveHistory(sealHistory(session.vaultKey, vaultId, all))
+            current.update { it.copy(history = all) }
+        }
     }
 
     private suspend fun history(): List<Answered> {

@@ -13,6 +13,9 @@ const SERVICES = ['https://one.example/api', 'https://two.example'] as const;
 const REQUEST = 'AbCdEfGhIjKlMnOpQrSt_-';
 const signIn = { ...who, action: 'sign-in', codeChallenge: CHALLENGE, resources: SERVICES, permissions: [], hours: 24, request: REQUEST } as const;
 
+const terminal = { ...who, action: 'terminal', computer: 'device-1', key: 'a'.repeat(64), login: 'b'.repeat(64) } as const;
+const owner = { kind: 'terminal', account: 'account-1', device: 'device-2', key: 'd'.repeat(64) } as const;
+
 const asks: readonly Ask[] = [
   { ...who, action: 'read', names: ['router', 'ключ'] },
   { ...who, action: 'list' },
@@ -20,6 +23,8 @@ const asks: readonly Ask[] = [
   signIn,
   { ...signIn, resources: [], permissions: ['members.clients'], hours: 168, machine: CHALLENGE },
   { ...who, action: 'member-link', request: REQUEST },
+  terminal,
+  { ...terminal, pinned: 'c'.repeat(64) },
 ];
 const answers: readonly Answer[] = [
   { kind: 'refused' },
@@ -28,6 +33,7 @@ const answers: readonly Answer[] = [
   { kind: 'saved', name: 'router' },
   { kind: 'signed-in', code: 'one-time' },
   { kind: 'link-made' },
+  owner,
 ];
 
 describe('approval messages (design §2)', () => {
@@ -101,6 +107,22 @@ describe('approval messages (design §2)', () => {
   test('a link for a member carries the id of the request and no words about the member (AP-7.1)', () => {
     expect(decodeAsk(bytes({ ...who, action: 'member-link', request: 'short' }))).toBeUndefined();
     expect(decodeAsk(bytes({ ...who, action: 'member-link', request: REQUEST, member: 'Anna' }))).toEqual({ ...who, action: 'member-link', request: REQUEST });
+  });
+
+  test.each([
+    ['no computer', { computer: undefined }],
+    ['a computer id with other characters', { computer: 'my laptop' }],
+    ['a short key', { key: 'a'.repeat(63) }],
+    ['a key in capitals', { key: 'A'.repeat(64) }],
+    ['no login', { login: undefined }],
+    ['a pin that is not a hash', { pinned: 'yes' }],
+  ])('refuses a computer for the terminal with %s (AP-9.1)', (_name, wrong) => {
+    expect(decodeAsk(bytes({ ...terminal, ...wrong }))).toBeUndefined();
+  });
+
+  test('refuses an owner whose key, account or device is not one (AP-9.4)', () => {
+    const wrong = [{ key: 'd' }, { account: '' }, { device: 'a b' }, { key: undefined }];
+    expect(wrong.map((one) => decodeAnswer(bytes({ ...owner, ...one })))).toEqual(wrong.map(() => undefined));
   });
 
   test('refuses an answer to a sign-in without a code', () => {

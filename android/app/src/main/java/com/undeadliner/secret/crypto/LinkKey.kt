@@ -9,3 +9,8 @@ fun linkKeyOf(vaultKey: VaultKey, place: LinkPlace): VaultKey {
     return VaultKey(raw).also { raw.fill(0) }
 }
 
+/** The key for requests of the kind `terminal` alone; the phone may use it while the vault is locked (AP-9.2). */
+fun terminalKeyOf(linkKey: VaultKey): VaultKey {
+    val raw = linkKey.use { hkdf(it, bindContext("vault/terminal/v1")) }
+    return VaultKey(raw).also { raw.fill(0) }
+}

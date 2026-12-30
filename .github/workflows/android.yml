@@ -79,8 +79,10 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # https://…/connect, the page that adds a computer to the owner's terminal.
+          TERMINAL_PAGE: ${{ vars.TERMINAL_PAGE }}
         run: |
-          : "${ANDROID_KEYSTORE_BASE64:?is not set}" "${ANDROID_KEYSTORE_PASSWORD:?is not set}" "${ANDROID_KEY_ALIAS:?is not set}"
+          : "${ANDROID_KEYSTORE_BASE64:?is not set}" "${ANDROID_KEYSTORE_PASSWORD:?is not set}" "${ANDROID_KEY_ALIAS:?is not set}" "${TERMINAL_PAGE:?is not set}"
           trap 'rm -f android/app/build/release.keystore' EXIT
           ./android/gradlew -p android --console=plain --no-daemon :app:assembleRelease
       - name: Check the signature

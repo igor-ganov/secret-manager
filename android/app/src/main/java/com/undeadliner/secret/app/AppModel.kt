@@ -10,6 +10,8 @@ import com.undeadliner.secret.approval.Approver
 import com.undeadliner.secret.approval.Confirming
 import com.undeadliner.secret.device.Cover
 import com.undeadliner.secret.device.DeviceKeystore
+import com.undeadliner.secret.device.TerminalKeystore
+import com.undeadliner.secret.device.TerminalSigner
 import com.undeadliner.secret.pairing.ConnectOutcome
 import com.undeadliner.secret.pairing.ConnectedDevice
 import com.undeadliner.secret.pairing.PhoneKeys
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
@@ -50,6 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val POLL_MS = 2_000L
 private const val ASKS_POLL_MS = 5_000L
 private const val CLOSED_MS = 1_000L
+private const val OPENING_MS = 2 * 60_000L
 
 /** The owner came for the requests: by the notification, or back to where the vault has locked. */
 enum class Call { None, Looking, Ready }
@@ -80,6 +84,9 @@ class AppModel(private val graph: Graph) : ViewModel() {
     val desk: StateFlow<RequestDesk?> = requests.asStateFlow()
 
     val call: StateFlow<Call> = called.asStateFlow()
+
+    /** A computer that wants into the terminal. It needs no open vault. */
+    val terminal: TerminalDesk = TerminalDesk(graph, viewModelScope, TerminalAround())
 
     init {
         viewModelScope.launch {
@@ -195,6 +202,31 @@ class AppModel(private val graph: Graph) : ViewModel() {
     }
 
     private class SignInFailed(val notice: Notice) : Exception("The sign-in did not work out.")
+
+    private inner class TerminalAround : TerminalHost {
+        override suspend fun <T> online(work: suspend () -> T): Attempt<T> = try {
+            attempt { signedIn(work) }
+        } catch (failed: SignInFailed) {
+            Attempt.Failed(failed.notice)
+        }
+
+        /* A locked application asks for the finger by itself as soon as it is on the screen. */
+        override suspend fun openVault(): Boolean = withTimeoutOrNull(OPENING_MS) {
+            requests.filterNotNull().first().inbox.first { it.isLoaded }
+        } != null
+
+        override suspend fun cameBack() {
+            isVisible.first { !it }
+            isVisible.first { it }
+            /* An answer that came while the system kept the application frozen is read first. */
+            delay(CLOSED_MS)
+        }
+
+        override fun afterPage() {
+            graph.front.browserDone()
+            graph.front.returnToFront()
+        }
+    }
 
     private suspend fun signIn() {
         current.update { if (it is AppState.Connect) AppState.Connect(ConnectStep.SigningIn) else it }
@@ -461,6 +493,8 @@ class AppModel(private val graph: Graph) : ViewModel() {
         graph.notifications.turnOff()
         graph.notice.clear()
         graph.files.device()?.let { DeviceKeystore.forget(it.keyId) }
+        graph.terminals.get().computers.forEach { TerminalKeystore.forget(it.clientId) }
+        TerminalSigner.forget()
         graph.files.forgetVault()
         graph.session.forget()
         lock()

@@ -111,7 +111,7 @@ const build = async () => {
   };
 
   const everythingStored = () =>
-    JSON.stringify(['vaults', 'vault_key_copies', 'vault_entries', 'vault_computers', 'vault_asks', 'vault_push'].map((table) => db.query(`SELECT * FROM ${table}`).all()));
+    JSON.stringify(['vaults', 'vault_key_copies', 'vault_entries', 'vault_computers', 'vault_asks', 'vault_ask_kinds', 'vault_push'].map((table) => db.query(`SELECT * FROM ${table}`).all()));
 
   return { folder, db, site, clock, pushed, handler, issuer, phone, computer, codeOf, confirming, connected, everythingStored };
 };
@@ -765,6 +765,122 @@ describe("a link for a member's new device (AP-7)", () => {
     ['an id of another form', ['member-link', '--request', 'x', ...WHY]],
     ['a name', ['member-link', 'Anna', '--request', REQUEST, ...WHY]],
     ['no reason', ['member-link', '--request', REQUEST]],
+  ])('%s: nobody is asked', async (_name, words) => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run(words)).toBe(64);
+    expect(await phone.openRequests()).toEqual([]);
+  });
+});
+
+describe('this computer in the terminal of the owner (AP-9)', () => {
+  const TERMINAL = { computer: 'device-1', key: 'a'.repeat(64), login: 'b'.repeat(64) } as const;
+  const OWNER = { account: 'account-1', device: 'device-2', key: 'd'.repeat(64) } as const;
+  const asking = ['terminal', `--computer=${TERMINAL.computer}`, `--key=${TERMINAL.key}`, `--login=${TERMINAL.login}`, ...WHY] as const;
+
+  test('the owner gets the computer, the program gets the owner as one line of JSON', async () => {
+    const { phone, connected, everythingStored } = await build();
+    const mine = await connected();
+    const seen: unknown[] = [];
+    expect(await mine.run([...asking], async () => seen.push(...(await phone.grant())))).toBe(0);
+    expect(seen).toMatchObject([{ action: 'terminal', ...TERMINAL, program: 'assistant' }]);
+    expect(seen).not.toMatchObject([{ pinned: expect.anything() }]);
+    expect(mine.out.map((line) => JSON.parse(line))).toEqual([OWNER]);
+    expect(everythingStored()).not.toContain(TERMINAL.key);
+    expect(everythingStored()).not.toContain(OWNER.key);
+  });
+
+  test('says that an owner is pinned already', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    const seen: unknown[] = [];
+    expect(await mine.run([...asking, `--pinned=${'c'.repeat(64)}`], async () => seen.push(...(await phone.grant())))).toBe(0);
+    expect(seen).toMatchObject([{ pinned: 'c'.repeat(64) }]);
+  });
+
+  test('the server knows the kind, and the key of this kind opens nothing else (AP-9.2)', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    await mine.run([...asking, '--no-wait']);
+    await mine.run(['ask', 'mail', ...WHY, '--no-wait']);
+    const open = await phone.openRequests();
+    expect(open.map(({ kind, ask }) => [kind, ask?.action])).toEqual([['terminal', 'terminal'], [undefined, 'read']]);
+    const swapped = await Promise.all(open.map(({ kind, ...one }) => phone.read({ ...one, ...(kind === undefined ? { kind: 'terminal' as const } : {}) })));
+    expect(swapped).toEqual([undefined, undefined]);
+  });
+
+  describe('while another device holds the vault key (AP-9.12)', () => {
+    const held = async () => {
+      const world = await build();
+      const mine = await world.connected();
+      world.db.query("INSERT INTO vault_key_copies (vault_id, key_id, kind, label, wrapped, created_at) VALUES (?1, 'old-pc', 'device', 'Old PC', 'b2xk', 0)").run(world.phone.vaultId);
+      const disconnect = () => { world.db.query("UPDATE vault_key_copies SET removed_at = 1 WHERE key_id = 'old-pc'").run(); };
+      return { ...world, mine, disconnect };
+    };
+
+    test('the phone gets the request, but its answer is not taken: that device could have written it', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking], () => phone.grant())).toBe(1);
+      expect(mine.out).toEqual([]);
+      expect(mine.err.at(-1)).toContain('Old PC');
+      expect(await phone.openRequests()).toEqual([]);
+    });
+
+    test('nor by a later run', async () => {
+      const { phone, mine } = await held();
+      await mine.run([...asking, '--no-wait']);
+      const [id = ''] = mine.out;
+      await phone.grant();
+      expect(await mine.run(['answer', id])).toBe(1);
+      expect(mine.out).toEqual([]);
+    });
+
+    test('the owner disconnects it on the phone first, then answers: taken', async () => {
+      const { phone, mine, disconnect } = await held();
+      expect(await mine.run([...asking], async () => { disconnect(); await phone.grant(); })).toBe(0);
+      expect(mine.out.map((line) => JSON.parse(line))).toEqual([OWNER]);
+    });
+
+    test('a computer that trusts an owner already takes it: it compares the owner itself', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking, `--pinned=${'c'.repeat(64)}`], () => phone.grant())).toBe(0);
+    });
+
+    test('a no stays a no', async () => {
+      const { phone, mine } = await held();
+      expect(await mine.run([...asking], () => phone.refuse())).toBe(3);
+    });
+  });
+
+  test('a new request takes the place of the one before', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    await mine.run([...asking, '--no-wait']);
+    const [first] = mine.out;
+    await mine.run([...asking, '--no-wait']);
+    const [second] = mine.out;
+    expect(second).not.toBe(first);
+    expect((await phone.openRequests()).map(({ requestId }) => requestId)).toEqual([second ?? '']);
+  });
+
+  test('sent now, collected by another run; refused prints nothing', async () => {
+    const { phone, connected } = await build();
+    const mine = await connected();
+    expect(await mine.run([...asking, '--no-wait'])).toBe(4);
+    const [id = ''] = mine.out;
+    await phone.grant();
+    expect(await mine.run(['answer', id])).toBe(0);
+    expect(mine.out.map((line) => JSON.parse(line))).toEqual([OWNER]);
+    expect(await mine.run([...asking], () => phone.refuse())).toBe(3);
+    expect(mine.out).toEqual([]);
+  });
+
+  test.each([
+    ['no computer', asking.filter((word) => !word.startsWith('--computer'))],
+    ['a key of another form', asking.map((word) => (word.startsWith('--key') ? '--key=x' : word))],
+    ['a pin of another form', [...asking, '--pinned=yes']],
+    ['a name', [...asking, 'laptop']],
+    ['no reason', asking.slice(0, 4)],
   ])('%s: nobody is asked', async (_name, words) => {
     const { phone, connected } = await build();
     const mine = await connected();

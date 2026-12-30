@@ -5,6 +5,7 @@ import type { ApprovalStore } from '../../src/features/vault/approval/approval-s
 import { askHashOf, openAnswer, sealAsk } from '../../src/features/vault/crypto/approval-sealing.ts';
 import { createDeviceKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { commitTo, CONNECT_NONCE_BYTES, connectCodeOf, shownCode, transcriptOf } from '../../src/features/vault/crypto/connect-code.ts';
+import { deriveTerminalKey } from '../../src/features/vault/crypto/terminal-key.ts';
 import { unwrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
@@ -93,6 +94,10 @@ export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Depende
         ...(query.has('new') ? { machine: CHALLENGE } : {}),
       };
     }
+    if (action === 'terminal') {
+      const pinned = query.get('pinned');
+      return { ...who, action, computer: 'device-1', key: 'a1'.repeat(32), login: 'b2'.repeat(32), ...(pinned === null ? {} : { pinned }) };
+    }
     if (action === 'member-link') {
       const request = randomBase64url(16);
       leaveLink(request, query.get('look') ?? 'new');
@@ -112,12 +117,14 @@ export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Depende
     if (computer === undefined || linkKey === undefined) {
       return { outcome: 'connect a computer first and confirm it on the phone' };
     }
+    const isTerminal = action === 'terminal';
+    const key = isTerminal ? await deriveTerminalKey(linkKey) : linkKey;
     const requestId = randomBase64url(12);
     const place = { vaultId, clientId: computer.clientId, requestId: action === 'broken' ? 'another' : requestId };
-    const sealed = await sealAsk(linkKey, place, bodyOf(action, query));
-    const outcome = await store.addAsk(vaultId, { requestId, clientId: computer.clientId, ask: toBase64url(sealed) });
+    const sealed = await sealAsk(key, place, bodyOf(action, query));
+    const outcome = await store.addAsk(vaultId, { requestId, clientId: computer.clientId, ask: toBase64url(sealed), ...(isTerminal ? { kind: 'terminal' as const } : {}) });
     asked.push({ requestId, computer, action, hash: await askHashOf(sealed) });
-    await notify(vaultId, 'ask');
+    await notify(vaultId, isTerminal ? 'terminal' : 'ask');
     return { outcome, requestId };
   };
 
@@ -128,7 +135,7 @@ export const createDevComputer = ({ store, notify, vaultId, leaveLink }: Depende
       return { requestId, action, state: state?.state ?? 'gone' };
     }
     const place = { vaultId, clientId: computer.clientId, requestId };
-    const opened = await openAnswer(linkKey, place, hash, fromBase64url(state.answer));
+    const opened = await openAnswer(action === 'terminal' ? await deriveTerminalKey(linkKey) : linkKey, place, hash, fromBase64url(state.answer));
     const answer = opened === undefined ? undefined : decodeAnswer(opened);
     return { requestId, action, state: state.state, answer: answer === undefined ? 'DOES NOT OPEN' : shownOf(answer) };
   };

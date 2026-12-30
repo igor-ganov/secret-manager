@@ -21,6 +21,8 @@ export type SentAsk = {
   /* Only when it was said plainly: a later run may not have a terminal. */
   readonly destination?: Destination | undefined;
   readonly group?: string | undefined;
+  /* `terminal` only: this computer trusts an owner already. */
+  readonly isPinned?: boolean | undefined;
 };
 
 const destination = z.discriminatedUnion('kind', [
@@ -31,12 +33,13 @@ const destination = z.discriminatedUnion('kind', [
 const stored = z.object({
   requestId: z.string(),
   askHash: z.string(),
-  action: z.enum(['read', 'list', 'save', 'sign-in', 'member-link']),
+  action: z.enum(['read', 'list', 'save', 'sign-in', 'member-link', 'terminal']),
   form: z.enum(['one', 'many']),
   names: z.number(),
   sentAt: z.number(),
   destination: destination.optional(),
   group: z.string().optional(),
+  isPinned: z.boolean().optional(),
 });
 const ids = z.array(z.string());
 

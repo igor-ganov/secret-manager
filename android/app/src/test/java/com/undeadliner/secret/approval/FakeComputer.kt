@@ -16,6 +16,7 @@ import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.oneTimePair
 import com.undeadliner.secret.crypto.pad
 import com.undeadliner.secret.crypto.pointOf
+import com.undeadliner.secret.crypto.terminalKeyOf
 import com.undeadliner.secret.crypto.randomBytes
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.transcriptOf
@@ -95,16 +96,25 @@ class FakeComputer(val clientId: String = "client-1", val label: String = "Offic
 
     fun codeFor(row: StoredClient): String = connectCodeOf(transcriptOf(row))
 
-    fun asks(json: String, requestId: String = "ask-1"): StoredAsk {
+    private val terminalKey = terminalKeyOf(linkKey)
+
+    fun asks(json: String, requestId: String = "ask-1"): StoredAsk = sealed(linkKey, json, requestId, null)
+
+    /** The same with the key for the terminal, and the kind that the server is told. */
+    fun asksTerminal(json: String = askJson(TERMINAL), requestId: String = "ask-1", key: VaultKey = terminalKey): StoredAsk = sealed(key, json, requestId, "terminal")
+
+    fun withLinkKey(json: String = askJson(TERMINAL)): StoredAsk = asksTerminal(json, key = linkKey)
+
+    private fun sealed(key: VaultKey, json: String, requestId: String, kind: String?): StoredAsk {
         val context = bindContext("vault/ask/v1", Vectors.vaultId, clientId, requestId)
-        return StoredAsk(requestId, clientId, toBase64url(encryptBytes(linkKey, context, pad(json.encodeToByteArray()))), NOW)
+        return StoredAsk(requestId, clientId, toBase64url(encryptBytes(key, context, pad(json.encodeToByteArray()))), NOW, kind)
     }
 
     /** `null` when the answer is not one to exactly this ask. */
     fun opens(ask: StoredAsk, answer: String?): JsonObject? {
         val hash = toBase64url(MessageDigest.getInstance("SHA-256").digest(checkNotNull(fromBase64url(ask.ask))))
         val context = bindContext("vault/answer/v1", Vectors.vaultId, clientId, ask.requestId, hash)
-        return answer?.let(::fromBase64url)?.let { decryptBytes(linkKey, context, it) }?.let(::unpad)
+        return answer?.let(::fromBase64url)?.let { decryptBytes(if (ask.isTerminal) terminalKey else linkKey, context, it) }?.let(::unpad)
             ?.let { Json.parseToJsonElement(it.decodeToString()).jsonObject }
     }
 
@@ -113,6 +123,8 @@ class FakeComputer(val clientId: String = "client-1", val label: String = "Offic
 
     fun holds(key: VaultKey?): Boolean = key?.sameAs(linkKey) == true
 }
+
+val TERMINAL: String = """"action":"terminal","computer":"device-1","key":"${"a1".repeat(32)}","login":"${"b2".repeat(32)}""""
 
 fun askJson(action: String, askedAt: Long = NOW, reason: String = "deploy the demo"): String =
     """{"program":"Assistant","reason":"$reason","askedAt":$askedAt,$action}"""

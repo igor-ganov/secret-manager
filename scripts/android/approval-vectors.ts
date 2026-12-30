@@ -4,6 +4,7 @@ import { sealAnswer, sealAsk } from '../../src/features/vault/crypto/approval-se
 import { CONNECT_NONCE_BYTES, commitTo, connectCodeOf, transcriptOf } from '../../src/features/vault/crypto/connect-code.ts';
 import { createPortableKeyPair, exportDevicePublicKey } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { deriveLinkKey, exportLinkKey } from '../../src/features/vault/crypto/link-key.ts';
+import { deriveTerminalKey } from '../../src/features/vault/crypto/terminal-key.ts';
 import { wrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 import { SAMPLE_ENTRIES } from './sample-entries.ts';
 
@@ -36,6 +37,10 @@ const MESSAGES: readonly { readonly ask: Ask; readonly answers: readonly Answer[
     ask: { ...who, action: 'sign-in', codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', resources: ['https://notes.example', 'https://photos.example/api'], permissions: ['members.clients'], hours: 72, request: 'AbCdEfGhIjKlMnOpQrSt_-', machine: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' },
     answers: [{ kind: 'signed-in', code: 'made-up_code.1' }],
   },
+  {
+    ask: { ...who, action: 'terminal', computer: 'device-1', key: 'a1'.repeat(32), login: 'b2'.repeat(32), pinned: 'c3'.repeat(32) },
+    answers: [{ kind: 'terminal', account: 'account-1', device: 'device-2', key: 'd4'.repeat(32) }, { kind: 'refused' }],
+  },
   { ask: { ...who, action: 'member-link', request: 'AbCdEfGhIjKlMnOpQrSt_-' }, answers: [{ kind: 'link-made' }] },
 ];
 
@@ -47,6 +52,7 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
   const clientId = randomBase64url(12);
   const place = { vaultId, clientId, label: LABEL };
   const linkKey = await deriveLinkKey(vaultKey, place);
+  const terminalKey = await deriveTerminalKey(linkKey);
   const pair = await createPortableKeyPair();
   const publicKey = await exportDevicePublicKey(pair);
   const phone = await createPortableKeyPair();
@@ -61,10 +67,11 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
   const messages = MESSAGES.map(async ({ ask, answers }) => {
     const requestId = randomBase64url(12);
     const at = { vaultId, clientId, requestId };
-    const sealedAsk = await sealAsk(linkKey, at, encodeAsk(ask));
+    const key = ask.action === 'terminal' ? terminalKey : linkKey;
+    const sealedAsk = await sealAsk(key, at, encodeAsk(ask));
     const sealed = answers.map(async (answer) => ({
       json: textOf(encodeAnswer(answer)),
-      sealed: toBase64url(await sealAnswer(linkKey, at, sealedAsk, encodeAnswer(answer))),
+      sealed: toBase64url(await sealAnswer(key, at, sealedAsk, encodeAnswer(answer))),
     }));
     return { requestId, ask: { json: textOf(encodeAsk(ask)), sealed: toBase64url(sealedAsk) }, answers: await Promise.all(sealed) };
   });
@@ -72,6 +79,7 @@ export const buildApprovalVectors = async (vaultId: string, vaultKey: Bytes) => 
     clientId,
     label: LABEL,
     linkKey: toBase64url(await exportLinkKey(linkKey)),
+    terminalKey: toBase64url(await exportLinkKey(terminalKey)),
     publicKey: toBase64url(publicKey),
     privateKey: toBase64url(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))),
     nonce,

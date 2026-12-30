@@ -20,7 +20,13 @@ export type StoredClient = NewClient &
 
 export type LinkState = PhoneMeeting & { readonly wrapped: string };
 
-export type NewAsk = { readonly requestId: string; readonly clientId: string; readonly ask: string };
+export type NewAsk = {
+  readonly requestId: string;
+  readonly clientId: string;
+  readonly ask: string;
+  /* The one kind the server knows of, as the phone opens it with another key (AP-9.2). */
+  readonly kind?: 'terminal';
+};
 
 export type StoredAsk = NewAsk & { readonly createdAt: number };
 
@@ -47,7 +53,8 @@ export type ApprovalStore = {
   readonly addAsk: (vaultId: string, ask: NewAsk) => Promise<'ok' | 'not-connected' | 'taken' | 'full'>;
   /* Oldest first. The largest are left out while all together are too large for one answer. */
   readonly listOpenAsks: (vaultId: string) => Promise<readonly StoredAsk[]>;
-  readonly hasOpenAsks: (vaultId: string) => Promise<boolean>;
+  /* What the phone may be told about them; `undefined` when there are none. */
+  readonly openNews: (vaultId: string) => Promise<'ask' | 'terminal' | undefined>;
   readonly vaultsWithOpenAsks: () => Promise<readonly string[]>;
   readonly findAsk: (vaultId: string, requestId: string) => Promise<AskState | undefined>;
   /* Once: afterwards the ask is not open any more. */

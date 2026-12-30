@@ -23,7 +23,8 @@ private fun decoded(text: String): String = try {
     text
 }
 
-private fun fieldsOf(query: String): List<Pair<String, String>> = query.split("&").filter(String::isNotEmpty).map { pair ->
+/** The fields of a form as they stand in an address. */
+fun fieldsOf(query: String): List<Pair<String, String>> = query.split("&").filter(String::isNotEmpty).map { pair ->
     decoded(pair.substringBefore('=')) to decoded(pair.substringAfter('=', ""))
 }
 
@@ -53,8 +54,11 @@ private fun responseOf(status: String, body: String): ByteArray = listOf(
     body,
 ).joinToString("\r\n").encodeToByteArray()
 
-/** Listens on this phone only, on a random port, for one sign-in. The browser is the one who asks. */
-class CallbackListener(private val page: BrowserPage) : Closeable {
+/**
+ * Listens on this phone only, on a random port, for one sign-in. The browser is the one who asks. What the caller does not accept does
+ * not count: any application on the phone can reach the port.
+ */
+class CallbackListener(private val page: BrowserPage, private val accepts: (List<Pair<String, String>>) -> Boolean = { true }) : Closeable {
     private val server = ServerSocket(0, BACKLOG, InetAddress.getByAddress("127.0.0.1", byteArrayOf(127, 0, 0, 1)))
     private val received = CompletableDeferred<List<Pair<String, String>>>()
 
@@ -86,7 +90,7 @@ class CallbackListener(private val page: BrowserPage) : Closeable {
         try {
             socket.use {
                 it.soTimeout = READ_MS
-                val answer = answerOf(requestLineOf(it.getInputStream().bufferedReader()))
+                val answer = answerOf(requestLineOf(it.getInputStream().bufferedReader()))?.takeIf(accepts)
                 val response = if (answer == null) responseOf("404 Not Found", "") else responseOf("200 OK", htmlOf(page))
                 it.getOutputStream().write(response)
                 answer?.let(received::complete)

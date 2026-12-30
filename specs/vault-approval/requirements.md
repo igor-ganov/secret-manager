@@ -35,7 +35,8 @@ no vault key at all, and all the owner ever does is look at the phone and confir
 - **AP-2.1** A request SHALL name the action, the entries, the reason and the program that asks. A request without a
   reason SHALL be refused by the console.
 - **AP-2.2** THE actions SHALL be: `read` entries, `list` names with groups and descriptions but no values, `save` a new
-  or changed entry, `sign-in` to services of the owner (AP-6), `member-link` for a member of the identity provider (AP-7).
+  or changed entry, `sign-in` to services of the owner (AP-6), `member-link` for a member of the identity provider (AP-7),
+  `terminal` for this computer in the owner's remote terminal (AP-9).
 - **AP-2.3** THE server SHALL see neither names, reasons nor values, only ids, sizes and times.
 - **AP-2.4** A request SHALL end after 24 hours without an answer; the console SHALL be able to stop waiting and to
   collect the answer later by the id of the request.
@@ -122,6 +123,33 @@ passkey on the provider's own page and is shown there only; the vault carries no
   SHALL offer first to close the request, which answers that the link was made and opens nothing, and apart from that to make
   another one, with the words that it cancels the one before.
 - **AP-7.5** THE console SHALL end with "granted" for that answer and print nothing about the link.
+
+## AP-9 This computer in the owner's remote terminal
+
+The terminal's page adds the computer with the owner's passkey; the phone carries the request there and the answer back.
+
+- **AP-9.1** A `terminal` request SHALL carry the computer's id at the terminal, its key and the hash of its login there, and a hash of
+  the owner's device if the computer trusts one already. Its name is not in it: THE phone SHALL use the one the owner gave the computer here.
+- **AP-9.2** THE request and its answer SHALL be sealed with a key made from the link key for this kind alone. The phone may use that
+  key while the vault is locked, so it SHALL open and answer nothing else. The server learns the kind and nothing more, and tells the
+  phone with the word `terminal`.
+- **AP-9.3** A computer SHALL have one open request of this kind; a new one ends the one before.
+- **AP-9.4** THE answer SHALL name the owner's account, device and key, and THE console SHALL print them as one line of JSON.
+- **AP-9.5** One press on the notification SHALL open the terminal's page, with a request signed by the application that holds a one-time
+  value S. No finger is asked for by the application, once the vault has been open in this version.
+- **AP-9.6** THE phone SHALL take the answer only on its own listener on `127.0.0.1`, once, within 5 minutes, and only with a MAC under S
+  over the signed request and every field of the answer. S goes to no server.
+- **AP-9.7** THE phone SHALL refuse this kind for a computer that was not confirmed on this phone, for a request older than 24 hours, and
+  for one it has answered.
+- **AP-9.8** WHILE another computer holds the vault key THE phone SHALL not carry the request on, and SHALL name that computer with a way to
+  disconnect it. Except for a computer that says it trusts an owner already: the terminal's page checks that hash.
+- **AP-9.9** AFTER a refusal THE phone SHALL stay silent about this kind from that computer for an hour.
+- **AP-9.10** WHEN the request comes before the vault was opened in this version THE phone SHALL open the vault first, without an error.
+- **AP-9.12** WHILE more than one device holds the vault key THE console SHALL not take the answer to this request, and SHALL name them:
+  any of them could have written it. Except for a computer that says it trusts an owner already. THE phone SHALL not carry the request on
+  when the server shows no vault.
+- **AP-9.11** THE phone SHALL keep the key of this kind in its key store: not exportable, usable only while the phone is unlocked, deleted
+  when the computer is disconnected.
 
 ## AP-8 Words that stay on their line
 

@@ -44,6 +44,9 @@ sealed interface Action {
     /** A link for a member's new device, by the id of the [request] at the provider; whose it is only the provider says (AP-7). */
     data class MemberLink(val request: String) : Action
 
+    /** This computer wants into the owner's terminal, under its [key] and [login] there. [pinned] says which owner it trusts already (AP-9). */
+    data class Terminal(val computer: String, val key: String, val login: String, val pinned: String? = null) : Action
+
     /** A kind this version does not know: a newer one may (AP-6.7). It can only be refused. */
     data object Unknown : Action
 }
@@ -85,6 +88,14 @@ private fun saveOf(entry: VaultEntry): Action {
     return if (isFit) Action.Save(entry) else Action.SaveUnfit(entry.name, unknown)
 }
 
+private fun terminalOf(ask: JsonObject): Action? {
+    val computer = textOf(ask["computer"])?.takeIf(::isTerminalId) ?: return null
+    val key = textOf(ask["key"])?.takeIf(::isHash) ?: return null
+    val login = textOf(ask["login"])?.takeIf(::isHash) ?: return null
+    val pinned = textOf(ask["pinned"])?.takeIf(::isHash)
+    return if ("pinned" in ask && pinned == null) null else Action.Terminal(computer, key, login, pinned)
+}
+
 private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
     null -> null
     "read" -> namesOf(ask["names"])?.let(Action::Read)
@@ -92,6 +103,7 @@ private fun actionOf(ask: JsonObject): Action? = when (textOf(ask["action"])) {
     "save" -> (ask["entry"] as? JsonObject)?.let(::entryOf)?.takeIf { it.name.length <= MAX_NAME }?.let(::saveOf)
     "sign-in" -> signInOf(ask)
     "member-link" -> textOf(ask["request"])?.takeIf(::isRequestId)?.let(Action::MemberLink)
+    "terminal" -> terminalOf(ask)
     else -> Action.Unknown
 }
 

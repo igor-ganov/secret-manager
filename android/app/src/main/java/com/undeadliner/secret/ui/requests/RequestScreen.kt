@@ -46,7 +46,7 @@ typealias LookForLink = suspend (request: String) -> Attempt<LinkWish?>?
 
 /** One request. It stays the one that was opened: what the server shows later cannot take its place under the finger. */
 @Composable
-fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: AnswerWork, onLook: LookForLink, onBack: () -> Unit) {
+fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: AnswerWork, onLook: LookForLink, onTerminal: (Waiting.Question) -> Unit, onBack: () -> Unit) {
     val decision = rememberDecision(onAnswer)
     /* While the answer is on its way, and after it, the page goes on showing what the owner has decided about. */
     val decided = remember { mutableStateOf(entries) }
@@ -61,6 +61,10 @@ fun RequestScreen(waiting: Waiting, entries: List<OpenedEntry>, onAnswer: Answer
             is Action.Save -> SaveRequest(asking, waiting, action.entry)
             is Action.SignIn -> SignInRequest(asking, waiting, action)
             is Action.MemberLink -> LinkRequest(asking, waiting, action.request, onLook)
+            is Action.Terminal -> {
+                val yes = Yes(stringResource(R.string.terminal_connect), icon = R.drawable.ic_sign_in) { onTerminal(waiting) }
+                RequestPage(asking, yes) { Box(it) { TellingRow(R.drawable.ic_fingerprint, stringResource(R.string.terminal_then)) } }
+            }
             Action.Unknown -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unknown_action), it) }
             is Action.SignInUnfit -> RequestPage(asking, null) { UnfitText(stringResource(R.string.request_unknown_permission, action.unknown.joinToString()), it) }
             is Action.SaveUnfit -> RequestPage(asking, null) {

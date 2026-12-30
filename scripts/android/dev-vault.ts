@@ -13,6 +13,7 @@
      POST /dev/ask/read   it asks for entries (?names=a,b), also: list, save (?name=&value=),
                           sign-in (?services=https://a,https://b&permissions=&hours=&new=),
                           member-link (?look=new|made|over|twin|gone),
+                          terminal (?pinned=<hash>),
                           broken (does not open); each with ?program=&reason=&hoursAgo=
      GET  /dev/asked      the computers with their codes, and the answers as they read them
      GET  /dev/releases   a newer version of the application

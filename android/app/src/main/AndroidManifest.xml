@@ -34,7 +34,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The link on the last page of the sign-in. It carries nothing and nothing is read from it. -->
+            <!-- The link on the last page of the sign-in carries nothing. The terminal's page may bring its answer by it, which
+                 counts only with the value of the visit that is open (AP-9.6). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -46,6 +47,12 @@
         <!-- The way from the notification. Not exported, so that no other application can come in as if it were one. -->
         <activity-alias
             android:name=".FromNotification"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <!-- The same for a computer that wants into the terminal: straight on to its page. -->
+        <activity-alias
+            android:name=".FromTerminalNotification"
             android:exported="false"
             android:targetActivity=".MainActivity" />
 

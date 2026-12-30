@@ -20,12 +20,14 @@ android {
         applicationId = "com.undeadliner.secret"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.6.0"
         buildConfigField("String", "SITE", quoted("https://secret.undeadliner.com"))
         buildConfigField("String", "ISSUER", quoted("https://auth.undeadliner.com"))
         /* The provider's client for programs, not for this application. */
         buildConfigField("String", "AGENT_CLIENT_ID", quoted("agent"))
+        /* The page that adds a computer to the owner's terminal (AP-9): a variable of the release, without it no real one. */
+        buildConfigField("String", "TERMINAL", quoted(env("TERMINAL_PAGE") ?: "https://terminal.example.test/connect"))
         buildConfigField("String", "REPOSITORY", quoted(repository))
         buildConfigField("String", "RELEASES", quoted("https://api.github.com/repos/$repository/releases?per_page=30"))
     }
@@ -63,6 +65,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "SITE", quoted("http://127.0.0.1:8799"))
             buildConfigField("String", "ISSUER", quoted("http://127.0.0.1:8798"))
+            buildConfigField("String", "TERMINAL", quoted("http://localhost:8788/terminal/connect"))
             buildConfigField("String", "RELEASES", quoted("http://127.0.0.1:8799/dev/releases"))
         }
     }

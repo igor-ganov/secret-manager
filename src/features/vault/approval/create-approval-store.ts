@@ -29,6 +29,8 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
   const change = async (...statements: readonly D1PreparedStatement[]): Promise<boolean> =>
     (await database.batch(statements)).at(-1)?.meta.changes === 1;
 
+  const kindOf = (kind: string | null): Pick<StoredAsk, 'kind'> => (kind === 'terminal' ? { kind } : {});
+
   const exists = async (statement: D1PreparedStatement): Promise<boolean> => (await statement.first()) !== null;
 
   const isConnected = (vaultId: string, clientId: string): Promise<boolean> =>
@@ -146,14 +148,24 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
 
     removeClient: (vaultId, clientId) =>
       change(
+        database.prepare(`DELETE FROM vault_ask_kinds WHERE vault_id = ?1 AND request_id IN (SELECT request_id FROM vault_asks WHERE vault_id = ?1 AND client_id = ?2)`).bind(vaultId, clientId),
         database.prepare('DELETE FROM vault_asks WHERE vault_id = ?1 AND client_id = ?2').bind(vaultId, clientId),
         database.prepare('DELETE FROM vault_computers WHERE vault_id = ?1 AND client_id = ?2').bind(vaultId, clientId),
       ),
 
     /* A closed ask counts for a while longer, or one computer could write
        without an end by asking and taking back. */
-    addAsk: async (vaultId, { requestId, clientId, ask }) => {
+    addAsk: async (vaultId, { requestId, clientId, ask, kind }) => {
+      /* Before the ask, as an id that is taken keeps the kind it has. Without an ask the sweep removes it. */
+      const keepKind = database
+        .prepare(
+          `INSERT INTO vault_ask_kinds (vault_id, request_id, kind)
+           SELECT ?1, ?2, ?3 WHERE ?3 <> '' AND NOT EXISTS (SELECT 1 FROM vault_asks WHERE vault_id = ?1 AND request_id = ?2)
+           ON CONFLICT DO NOTHING`,
+        )
+        .bind(vaultId, requestId, kind ?? '');
       const added = await change(
+        keepKind,
         database
           .prepare(
             `INSERT INTO vault_asks (vault_id, client_id, request_id, ask, created_at)
@@ -179,18 +191,31 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
       (
         await database
           .prepare(
-            `SELECT requestId, clientId, ask, createdAt FROM (
-               SELECT request_id AS requestId, client_id AS clientId, ask, created_at AS createdAt,
+            `SELECT requestId, clientId, ask, createdAt, kind FROM (
+               SELECT (SELECT kind FROM vault_ask_kinds AS kinds WHERE kinds.vault_id = ?1 AND kinds.request_id = vault_asks.request_id) AS kind,
+                      request_id AS requestId, client_id AS clientId, ask, created_at AS createdAt,
                       SUM(LENGTH(ask)) OVER (ORDER BY LENGTH(ask), created_at, request_id) AS size
                FROM vault_asks WHERE vault_id = ?1 AND ${IS_OPEN} AND created_at > ?2)
              WHERE size <= ?3 ORDER BY createdAt, requestId`,
           )
           .bind(vaultId, now() - OPEN_MS, MAX_TEXT)
-          .all<StoredAsk>()
-      ).results,
+          .all<Omit<StoredAsk, 'kind'> & { readonly kind: string | null }>()
+      ).results.map(({ kind, ...open }) => ({ ...open, ...kindOf(kind) })),
 
-    hasOpenAsks: (vaultId) =>
-      exists(database.prepare(`SELECT 1 FROM vault_asks WHERE vault_id = ?1 AND ${IS_OPEN} AND created_at > ?2`).bind(vaultId, now() - OPEN_MS)),
+    openNews: async (vaultId) => {
+      const row = await database
+        .prepare(
+          `SELECT COUNT(*) AS open, COUNT(kinds.kind) AS terminals FROM vault_asks
+           LEFT JOIN vault_ask_kinds AS kinds ON kinds.vault_id = vault_asks.vault_id AND kinds.request_id = vault_asks.request_id
+           WHERE vault_asks.vault_id = ?1 AND ${IS_OPEN} AND created_at > ?2`,
+        )
+        .bind(vaultId, now() - OPEN_MS)
+        .first<{ readonly open: number; readonly terminals: number }>();
+      if (row === null || row.open === 0) {
+        return undefined;
+      }
+      return row.open === row.terminals ? 'terminal' : 'ask';
+    },
 
     vaultsWithOpenAsks: async () =>
       (
@@ -252,6 +277,7 @@ export const createApprovalStore = ({ database, now }: Dependencies): ApprovalSt
           )
           .bind(now(), now() - OPEN_MS, now() - ANSWER_MS),
         database.prepare('DELETE FROM vault_asks WHERE created_at <= ?1').bind(now() - ASK_ID_MS),
+        database.prepare('DELETE FROM vault_ask_kinds WHERE NOT EXISTS (SELECT 1 FROM vault_asks WHERE vault_asks.vault_id = vault_ask_kinds.vault_id AND vault_asks.request_id = vault_ask_kinds.request_id)'),
         database.prepare('DELETE FROM vault_computers WHERE connected_at = 0 AND created_at <= ?1').bind(now() - OPEN_MS),
       ]);
     },

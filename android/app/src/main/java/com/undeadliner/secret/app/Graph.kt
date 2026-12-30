@@ -2,6 +2,7 @@ package com.undeadliner.secret.app
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import com.undeadliner.secret.BuildConfig
 import com.undeadliner.secret.R
@@ -20,9 +21,13 @@ import com.undeadliner.secret.push.Notifications
 import com.undeadliner.secret.signin.AgentConfig
 import com.undeadliner.secret.signin.AgentSignIn
 import com.undeadliner.secret.signin.BrowserPage
+import com.undeadliner.secret.signin.fieldsOf
 import com.undeadliner.secret.signin.SsoConfig
 import com.undeadliner.secret.signin.SsoSession
 import com.undeadliner.secret.signin.platformHttp
+import com.undeadliner.secret.terminal.Fields
+import com.undeadliner.secret.terminal.TerminalMemories
+import com.undeadliner.secret.terminal.isWorthTelling
 import com.undeadliner.secret.update.UpdateCheck
 import com.undeadliner.secret.vault.HttpVaultTransport
 import com.undeadliner.secret.vault.VaultHttp
@@ -62,6 +67,11 @@ class Graph(application: Application) {
     val approvals: ApprovalTransport = HttpApprovalTransport(http)
     val notifications: Notifications = Notifications(application, HttpPushServer(http), files.pushIds)
     val notice: AskNotice = AskNotice(application)
+    val terminals: TerminalMemories = TerminalMemories(files.terminal)
+    private val terminalBack = MutableSharedFlow<Fields>(extraBufferCapacity = 1)
+    val terminalPage: TerminalPage = TerminalPage(front, terminalBack, {
+        BrowserPage(application.getString(R.string.terminal_page_done), application.getString(R.string.browser_back), "${BuildConfig.APPLICATION_ID}:/back")
+    })
     val updates: UpdateCheck = UpdateCheck(BuildConfig.RELEASES, BuildConfig.VERSION_NAME, platformHttp, SystemClock::elapsedRealtime)
 
     /** Work that no screen waits for. */
@@ -75,6 +85,26 @@ class Graph(application: Application) {
 
     /** An open vault on the screen shows the request itself; otherwise there is the notification. */
     fun somethingArrived(kind: AskKind) {
+        if (kind == AskKind.Terminal) scope.launch { if (isTerminalDue()) announce(kind) } else announce(kind)
+    }
+
+    /** The word does not say which computer it is, so the phone looks only when it has to be silent about one (AP-9.9). */
+    private suspend fun isTerminalDue(): Boolean {
+        val memory = terminals.get()
+        val now = System.currentTimeMillis()
+        val isAnyQuiet = memory.refusedAt.keys.any { memory.isQuiet(it, now) }
+        return !isAnyQuiet || when (val asks = attempt { approvals.asks() }) {
+            is Attempt.Done -> isWorthTelling(asks.value, memory, now)
+            is Attempt.Failed -> memory.computers.any { !memory.isQuiet(it.clientId, now) }
+        }
+    }
+
+    /** The other way back from the terminal's page, by the address of this application. Whatever comes has to know the open visit. */
+    fun returned(address: Uri) {
+        address.encodedQuery?.let(::fieldsOf)?.takeIf { it.isNotEmpty() }?.let(terminalBack::tryEmit)
+    }
+
+    private fun announce(kind: AskKind) {
         if (!(front.isOnScreen() && arrived.subscriptionCount.value > 0 && arrived.tryEmit(Unit))) {
             notice.show(kind)
         }

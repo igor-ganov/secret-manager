@@ -125,7 +125,7 @@ describe('telling the phones (AP-3.1)', () => {
     expect(JSON.stringify(init?.headers)).not.toContain(vaultId);
   });
 
-  test('says one of two words, and nothing else', async () => {
+  test('says one word, and nothing else', async () => {
     const { store, sent, clock, notifier } = await build(async () => new Response(undefined, { status: 201 }));
     const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
     const mine = await exportDevicePublicKey(pair);
