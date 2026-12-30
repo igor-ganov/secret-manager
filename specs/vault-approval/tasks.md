@@ -29,4 +29,6 @@ Every task starts with a failing test.
 - [x] 17. A forged answer of a device with the vault key — AP-9.12 — `vault-approval.integration.test.ts`, `TerminalConnectorTest`
 - [ ] 18. Requests refused by the owner are kept in the phone's `terminals.answered` like the granted ones — AP-9.7
 - [ ] 19. The phone deletes the key of this kind at the moment of disconnecting — AP-9.11
+- [ ] 20. The console remembers the holders of the vault key when it sends this request; more than one then or when the answer is collected:
+  the answer is dropped, and the request is sent again after the disconnecting — AP-9.12
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5
