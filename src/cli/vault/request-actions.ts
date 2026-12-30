@@ -1,5 +1,6 @@
 import { MAX_NAME, MAX_NAMES, MAX_PROGRAM, MAX_REASON, type Ask } from '../../features/vault/approval/approval-messages.ts';
 import { DEFAULT_HOURS, isCodeChallenge, isPermission, isRequestId, isServiceAddress, MAX_HOURS, MAX_PERMISSIONS, MAX_SERVICES } from '../../features/vault/approval/service-address.ts';
+import { isHex32, isTerminalId } from '../../features/vault/approval/terminal-ids.ts';
 import { isOneLine } from '../../features/vault/approval/is-one-line.ts';
 import type { VaultEntry } from '../../features/vault/client/vault-entry.ts';
 import { EXIT, failed, succeeded, type Outcome } from '../outcome.ts';
@@ -23,6 +24,7 @@ const UNFIT_SIGN_IN = failed(
   EXIT.usage,
 );
 const UNFIT_LINK = failed('Give the id of the request at the provider (--request), and nothing else: the phone asks the provider whose link it is.', EXIT.usage);
+const UNFIT_TERMINAL = failed('For the program of the terminal: --computer <id>, --key and --login as 64 hexadecimal digits, --pinned the same if it trusts an owner already.', EXIT.usage);
 const FILE_EXISTS = failed('That file exists already; nobody was asked.', EXIT.rejected);
 const NO_FOLDER = failed('That folder cannot be made; nobody was asked.', EXIT.rejected);
 const UNKNOWN = failed('This computer has no such request. Those it has: secret vault answer', EXIT.rejected);
@@ -151,6 +153,35 @@ export const requestMemberLink = (context: VaultCommandContext, args: VaultArgs)
       : askOwner(context, { ...who, action: 'member-link', request }, { form: 'one', noWait: args.flags.has('no-wait') });
   });
 
+type Computer = Pick<Extract<Ask, { action: 'terminal' }>, 'computer' | 'key' | 'login' | 'pinned'>;
+
+const computerOf = ({ names, options }: VaultArgs): Computer | undefined => {
+  const { computer = '', key = '', login = '', pinned } = options;
+  const isFit = names.length === 0 && isTerminalId(computer) && [key, login, pinned ?? key].every(isHex32);
+  return isFit ? { computer, key, login, ...(pinned === undefined ? {} : { pinned }) } : undefined;
+};
+
+/* The owner has one request of this kind before him, the latest (AP-9.3). */
+const takeBackOlder = async (context: VaultCommandContext): Promise<void> => {
+  const { approvals, keychain, site } = context;
+  for (const { requestId, action } of await listAsks(keychain, site)) {
+    if (action === 'terminal') {
+      await withRetries(context, () => approvals.closeAsk(requestId));
+      await forgetAsk(keychain, site, requestId);
+    }
+  }
+};
+
+export const requestTerminal = (context: VaultCommandContext, args: VaultArgs): Promise<Outcome> =>
+  withWho(context, args, async (who) => {
+    const computer = computerOf(args);
+    if (computer === undefined) {
+      return UNFIT_TERMINAL;
+    }
+    await takeBackOlder(context);
+    return askOwner(context, { ...who, action: 'terminal', ...computer }, { form: 'one', noWait: args.flags.has('no-wait') });
+  });
+
 const showWaiting = async ({ approvals, keychain, site, print }: VaultCommandContext): Promise<Outcome> => {
   for (const { requestId, action, sentAt } of await listAsks(keychain, site)) {
     const found = await approvals.findAsk(requestId);
@@ -173,7 +204,7 @@ export const collect = async (context: VaultCommandContext, args: VaultArgs): Pr
   if (ask === undefined || link === undefined) {
     return ask === undefined ? UNKNOWN : NOT_CONNECTED;
   }
-  const unasked = ask.action === 'sign-in' || ask.action === 'member-link' ? undefined : terminalOf(context, ask.form);
+  const unasked = ask.action === 'sign-in' || ask.action === 'member-link' || ask.action === 'terminal' ? undefined : terminalOf(context, ask.form);
   const destination = destinationOf(context, args, ask.form) ?? ask.destination ?? unasked;
   if ((ask.action === 'read' || ask.action === 'sign-in') && destination === undefined) {
     return NO_PLACE;

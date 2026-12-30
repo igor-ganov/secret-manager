@@ -142,6 +142,23 @@ describe('approval api', () => {
     expect((await owner('PUT', '/asks/r9/answer', { answer: 'eA' })).status).toBe(409);
   });
 
+  test('the phone is told that a computer wants into the terminal, and the server learns no more (AP-9.2)', async () => {
+    const { owner, told, late, work } = await connected();
+    told.length = 0;
+    const terminal = { ...ASK, kind: 'terminal' } as const;
+    expect((await owner('POST', '/asks', { ...ASK, kind: 'read' })).status).toBe(400);
+    expect((await owner('POST', '/asks', terminal)).status).toBe(204);
+    await owner('GET', '/asks/r1');
+    await owner('GET', '/clients/c1');
+    await Promise.all(work);
+    expect([told, late]).toEqual([[`${VAULT} terminal`], [`${VAULT} terminal`]]);
+    expect(await (await owner('GET', '/asks')).json()).toEqual({ asks: [{ ...terminal, createdAt: 1000 }] });
+    await owner('POST', '/asks', { ...ASK, requestId: 'r2' });
+    await owner('GET', '/asks/r1');
+    await Promise.all(work);
+    expect(late.at(-1)).toBe(`${VAULT} ask`);
+  });
+
   test('a computer that still waits makes up for a notification that was held back', async () => {
     const { owner, late, work } = await connected();
     const seen = async () => { await Promise.all(work); return late.splice(0); };

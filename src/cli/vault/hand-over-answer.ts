@@ -121,5 +121,10 @@ export const handOverAnswer = async (context: VaultCommandContext, ask: SentAsk,
   if (answer.kind === 'link-made' && ask.action === 'member-link') {
     return done(succeeded);
   }
+  if (answer.kind === 'terminal' && ask.action === 'terminal') {
+    const { account, device, key } = answer;
+    context.print(JSON.stringify({ account, device, key }));
+    return done(succeeded);
+  }
   return done(ODD);
 };

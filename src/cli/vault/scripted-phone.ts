@@ -11,6 +11,7 @@ import { createVaultKey } from '../../features/vault/crypto/create-vault-key.ts'
 import { commitTo, CONNECT_NONCE_BYTES, connectCodeOf, shownCode, transcriptOf } from '../../features/vault/crypto/connect-code.ts';
 import { createDeviceKeyPair, exportDevicePublicKey } from '../../features/vault/crypto/device-wrapping.ts';
 import { deriveLinkKey } from '../../features/vault/crypto/link-key.ts';
+import { deriveTerminalKey } from '../../features/vault/crypto/terminal-key.ts';
 import { wrapMetLink } from '../../features/vault/crypto/met-link.ts';
 
 const client = z.object({
@@ -18,9 +19,9 @@ const client = z.object({
   createdAt: z.number(), seenAt: z.number(), connectedAt: z.number(),
 });
 const clients = z.object({ now: z.number(), clients: z.array(client) });
-const asks = z.object({ asks: z.array(z.object({ requestId: z.string(), clientId: z.string(), ask: z.string() })) });
+const asks = z.object({ asks: z.array(z.object({ requestId: z.string(), clientId: z.string(), ask: z.string(), kind: z.literal('terminal').optional() })) });
 
-export type OpenRequest = { readonly requestId: string; readonly clientId: string; readonly sealed: string; readonly ask: Ask };
+export type OpenRequest = { readonly requestId: string; readonly clientId: string; readonly sealed: string; readonly kind?: 'terminal' | undefined; readonly ask: Ask };
 
 type SignInAsk = Extract<Ask, { action: 'sign-in' }>;
 
@@ -61,19 +62,30 @@ export const createScriptedPhone = async ({ url, accessToken, signIn = async ({ 
       return [{ kind: 'put', entryId: existing?.entryId ?? randomBase64url(12), entry: kept ?? entry }];
     });
 
+  const keyFor = async ({ clientId, kind }: Pick<OpenRequest, 'clientId' | 'kind'>): Promise<CryptoKey> =>
+    kind === 'terminal' ? deriveTerminalKey(await linkKeyOf(clientId)) : linkKeyOf(clientId);
+
+  /* Each key opens its own kind only, and the text must be of that kind. */
+  const read = async (request: Pick<OpenRequest, 'requestId' | 'clientId' | 'sealed' | 'kind'>): Promise<Ask | undefined> => {
+    const { requestId, clientId, sealed, kind } = request;
+    const opened = await openAsk(await keyFor(request), { vaultId, clientId, requestId }, fromBase64url(sealed));
+    const ask = opened === undefined ? undefined : decodeAsk(opened);
+    return (ask?.action === 'terminal') === (kind === 'terminal') ? ask : undefined;
+  };
+
   /* Every open ask, also one that does not open (`ask: undefined`). */
   const openRequests = async () => {
     const found = asks.parse(await (await call('GET', '/asks', [200])).json()).asks;
     return Promise.all(
-      found.map(async ({ requestId, clientId, ask }) => {
-        const opened = await openAsk(await linkKeyOf(clientId), { vaultId, clientId, requestId }, fromBase64url(ask));
-        return { requestId, clientId, sealed: ask, ask: opened === undefined ? undefined : decodeAsk(opened) };
+      found.map(async ({ requestId, clientId, ask: sealed, kind }) => {
+        const request = { requestId, clientId, sealed, kind };
+        return { ...request, ask: await read(request) };
       }),
     );
   };
 
-  const sealFor = async ({ requestId, clientId, sealed }: Pick<OpenRequest, 'requestId' | 'clientId' | 'sealed'>, answer: Answer): Promise<string> =>
-    toBase64url(await sealAnswer(await linkKeyOf(clientId), { vaultId, clientId, requestId }, fromBase64url(sealed), encodeAnswer(answer)));
+  const sealFor = async ({ requestId, clientId, sealed, kind }: Pick<OpenRequest, 'requestId' | 'clientId' | 'sealed' | 'kind'>, answer: Answer): Promise<string> =>
+    toBase64url(await sealAnswer(await keyFor({ clientId, kind }), { vaultId, clientId, requestId }, fromBase64url(sealed), encodeAnswer(answer)));
 
   const send = async (requestId: string, answer: string): Promise<number> =>
     (await call('PUT', `/asks/${requestId}/answer`, [204, 409], { answer })).status;
@@ -99,6 +111,8 @@ export const createScriptedPhone = async ({ url, accessToken, signIn = async ({ 
         return { kind: 'signed-in', code: await signIn(ask) };
       case 'member-link':
         return { kind: 'link-made' };
+      case 'terminal':
+        return { kind: 'terminal', account: 'account-1', device: 'device-2', key: 'd'.repeat(64) };
     }
   };
 
@@ -143,6 +157,7 @@ export const createScriptedPhone = async ({ url, accessToken, signIn = async ({ 
     entries,
     put,
     openRequests,
+    read,
     call,
     sealFor,
     send,

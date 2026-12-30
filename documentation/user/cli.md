@@ -187,6 +187,7 @@ The phone gets a notification. Open it, compare the six digits with those on the
 | `secret vault save <name> --why <text> [--file <file> \| --stdin] [--about <text>] [--group <group>] …` | asks to save a new entry, or a new value of an old one |
 | `secret vault sign-in <service>… --challenge <S256> --why <text> (--out <file> \| --stdout)` | asks for a sign-in for a program; the program gets a one-time code |
 | `secret vault member-link --request <id> --why <text>` | asks the owner to make a link for a member's new device; the link is shown to him only |
+| `secret vault terminal --computer <id> --key <hex> --login <hex> --why <text>` | for the program of a remote terminal: asks the owner to connect this computer to it |
 | `secret vault answer <request> [--out <path> \| --stdout]` | collects an answer later; without a request it lists those that wait |
 | `secret vault withdraw <request>` | takes a request back |
 | `secret vault get <name> --why <text> [--out <file> \| --stdout]` | one value |
@@ -198,6 +199,10 @@ The phone gets a notification. Open it, compare the six digits with those on the
   S256 challenge; the code is useless without the verifier and has to be redeemed at the identity provider within minutes.
 - `member-link` takes the id of a request the program has left at the identity provider. The phone asks the provider whose
   account it is; exit code 0 says that the owner has made the link, which this computer never sees.
+- `terminal` prints one line of JSON when the owner has connected the computer: `account`, `device` and `key`, the owner's
+  device that this computer may trust. `--pinned <hex>` says that it trusts one already. A new request of this kind takes
+  the place of the one before.
+- An option may be written as `--name=value` too, which also takes a value that begins with dashes.
 - `--why` takes up to 500 characters, `--as` 100, one line each without hidden marks; one request names at most 50 entries.
 - One computer can have 20 requests at a time; one that is closed counts for 10 minutes more.
 - `--as <program>` says who asks, for example the name of an assistant. It is shown on the phone as it is given.

@@ -21,7 +21,7 @@ export const nonceRequest = z.strictObject({ nonce: bytes32 });
 
 export const linkRequest = z.strictObject({ wrapped: sealed(1000) });
 
-export const askRequest = z.strictObject({ requestId: id, clientId: id, ask: sealed(MAX_SEALED) });
+export const askRequest = z.strictObject({ requestId: id, clientId: id, ask: sealed(MAX_SEALED), kind: z.literal('terminal').exactOptional() });
 
 export const answerRequest = z.strictObject({ answer: sealed(MAX_SEALED) });
 

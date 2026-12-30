@@ -248,3 +248,39 @@ describe('asks (AP-2, AP-4)', () => {
     expect((await store.listOpenAsks('v1')).map(({ requestId }) => requestId)).toEqual(['large']);
   });
 });
+
+describe('requests for the terminal (AP-9.2)', () => {
+  const terminal = { ...ask('r1'), kind: 'terminal' } as const;
+
+  test('keep their kind, and only they have one', async () => {
+    const { store } = await build();
+    expect(await store.openNews('v1')).toBeUndefined();
+    await store.addAsk('v1', terminal);
+    expect(await store.openNews('v1')).toBe('terminal');
+    await store.addAsk('v1', ask('r2'));
+    expect(await store.listOpenAsks('v1')).toEqual([{ ...terminal, createdAt: 1000 }, { ...ask('r2'), createdAt: 1000 }]);
+    expect(await store.openNews('v1')).toBe('ask');
+    await store.closeAsk('v1', 'r2');
+    expect(await store.openNews('v1')).toBe('terminal');
+  });
+
+  test('an id that is taken does not change the kind of the first request', async () => {
+    const { store } = await build();
+    await store.addAsk('v1', ask('r1'));
+    expect(await store.addAsk('v1', terminal)).toBe('taken');
+    expect(await store.listOpenAsks('v1')).toEqual([{ ...ask('r1'), createdAt: 1000 }]);
+  });
+
+  test('nothing of the kind stays when the request or its computer is gone', async () => {
+    const { store, db, at } = await build();
+    const kinds = () => db.query('SELECT request_id FROM vault_ask_kinds').all().length;
+    await store.addAsk('v1', terminal);
+    expect(kinds()).toBe(1);
+    at(1000 + ASK_ID_MS);
+    await store.sweep();
+    expect(kinds()).toBe(0);
+    await store.addAsk('v1', { ...terminal, requestId: 'r3' });
+    await store.removeClient('v1', 'c1');
+    expect(kinds()).toBe(0);
+  });
+});

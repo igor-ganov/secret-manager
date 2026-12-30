@@ -36,6 +36,7 @@ ask    = { program, reason, askedAt, action: "read",  names: [string, …] }
        | { program, reason, askedAt, action: "sign-in", codeChallenge, resources: [string, …], permissions: [string, …],
            hours, request: string, machine?: string }
        | { program, reason, askedAt, action: "member-link", request: string }
+       | { program, reason, askedAt, action: "terminal", computer: string, key: hex, login: hex, pinned?: hex }
 answer = { kind: "refused" }
        | { kind: "read",  items: [{ asked, entry } | { asked, refused: true }, …] }
        | { kind: "list",  items: [{ name, group, description, kind }, …] }
@@ -257,3 +258,16 @@ program   redeems code + v at the provider for a sign-in of its own that ends by
 Rejected: the phone uses its own refresh token to get a code for the program (whoever holds an unlocked phone, or that token,
 could let programs in without the passkey); the code of the device authorization grant (the owner would compare one more code,
 and the provider would need one more endpoint); a long-lived key in the vault (never ends, and is copied with every `ask`).
+
+## 9. A computer in the remote terminal
+
+```
+terminalKey = HKDF-SHA-256(linkKey, info: ["vault/terminal/v1"])
+```
+
+- The ask and its answer use the contexts of section 1 with `terminalKey` in place of the link key. A text that opens with one of
+  the keys and is of the other's kind is refused.
+- `POST /asks` takes `kind: "terminal"`, and `GET /asks` gives it back. It is kept in `vault_ask_kinds`, a table of its own, so the
+  schema can still be applied again and again. A wrong kind only makes the ask unreadable.
+- A late notification says `terminal` only when nothing else is open.
+- The answer has the kind `terminal` with `account`, `device` and `key`.

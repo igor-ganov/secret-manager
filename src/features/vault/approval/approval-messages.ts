@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { entryFields, entryOf, fieldsOf, type VaultEntry } from '../client/vault-entry.ts';
 import { isCodeChallenge, isPermission, isRequestId, isServiceAddress, MAX_HOURS, MAX_PERMISSIONS, MAX_SERVICES } from './service-address.ts';
+import { isHex32, isTerminalId } from './terminal-ids.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -44,12 +45,19 @@ const signIn = z
 /* Whose link it is, and into what, the phone asks the provider: a computer's words about it would only mislead (AP-7.1). */
 const memberLink = z.object({ ...who, action: z.literal('member-link'), request: z.string().refine(isRequestId) });
 
+const terminalId = z.string().refine(isTerminalId);
+const hex32 = z.string().refine(isHex32);
+
+/* The computer's name is not here: the phone shows the one the owner gave it (AP-9.1). */
+const terminal = z.object({ ...who, action: z.literal('terminal'), computer: terminalId, key: hex32, login: hex32, pinned: hex32.exactOptional() });
+
 const ask = z.discriminatedUnion('action', [
   z.object({ ...who, action: z.literal('read'), names: z.array(z.string().min(1).max(MAX_NAME)).min(1).max(MAX_NAMES) }),
   z.object({ ...who, action: z.literal('list') }),
   z.object({ ...who, action: z.literal('save'), entry: savedEntry }),
   signIn,
   memberLink,
+  terminal,
 ]);
 
 const readItem = z.union([
@@ -68,6 +76,7 @@ const answer = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('saved'), name: z.string() }),
   z.object({ kind: z.literal('signed-in'), code: z.string().min(1).max(MAX_CODE) }),
   z.object({ kind: z.literal('link-made') }),
+  z.object({ kind: z.literal('terminal'), account: terminalId, device: terminalId, key: hex32 }),
 ]);
 
 type Who = { readonly program: string; readonly reason: string; readonly askedAt: number };
@@ -89,6 +98,15 @@ export type Ask = Who &
         readonly machine?: string;
       }
     | { readonly action: 'member-link'; readonly request: string }
+    | {
+        readonly action: 'terminal';
+        readonly computer: string;
+        /* Its key, and the hash of the login it made for the terminal's server. */
+        readonly key: string;
+        readonly login: string;
+        /* It trusts an owner already: a hash of whom. */
+        readonly pinned?: string;
+      }
   );
 
 export type ReadItem =
@@ -106,7 +124,9 @@ export type Answer =
   | { readonly kind: 'saved'; readonly name: string }
   | { readonly kind: 'signed-in'; readonly code: string }
   /* The link itself stays on the provider's page (AP-7.3). */
-  | { readonly kind: 'link-made' };
+  | { readonly kind: 'link-made' }
+  /* Whom the computer may trust from now on. */
+  | { readonly kind: 'terminal'; readonly account: string; readonly device: string; readonly key: string };
 
 const encode = (message: unknown): Bytes => new TextEncoder().encode(JSON.stringify(message));
 

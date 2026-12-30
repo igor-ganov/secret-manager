@@ -203,6 +203,14 @@ CREATE TABLE IF NOT EXISTS vault_asks (
 
 CREATE INDEX IF NOT EXISTS vault_asks_created ON vault_asks (created_at);
 
+-- The asks the phone reads before the vault opens (AP-9.2); the others have no row.
+CREATE TABLE IF NOT EXISTS vault_ask_kinds (
+  vault_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  PRIMARY KEY (vault_id, request_id)
+);
+
 -- Web Push subscriptions, one per phone.
 CREATE TABLE IF NOT EXISTS vault_push (
   vault_id TEXT NOT NULL,

@@ -31,7 +31,7 @@ const destination = z.discriminatedUnion('kind', [
 const stored = z.object({
   requestId: z.string(),
   askHash: z.string(),
-  action: z.enum(['read', 'list', 'save', 'sign-in', 'member-link']),
+  action: z.enum(['read', 'list', 'save', 'sign-in', 'member-link', 'terminal']),
   form: z.enum(['one', 'many']),
   names: z.number(),
   sentAt: z.number(),

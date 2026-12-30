@@ -5,7 +5,7 @@ import { answerRequest, askRequest, connectRequest, linkRequest, meetingRequest,
 import type { ApprovalStore } from './approval-store.ts';
 
 /* The whole of what a notification says. */
-export type News = 'ask' | 'connect';
+export type News = 'ask' | 'connect' | 'terminal';
 
 /* "There is something to answer", and nothing else. Never fails. */
 export type OwnerNotifier = {
@@ -66,7 +66,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier, now }: De
       handle: async ({ vaultId }, _request, params, background) => {
         const state = await store.lookForLink(vaultId, params['clientId'] ?? '');
         if (state?.phoneKey === '') {
-          background(notifier.tellLate(vaultId, async () => ((await store.hasOpenAsks(vaultId)) ? 'ask' : 'connect')));
+          background(notifier.tellLate(vaultId, async () => (await store.openNews(vaultId)) ?? 'connect'));
         }
         return state === undefined ? notFound(NO_CLIENT) : jsonResponse({ vaultId, ...state });
       },
@@ -117,7 +117,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier, now }: De
         withBody(request, askRequest, async (ask) => {
           switch (await store.addAsk(vaultId, ask)) {
             case 'ok':
-              background(notifier.tell(vaultId, 'ask'));
+              background(notifier.tell(vaultId, ask.kind ?? 'ask'));
               return noContent();
             case 'not-connected':
               return notFound('This computer is not connected.');
@@ -139,7 +139,7 @@ export const createApprovalRoutes = ({ store, push, pushKey, notifier, now }: De
       handle: async ({ vaultId }, _request, params, background) => {
         const state = await store.findAsk(vaultId, params['requestId'] ?? '');
         if (state?.state === 'waiting') {
-          background(notifier.tellLate(vaultId, async () => 'ask'));
+          background(notifier.tellLate(vaultId, async () => (await store.openNews(vaultId)) ?? 'ask'));
         }
         return state === undefined ? notFound('There is no such request.') : jsonResponse(state);
       },

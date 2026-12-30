@@ -55,7 +55,7 @@ export const createWorkerVault = (
   /* The computer that asked may have stopped waiting, so nobody else would do it. */
   const tellLate = async (): Promise<void> => {
     const { notifier } = await (api ??= createApi());
-    await Promise.all((await approvals.vaultsWithOpenAsks()).map((vaultId) => notifier.tellLate(vaultId, async () => 'ask')));
+    await Promise.all((await approvals.vaultsWithOpenAsks()).map((vaultId) => notifier.tellLate(vaultId, async () => (await approvals.openNews(vaultId)) ?? 'ask')));
   };
 
   return {
