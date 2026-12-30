@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         protectScreen()
         enableEdgeToEdge()
         if (savedInstanceState == null) {
-            followNotification(intent)
+            take(intent)
         }
         setContent {
             SecretTheme { SecretApp(model, graph) }
@@ -57,7 +57,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** Nothing is left of an answer when the window is made anew. */
+    private fun take(intent: Intent) {
         followNotification(intent)
+        intent.data = null
     }
 
     /** By the name that only this application can start: an unlock on this way may also stand for the finger of an answer (AP-3.4). */
@@ -65,6 +71,10 @@ class MainActivity : ComponentActivity() {
         if (intent.component?.className == AskNotice.DOOR) {
             model.callToRequests()
         }
+        if (intent.component?.className == AskNotice.TERMINAL_DOOR) {
+            model.terminal.call()
+        }
+        intent.data?.let(graph::returned)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {

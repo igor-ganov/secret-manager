@@ -12,6 +12,7 @@ import com.undeadliner.secret.crypto.commitOf
 import com.undeadliner.secret.crypto.connectCodeOf
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.openAsk
+import com.undeadliner.secret.crypto.terminalKeyOf
 import com.undeadliner.secret.crypto.transcriptOf
 import com.undeadliner.secret.crypto.unwrapMetLink
 import com.undeadliner.secret.list
@@ -44,6 +45,11 @@ class ApprovalVectorsTest {
         linkKey.use { assertArrayEquals(vectors.bytes("linkKey"), it) }
     }
 
+    @Test
+    fun `the key for the terminal is the same`() {
+        terminalKeyOf(linkKey).use { assertArrayEquals(vectors.bytes("terminalKey"), it) }
+    }
+
     private val claim = ConnectClaim(place.clientId, place.label, vectors.text("publicKey"))
     private val transcript = transcriptOf(Vectors.vaultId, claim, vectors.text("phoneKey"), vectors.text("phoneNonce"), vectors.text("nonce"))
 
@@ -73,12 +79,14 @@ class ApprovalVectorsTest {
     fun `asks open and are understood`() {
         val asks = vectors.list("messages").map { message ->
             val sealed = message.jsonObject.part("ask")
-            val opened = checkNotNull(openAsk(linkKey, placeOf(message), sealed.bytes("sealed")))
+            val (key, other) = listOf(linkKey, terminalKeyOf(linkKey)).let { if ("terminal" in sealed.text("json")) it.reversed() else it }
+            val opened = checkNotNull(openAsk(key, placeOf(message), sealed.bytes("sealed")))
+            assertNull(openAsk(other, placeOf(message), sealed.bytes("sealed")))
             assertEquals(sealed.text("json"), opened.decodeToString())
-            assertNull(openAsk(linkKey, placeOf(message).copy(requestId = "other"), sealed.bytes("sealed")))
+            assertNull(openAsk(key, placeOf(message).copy(requestId = "other"), sealed.bytes("sealed")))
             checkNotNull(decodeAsk(opened))
         }
-        assertEquals(listOf(Action.Read::class, Action.ListNames::class, Action.Save::class, Action.SignIn::class, Action.MemberLink::class), asks.map { it.action::class })
+        assertEquals(listOf(Action.Read::class, Action.ListNames::class, Action.Save::class, Action.SignIn::class, Action.Terminal::class, Action.MemberLink::class), asks.map { it.action::class })
         assertEquals(setOf("Проверить \"demo\" \\ 🔑"), asks.map(Ask::reason).toSet())
     }
 
@@ -94,6 +102,7 @@ class ApprovalVectorsTest {
         "saved" -> Answer.Saved(json.text("name"))
         "signed-in" -> Answer.SignedIn(json.text("code"))
         "link-made" -> Answer.LinkMade
+        "terminal" -> Answer.Terminal(json.text("account"), json.text("device"), json.text("key"))
         else -> Answer.Names(json.list("items").map { listed -> OpenedEntry("id", 1, checkNotNull(entryOf(JsonObject(listed.jsonObject + ("value" to EMPTY))))) })
     }
 

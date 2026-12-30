@@ -22,6 +22,25 @@ class InboxReaderTest {
     }
 
     @Test
+    fun `a request for the terminal opens with its own key alone, and that key opens nothing else (AP-9_2)`() {
+        val question = waiting(computer.asksTerminal()).single() as Waiting.Question
+        assertEquals(Action.Terminal("device-1", "a1".repeat(32), "b2".repeat(32)), question.ask.action)
+        assertTrue(waiting(computer.withLinkKey()).single() is Waiting.Unreadable)
+        assertTrue(waiting(computer.asksTerminal(askJson(read))).single() is Waiting.Unreadable)
+        assertTrue(waiting(computer.asks(askJson(TERMINAL))).single() is Waiting.Unreadable)
+        assertTrue(waiting(computer.asksTerminal().copy(kind = null)).single() is Waiting.Unreadable)
+    }
+
+    @Test
+    fun `a request for the terminal of another shape is refused (AP-9_1)`() {
+        val good = askJson(TERMINAL)
+        assertEquals("c3".repeat(32), (decodeAsk(askJson("$TERMINAL,\"pinned\":\"${"c3".repeat(32)}\"").encodeToByteArray())?.action as Action.Terminal).pinned)
+        listOf(good.replace("device-1", "my laptop"), good.replace("a1a1", "A1A1"), good.replace("b2b2b2", "b2"), askJson("$TERMINAL,\"pinned\":\"yes\"")).forEach {
+            assertNull(it, decodeAsk(it.encodeToByteArray()))
+        }
+    }
+
+    @Test
     fun `an ask is taken for a day, and five minutes ahead`() {
         val day = 24 * 60 * 60_000L
         listOf(NOW - day, NOW + 5 * 60_000L).forEach { at -> assertTrue(waiting(computer.asks(askJson(read, at))).single() is Waiting.Question) }

@@ -10,8 +10,13 @@ private fun answerContext(place: AskPlace, sealedAsk: ByteArray): ByteArray = pl
     bindContext("vault/answer/v1", vaultId, clientId, requestId, toBase64url(MessageDigest.getInstance("SHA-256").digest(sealedAsk)))
 }
 
-fun openAsk(linkKey: VaultKey, place: AskPlace, sealedAsk: ByteArray): ByteArray? =
-    decryptBytes(linkKey, place.run { bindContext("vault/ask/v1", vaultId, clientId, requestId) }, sealedAsk)?.let(::unpad)
+fun openAsk(key: Sealer, place: AskPlace, sealedAsk: ByteArray): ByteArray? =
+    key.open(place.run { bindContext("vault/ask/v1", vaultId, clientId, requestId) }, sealedAsk)?.let(::unpad)
+
+fun openAsk(linkKey: VaultKey, place: AskPlace, sealedAsk: ByteArray): ByteArray? = openAsk(sealerOf(linkKey), place, sealedAsk)
+
+fun sealAnswer(key: Sealer, place: AskPlace, sealedAsk: ByteArray, answer: ByteArray): ByteArray =
+    key.seal(answerContext(place, sealedAsk), pad(answer))
 
 fun sealAnswer(linkKey: VaultKey, place: AskPlace, sealedAsk: ByteArray, answer: ByteArray): ByteArray =
-    encryptBytes(linkKey, answerContext(place, sealedAsk), pad(answer))
+    sealAnswer(sealerOf(linkKey), place, sealedAsk, answer)

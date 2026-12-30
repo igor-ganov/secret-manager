@@ -28,6 +28,9 @@ sealed interface Answer {
 
     /** The link itself is on the provider's page alone (AP-7.3). */
     data object LinkMade : Answer
+
+    /** The owner's device at the terminal, which the computer may trust from now on (AP-9.4). */
+    data class Terminal(val account: String, val device: String, val key: String) : Answer
 }
 
 private val YES = JsonPrimitive(true)
@@ -57,6 +60,7 @@ fun encodeAnswer(answer: Answer): ByteArray = when (answer) {
     is Answer.Saved -> json("kind" to JsonPrimitive("saved"), "name" to JsonPrimitive(answer.name))
     is Answer.SignedIn -> json("kind" to JsonPrimitive("signed-in"), "code" to JsonPrimitive(answer.code))
     Answer.LinkMade -> json("kind" to JsonPrimitive("link-made"))
+    is Answer.Terminal -> json("kind" to JsonPrimitive("terminal"), "account" to JsonPrimitive(answer.account), "device" to JsonPrimitive(answer.device), "key" to JsonPrimitive(answer.key))
 }.toString().encodeToByteArray()
 
 /* 1,900,000 characters of base64url, less the IV, the tag and the padding. */

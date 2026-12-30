@@ -1,7 +1,9 @@
 package com.undeadliner.secret.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -10,10 +12,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.undeadliner.secret.BuildConfig
 import com.undeadliner.secret.R
 import com.undeadliner.secret.app.AppModel
 import com.undeadliner.secret.app.AppState
@@ -31,17 +36,52 @@ import com.undeadliner.secret.ui.requests.NotificationOffer
 import com.undeadliner.secret.ui.requests.RequestScreen
 import com.undeadliner.secret.ui.requests.RequestsScreen
 import com.undeadliner.secret.ui.requests.rememberIsAllowed
+import com.undeadliner.secret.ui.terminal.TerminalPresses
+import com.undeadliner.secret.ui.terminal.TerminalScreen
+import com.undeadliner.secret.vault.StoredKey
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun SecretApp(model: AppModel, graph: Graph) {
     val state by model.state.collectAsStateWithLifecycle()
+    val terminal by model.terminal.state.collectAsStateWithLifecycle()
     Surface(color = MaterialTheme.colorScheme.background) {
-        when (val now = state) {
-            AppState.Starting -> Unit
-            is AppState.Connect -> ConnectScreen(now, model::signInAndAsk, model::connect, model::cancelConnecting)
-            is AppState.Locked -> LockedScreen(now, model::unlock, model::disconnect)
-            is AppState.Open -> OpenVault(now, model, graph)
+        val now = state
+        /* A locked vault would ask for the finger behind the terminal; an open one keeps what was being written. */
+        if (terminal == null || now is AppState.Open) {
+            Box(if (terminal == null) Modifier else Modifier.clearAndSetSemantics {}) { Vault(now, model, graph) }
+        }
+        terminal?.let { TerminalScreen(it, rememberPresses(model, graph, isVaultOpen = now is AppState.Open)) }
+    }
+}
+
+@Composable
+private fun Vault(state: AppState, model: AppModel, graph: Graph): Unit = when (state) {
+    AppState.Starting -> Unit
+    is AppState.Connect -> ConnectScreen(state, model::signInAndAsk, model::connect, model::cancelConnecting)
+    is AppState.Locked -> LockedScreen(state, model::unlock, model::disconnect)
+    is AppState.Open -> OpenVault(state, model, graph)
+}
+
+/** Who came for the terminal alone leaves the application with it: nobody asks him to open the vault. */
+@Composable
+private fun rememberPresses(model: AppModel, graph: Graph, isVaultOpen: Boolean): TerminalPresses {
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    return remember(activity, isVaultOpen) {
+        object : TerminalPresses {
+            override fun connect(question: Waiting.Question): Unit = model.terminal.connect(question)
+            override fun refuse(question: Waiting.Question): Unit = model.terminal.refuse(question)
+            override fun disconnect(device: StoredKey): Unit = model.terminal.disconnect(device)
+            override fun again(): Unit = model.terminal.call()
+            override fun openTerminal() {
+                scope.launch { if (graph.front.openPage(BuildConfig.TERMINAL.substringBeforeLast('/'))) close() }
+            }
+
+            override fun close() {
+                if (isVaultOpen) model.terminal.close() else activity?.finish()
+            }
         }
     }
 }
@@ -106,7 +146,7 @@ private fun OpenVault(state: AppState.Open, model: AppModel, graph: Graph) {
                 val looks = remember(desk, waiting) { desk?.meeting(waiting) ?: emptyFlow() }
                 ConnectComputerScreen(waiting, looks, model::answer, onBack = { route = Route.Requests })
             }
-            else -> RequestScreen(waiting, state.entries, model::answer, { request -> desk?.linkWish(request) }, onBack = { route = Route.Requests })
+            else -> RequestScreen(waiting, state.entries, model::answer, { request -> desk?.linkWish(request) }, model.terminal::connect, onBack = { route = Route.Requests })
         }
         Route.Settings -> SettingsScreen(
             settings = graph.settings,

@@ -5,6 +5,7 @@ import { askHashOf, openAnswer, openAsk } from '../../src/features/vault/crypto/
 import { commitTo, connectCodeOf, transcriptOf } from '../../src/features/vault/crypto/connect-code.ts';
 import { importDeviceKeyPair } from '../../src/features/vault/crypto/device-wrapping.ts';
 import { deriveLinkKey, exportLinkKey } from '../../src/features/vault/crypto/link-key.ts';
+import { deriveTerminalKey } from '../../src/features/vault/crypto/terminal-key.ts';
 import { unwrapMetLink } from '../../src/features/vault/crypto/met-link.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -16,6 +17,7 @@ export const approvalVectors = z.object({
   clientId: z.string(),
   label: z.string(),
   linkKey: z.string(),
+  terminalKey: z.string(),
   publicKey: z.string(),
   privateKey: z.string(),
   nonce: z.string(),
@@ -35,9 +37,10 @@ const isRight = (opened: Bytes | undefined, json: string, decode: (body: Bytes) 
 export const checkApproval = async (
   vaultId: string,
   vaultKey: Bytes,
-  { clientId, label, linkKey, publicKey, privateKey, nonce, commit, phoneKey, phoneNonce, transcript, code, wrappedLink, messages }: z.infer<typeof approvalVectors>,
+  { clientId, label, linkKey, terminalKey, publicKey, privateKey, nonce, commit, phoneKey, phoneNonce, transcript, code, wrappedLink, messages }: z.infer<typeof approvalVectors>,
 ): Promise<Readonly<Record<string, boolean>>> => {
   const key = await deriveLinkKey(vaultKey, { vaultId, clientId, label });
+  const terminal = await deriveTerminalKey(key);
   const pair = await importDeviceKeyPair(Uint8Array.from([...fromBase64url(publicKey), ...fromBase64url(privateKey)]));
   const claim = { clientId, label, publicKey };
   const agreed = await transcriptOf({ vaultId, ...claim, phoneKey, phoneNonce, nonce });
@@ -45,14 +48,16 @@ export const checkApproval = async (
   const opened = messages.map(async ({ requestId, ask, answers }) => {
     const place = { vaultId, clientId, requestId };
     const sealedAsk = fromBase64url(ask.sealed);
+    const own = decodeAsk(new TextEncoder().encode(ask.json))?.action === 'terminal' ? terminal : key;
     const right = answers.map(async (answer) =>
-      isRight(await openAnswer(key, place, await askHashOf(sealedAsk), fromBase64url(answer.sealed)), answer.json, decodeAnswer),
+      isRight(await openAnswer(own, place, await askHashOf(sealedAsk), fromBase64url(answer.sealed)), answer.json, decodeAnswer),
     );
-    return { ask: isRight(await openAsk(key, place, sealedAsk), ask.json, decodeAsk), answers: (await Promise.all(right)).every(Boolean) };
+    return { ask: isRight(await openAsk(own, place, sealedAsk), ask.json, decodeAsk), answers: (await Promise.all(right)).every(Boolean) };
   });
   const all = await Promise.all(opened);
   return {
     linkKey: toBase64url(await exportLinkKey(key)) === linkKey,
+    terminalKey: toBase64url(await exportLinkKey(terminal)) === terminalKey,
     commit: (await commitTo(claim, nonce)) === commit,
     transcript: toBase64url(agreed) === transcript,
     code: connectCodeOf(agreed) === code,

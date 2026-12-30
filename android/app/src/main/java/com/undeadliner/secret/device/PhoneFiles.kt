@@ -6,6 +6,8 @@ import com.undeadliner.secret.approval.OpeningCounts
 import com.undeadliner.secret.pairing.ConnectedDevice
 import com.undeadliner.secret.push.PushIdStore
 import com.undeadliner.secret.signin.TokenStore
+import com.undeadliner.secret.terminal.MemoryFile
+import com.undeadliner.secret.terminal.TerminalMemory
 import com.undeadliner.secret.vault.RemoteVault
 import com.undeadliner.secret.vault.SeenRevision
 import java.io.File
@@ -41,7 +43,7 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
 
     suspend fun saveAnswer(vault: RemoteVault): Unit = writeJson(ANSWER, KeptAnswer(now(), vault))
 
-    suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER, HISTORY, COMPUTERS, OPENINGS).forEach { remove(it) }
+    suspend fun forgetVault(): Unit = listOf(DEVICE, ANSWER, HISTORY, COMPUTERS, OPENINGS, TERMINAL).forEach { remove(it) }
 
     /** The answered requests, sealed by the vault key. */
     suspend fun history(): ByteArray? = read(HISTORY)
@@ -50,6 +52,18 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
 
     /** The ids and keys of the computers the owner has let in on this phone. */
     suspend fun computers(): Set<String> = readJson<Set<String>>(COMPUTERS).orEmpty()
+
+    /** Read while the vault is locked, so it is sealed by this phone alone. */
+    val terminal: MemoryFile = object : MemoryFile {
+        override suspend fun get(): TerminalMemory = read(TERMINAL)?.let(::openText)?.let(::memoryOf) ?: TerminalMemory()
+        override suspend fun set(memory: TerminalMemory): Unit = write(TERMINAL, sealText(json.encodeToString(memory)))
+    }
+
+    private fun memoryOf(text: String): TerminalMemory? = try {
+        json.decodeFromString<TerminalMemory>(text)
+    } catch (_: SerializationException) {
+        null
+    }
 
     suspend fun saveComputers(computers: Set<String>): Unit = writeJson(COMPUTERS, computers)
 
@@ -127,6 +141,7 @@ class PhoneFiles(context: Context, private val now: () -> Long) {
         const val PUSH = "push"
         const val COMPUTERS = "computers.json"
         const val OPENINGS = "openings.json"
+        const val TERMINAL = "terminal"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

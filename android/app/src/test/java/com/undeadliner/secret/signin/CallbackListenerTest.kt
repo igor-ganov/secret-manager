@@ -37,6 +37,15 @@ class CallbackListenerTest {
     }
 
     @Test
+    fun `what is not accepted does not use up the one answer`() = runBlocking {
+        CallbackListener(BrowserPage("", "", ""), { it.contains("mac" to "right") }).use { listener ->
+            assertTrue(get(listener.port, "/callback?state=1&mac=wrong").startsWith("HTTP/1.1 404"))
+            assertTrue(get(listener.port, "/callback?state=1&mac=right").startsWith("HTTP/1.1 200"))
+            assertEquals(listOf("state" to "1", "mac" to "right"), withTimeout(1_000) { listener.answer() })
+        }
+    }
+
+    @Test
     fun `stops listening when closed`() = repeat(50) {
         val listener = CallbackListener(BrowserPage("", "", "")).apply(CallbackListener::close)
         assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), listener.port) }

@@ -7,6 +7,7 @@ import com.undeadliner.secret.crypto.VaultKey
 import com.undeadliner.secret.crypto.fromBase64url
 import com.undeadliner.secret.crypto.linkKeyOf
 import com.undeadliner.secret.crypto.sealAnswer
+import com.undeadliner.secret.crypto.terminalKeyOf
 import com.undeadliner.secret.crypto.toBase64url
 import com.undeadliner.secret.crypto.wrapMetLink
 import com.undeadliner.secret.signin.AgentCode
@@ -48,6 +49,9 @@ interface ApprovingPhone {
     suspend fun remember(answered: Answered)
     suspend fun recorded(id: String): Answered?
     suspend fun forget(id: String)
+
+    /** The phone says nothing about the terminal from this computer for a while: the owner has just refused (AP-9.9). */
+    suspend fun quieten(clientId: String)
 
     /** A computer the owner has let in on this phone. */
     suspend fun rememberComputer(computer: ConnectClaim)
@@ -147,8 +151,11 @@ class Approver(
 
     suspend fun refuse(waiting: Waiting): AnswerOutcome = when (waiting) {
         is Waiting.NewComputer -> turnAway(waiting.id, waiting.label)
-        is Waiting.Question -> phone.alone { send(waiting, Answer.Refused, recordOf(waiting).copy(refused = namesIn(waiting.ask), refusedPermissions = permissionsIn(waiting.ask))) }
-        is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable)) }
+        is Waiting.Question -> phone.alone {
+            if (waiting.isTerminal) phone.quieten(waiting.clientId)
+            send(waiting, Answer.Refused, recordOf(waiting).copy(refused = namesIn(waiting.ask), refusedPermissions = permissionsIn(waiting.ask)))
+        }
+        is Waiting.Unreadable -> phone.alone { send(waiting.id, waiting.clientId, waiting.label, waiting.sealed, Answer.Refused, Answered(waiting.id, now(), waiting.label, Deed.Unreadable), waiting.isTerminal) }
     }
 
     /** Wrapped with the pair and the transcript of the meeting: it opens only for the computer that shows the same code. */
@@ -178,12 +185,12 @@ class Approver(
         if (phone.confirm(what, about)) phone.alone(work) else AnswerOutcome.OwnerRefused
 
     private suspend fun send(question: Waiting.Question, answer: Answer, record: Answered): AnswerOutcome =
-        send(question.id, question.clientId, question.label, question.sealed, answer, record)
+        send(question.id, question.clientId, question.label, question.sealed, answer, record, question.isTerminal)
 
-    private suspend fun send(id: String, clientId: String, label: String, sealed: String, answer: Answer, record: Answered): AnswerOutcome {
+    private suspend fun send(id: String, clientId: String, label: String, sealed: String, answer: Answer, record: Answered, isTerminal: Boolean): AnswerOutcome {
         val linkKey = linkKeyOf(vaultKey, LinkPlace(vaultId, clientId, label))
         val asked = fromBase64url(sealed) ?: ByteArray(0)
-        val body = sealAnswer(linkKey, AskPlace(vaultId, clientId, id), asked, encodeAnswer(answer))
+        val body = sealAnswer(if (isTerminal) terminalKeyOf(linkKey) else linkKey, AskPlace(vaultId, clientId, id), asked, encodeAnswer(answer))
         linkKey.wipe()
         return done(record) { transport.answer(id, toBase64url(body)) }
     }
@@ -238,6 +245,7 @@ private fun deedOf(ask: Ask): Deed = when (ask.action) {
     is Action.Save, is Action.SaveUnfit -> Deed.Save
     is Action.SignIn, is Action.SignInUnfit -> Deed.SignIn
     is Action.MemberLink -> Deed.MemberLink
+    is Action.Terminal -> Deed.Terminal
     Action.Unknown -> Deed.Unreadable
 }
 
@@ -248,7 +256,7 @@ private fun namesIn(ask: Ask): List<String> = when (val action = ask.action) {
     is Action.SaveUnfit -> listOf(action.name)
     is Action.SignIn -> action.services
     is Action.SignInUnfit -> action.services
-    is Action.MemberLink, Action.Unknown -> emptyList()
+    is Action.MemberLink, is Action.Terminal, Action.Unknown -> emptyList()
 }
 
 private fun permissionsIn(ask: Ask): List<String> = when (val action = ask.action) {

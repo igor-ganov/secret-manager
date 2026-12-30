@@ -5,6 +5,7 @@ import com.undeadliner.secret.crypto.ConnectClaim
 import com.undeadliner.secret.crypto.VaultKeyWiped
 import com.undeadliner.secret.crypto.commitOf
 import com.undeadliner.secret.signin.AgentCode
+import com.undeadliner.secret.text
 import com.undeadliner.secret.vault.EntryKind
 import com.undeadliner.secret.vault.EntryValue
 import com.undeadliner.secret.vault.MemorySeen
@@ -45,6 +46,7 @@ class ApproverTest {
     private val confirmed = mutableListOf<Confirming>()
     private val history = mutableListOf<Answered>()
     private val letIn = mutableListOf<Pair<String, Int>>()
+    private val quiet = mutableListOf<String>()
     private val abouts = mutableListOf<String>()
     private var isAlone = false
     private var ownerSays = true
@@ -93,6 +95,10 @@ class ApproverTest {
             history.removeAll { it.id == id }
         }
 
+        override suspend fun quieten(clientId: String) {
+            quiet += clientId
+        }
+
         override suspend fun rememberComputer(computer: ConnectClaim) {
             letIn += computer.clientId to server.calls
         }
@@ -129,6 +135,16 @@ class ApproverTest {
         assertNull(FakeComputer("client-2").opens(stored, server.answers["ask-1"]))
         /* The same request sealed again is another request. */
         assertNull(computer.opens(computer.asks(askJson("\"action\":\"list\"")), server.answers["ask-1"]))
+    }
+
+    @Test
+    fun `a refused computer for the terminal hears it with the key of that kind, and the phone falls silent about it`() = runTest {
+        val stored = computer.asksTerminal()
+        val question = InboxReader(Vectors.vaultKey(), Vectors.vaultId) { NOW }.read(listOf(computer.stored()), listOf(stored), emptySet()).waiting.single()
+        assertEquals(AnswerOutcome.Done, approver.refuse(question))
+        assertEquals("refused", computer.opens(stored, server.answers["ask-1"])?.text("kind"))
+        assertEquals(listOf("client-1"), quiet)
+        assertEquals(listOf(Deed.Terminal), history.map(Answered::deed))
     }
 
     @Test

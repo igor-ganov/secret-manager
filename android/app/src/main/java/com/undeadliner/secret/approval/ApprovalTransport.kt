@@ -28,7 +28,10 @@ data class Clients(val now: Long = 0, val clients: List<StoredClient>)
 
 /** One open request, sealed as the computer sent it. */
 @Serializable
-data class StoredAsk(val requestId: String, val clientId: String, val ask: String, val createdAt: Long)
+data class StoredAsk(val requestId: String, val clientId: String, val ask: String, val createdAt: Long, val kind: String? = null) {
+    /** Sealed with the key that works while the vault is locked. */
+    val isTerminal: Boolean get() = kind == "terminal"
+}
 
 /** Another connected computer has the name of this one. */
 class NameInUse : IOException("A connected computer has this name.")

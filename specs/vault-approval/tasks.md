@@ -24,5 +24,6 @@ Every task starts with a failing test.
 - [x] 15. `terminal`: message, its own key, the kind at the server, console, scripted phone, vectors — AP-9.1 to AP-9.4 —
   `terminal-key.test.ts`, `approval-messages.test.ts`, `approval-api.test.ts`, `create-approval-store.test.ts`,
   `parse-vault-args.test.ts`, `vault-approval.integration.test.ts`
-- [ ] 16. `terminal` on the phone — AP-9.5 to AP-9.11
+- [x] 16. `terminal` on the phone — AP-9.5 to AP-9.11 — `TerminalVisitTest`, `TerminalLookTest`, `TerminalConnectorTest`,
+  `InboxReaderTest`, `ApproverTest`, `CallbackListenerTest`, screenshots
 - [ ] 7. Release, then `give-up-key` on every computer — AP-5
